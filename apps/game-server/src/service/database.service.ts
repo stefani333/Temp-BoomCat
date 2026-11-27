@@ -6,11 +6,11 @@ import { evaluateMigrationState, type MigrationStateDetails } from './migration-
 /**
  * 期望已执行的迁移清单，必须与 src/migration 下的迁移类名严格一致。
  * 与代码加载到的迁移、数据库已执行的迁移三方比对，见 migration-state.ts。
+ *
+ * 首期不保留 server_meta 及其两条初始化迁移，业务表在阶段 C 之后按架构文档新增，
+ * 新增迁移时在此登记。
  */
-export const EXPECTED_MIGRATIONS: string[] = [
-  'InitServerMeta1795700000000',
-  'AddServerMetaUpdatedAtIndex1795700001000',
-];
+export const EXPECTED_MIGRATIONS: string[] = [];
 
 export type MigrationCheckStatus = 'ok' | 'pending' | 'unexpected' | 'unknown';
 

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { Client } from 'pg';
 import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -63,6 +63,8 @@ describe('game-server 迁移文件未登记时的就绪检查', () => {
   let server: RunningServer;
 
   beforeAll(async () => {
+    // 无正式迁移时 tsc 不会产出 dist/migration 目录，探针文件需要先确保目录存在。
+    mkdirSync(join(process.cwd(), 'dist/migration'), { recursive: true });
     writeFileSync(
       probeMigrationFile,
       [
