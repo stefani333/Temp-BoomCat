@@ -1,4 +1,4 @@
-import { GameEngine } from './engine';
+import { GameEngine, type ReadonlyGameState } from './engine';
 import {
   cardNameLabel,
   type Card,
@@ -71,7 +71,7 @@ export interface GameView {
 }
 
 export function getGameView(engine: GameEngine, viewerId: string): GameView {
-  const state = engine.state;
+  const state = engine.snapshot();
   const viewer = state.players.find((p) => p.id === viewerId);
   const pending = state.pending;
   const pendingView: PendingView | null = pending
@@ -94,9 +94,9 @@ export function getGameView(engine: GameEngine, viewerId: string): GameView {
             }
           : {}),
         ...(pending.kind === 'seeFuture' && pending.sourcePlayerId === viewerId
-          ? { seenCards: pending.seenCards ?? [] }
+          ? { seenCards: (pending.seenCards ?? []).map(card => ({ ...card })) }
           : {}),
-        ...(pending.drawnBomb ? { drawnBomb: pending.drawnBomb } : {}),
+        ...(pending.drawnBomb ? { drawnBomb: { ...pending.drawnBomb } } : {}),
         ...(pending.awaiting === 'counter' && pending.counterQueue[0]
           ? { counterResponderId: pending.counterQueue[0] }
           : {}),
@@ -155,7 +155,7 @@ export function getGameView(engine: GameEngine, viewerId: string): GameView {
   };
 }
 
-export function countCards(state: GameState): number {
+export function countCards(state: ReadonlyGameState): number {
   const inHands = state.players.reduce((sum, p) => sum + p.hand.length, 0);
   const pendingBomb = state.pending?.drawnBomb ? 1 : 0;
   return inHands + state.drawPile.length + state.discardPile.length + state.removedPile.length + pendingBomb;

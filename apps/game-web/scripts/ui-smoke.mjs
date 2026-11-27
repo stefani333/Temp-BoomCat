@@ -274,6 +274,9 @@ try {
   const aliveSeat = state.players.find((player) => player.id !== 'p1' && player.alive);
   if (!meSeat || !aliveSeat) throw new Error('快照缺少玩家数据');
   meSeat.alive = false;
+  // 淘汰玩家手牌必须清空，但卡牌不能凭空消失：迁移到弃牌堆以保持 56 张守恒，
+  // 否则新的恢复入口会按快照校验规则拒绝该夹具（card_count_mismatch）。
+  state.discardPile.push(...meSeat.hand);
   meSeat.hand = [];
   state.pending = null;
   state.currentPlayerId = aliveSeat.id;

@@ -15,6 +15,34 @@ import {
   type ActionResult,
 } from './types';
 import { createRngState, nextRandom, randomInt, shuffleInPlace } from './rng';
+import { nextBotStep, type BotStep } from './bots';
+import { parseGameSnapshot } from './snapshot/parse';
+import type { SnapshotErrorCode } from './snapshot/types';
+import type { DeepReadonly } from './readonly';
+import { registerInternalState } from './engine-internal';
+
+/** 对外暴露的状态快照类型，嵌套对象与数组均为只读。 */
+export type ReadonlyGameState = DeepReadonly<GameState>;
+
+/**
+ * 只读类型只在编译期生效，引擎需要可变内部状态。
+ * 这里通过一次性深拷贝得到独立的可变副本，不与任何外部对象共享引用。
+ */
+function toMutableState(state: ReadonlyGameState): GameState {
+  return structuredClone(state) as GameState;
+}
+
+/** 恢复失败时抛出，携带校验器给出的错误码与字段路径。 */
+export class GameEngineRestoreError extends Error {
+  constructor(
+    readonly code: SnapshotErrorCode,
+    readonly path: string,
+    readonly detail: string
+  ) {
+    super(`快照校验失败：${code} @ ${path} ${detail}`);
+    this.name = 'GameEngineRestoreError';
+  }
+}
 
 const BOMB_COUNTS: Record<number, number> = { 2: 2, 3: 2, 4: 3, 5: 4 };
 
@@ -101,10 +129,33 @@ function pendingLabel(pending: PendingAction): string {
 }
 
 export class GameEngine {
-  state: GameState;
+  readonly #state: GameState;
 
-  constructor(state: GameState) {
-    this.state = state;
+  private constructor(state: GameState) {
+    this.#state = state;
+    registerInternalState(this, state);
+  }
+
+  /**
+   * 安全恢复入口：唯一允许从外部数据构建引擎的通道。
+   * 内部必须经过快照校验，校验失败直接抛错，不产生半初始化实例。
+   */
+  static restore(input: unknown): GameEngine {
+    const parsed = parseGameSnapshot(input);
+    if (!parsed.ok) {
+      throw new GameEngineRestoreError(parsed.error.code, parsed.error.path, parsed.error.detail);
+    }
+    return new GameEngine(toMutableState(parsed.value.state));
+  }
+
+  /** 返回状态的深拷贝只读快照，修改返回值不影响引擎内部状态。 */
+  snapshot(): ReadonlyGameState {
+    return structuredClone(this.#state) as ReadonlyGameState;
+  }
+
+  /** 供包内与调用方驱动模拟玩家：读取当前状态并推进随机数，不返回内部引用。 */
+  planBotStep(): BotStep | null {
+    return nextBotStep(this.#state);
   }
 
   static createRoom(options: CreateRoomOptions): GameEngine {
@@ -113,16 +164,12 @@ export class GameEngine {
     return engine;
   }
 
-  private fork(): GameEngine {
-    return new GameEngine(structuredClone(this.state));
-  }
-
   private player(playerId: string): Player | undefined {
-    return this.state.players.find((p) => p.id === playerId);
+    return this.#state.players.find((p) => p.id === playerId);
   }
 
   private alivePlayers(): Player[] {
-    return sortBySeat(this.state.players.filter((p) => p.alive));
+    return sortBySeat(this.#state.players.filter((p) => p.alive));
   }
 
   private nextAliveFrom(seat: number): Player | undefined {
@@ -133,8 +180,8 @@ export class GameEngine {
   }
 
   logEvent(kind: string, message: string, privateTo?: string): void {
-    this.state.eventLog.push({
-      seq: this.state.eventLog.length + 1,
+    this.#state.eventLog.push({
+      seq: this.#state.eventLog.length + 1,
       kind,
       message,
       ...(privateTo ? { privateTo } : {}),
@@ -147,12 +194,12 @@ export class GameEngine {
 
   apply(action: GameAction, actionId?: string): ActionResult {
     if (actionId) {
-      if (this.state.processedActionIds.includes(actionId)) {
+      if (this.#state.processedActionIds.includes(actionId)) {
         return { ok: true };
       }
-      this.state.processedActionIds.push(actionId);
+      this.#state.processedActionIds.push(actionId);
     }
-    this.state.stepCount += 1;
+    this.#state.stepCount += 1;
     switch (action.type) {
       case 'JOIN_ROOM':
         return this.joinRoom(action);
@@ -182,21 +229,21 @@ export class GameEngine {
   }
 
   private joinRoom(action: Extract<GameAction, { type: 'JOIN_ROOM' }>): ActionResult {
-    if (this.state.phase !== 'lobby') return this.fail('对局已开始，无法加入');
-    if (this.state.players.length >= this.state.targetPlayerCount) return this.fail('房间人数已满');
-    const seat = this.state.players.length + 1;
+    if (this.#state.phase !== 'lobby') return this.fail('对局已开始，无法加入');
+    if (this.#state.players.length >= this.#state.targetPlayerCount) return this.fail('房间人数已满');
+    const seat = this.#state.players.length + 1;
     const id = action.playerId ?? `p${seat}`;
     if (this.player(id)) return this.fail('玩家 ID 重复');
     const fallbackName = action.isBot ? `模拟玩家 ${String.fromCharCode(64 + seat)}` : `玩家 ${seat}`;
     const player = createPlayer(id, seat, action.name?.trim() || fallbackName, action.isBot, false);
     player.ready = action.isBot;
-    this.state.players.push(player);
+    this.#state.players.push(player);
     this.logEvent('room', `${player.name} 加入房间`);
     return { ok: true };
   }
 
   private setReady(action: Extract<GameAction, { type: 'SET_READY' }>): ActionResult {
-    if (this.state.phase !== 'lobby') return this.fail('对局已开始');
+    if (this.#state.phase !== 'lobby') return this.fail('对局已开始');
     const player = this.player(action.playerId);
     if (!player) return this.fail('玩家不存在');
     player.ready = action.ready;
@@ -205,42 +252,42 @@ export class GameEngine {
   }
 
   private setStartPlayer(action: Extract<GameAction, { type: 'SET_START_PLAYER' }>): ActionResult {
-    if (this.state.phase !== 'lobby') return this.fail('对局已开始');
-    if (action.playerId !== this.state.hostId) return this.fail('仅房主可以指定起始玩家');
+    if (this.#state.phase !== 'lobby') return this.fail('对局已开始');
+    if (action.playerId !== this.#state.hostId) return this.fail('仅房主可以指定起始玩家');
     const target = this.player(action.startPlayerId);
     if (!target) return this.fail('起始玩家不在房间内');
-    this.state.startPlayerId = target.id;
+    this.#state.startPlayerId = target.id;
     this.logEvent('room', `起始玩家：${target.name}`);
     return { ok: true };
   }
 
   private startBlockReason(): string | null {
-    if (this.state.phase !== 'lobby') return '对局已开始';
-    if (this.state.players.length < this.state.targetPlayerCount) return '人数不足';
-    if (this.state.players.some((p) => !p.ready)) return '有玩家未准备';
+    if (this.#state.phase !== 'lobby') return '对局已开始';
+    if (this.#state.players.length < this.#state.targetPlayerCount) return '人数不足';
+    if (this.#state.players.some((p) => !p.ready)) return '有玩家未准备';
     return null;
   }
 
   private startGame(action: Extract<GameAction, { type: 'START_GAME' }>): ActionResult {
-    if (action.playerId !== this.state.hostId) return this.fail('仅房主可以开始游戏');
+    if (action.playerId !== this.#state.hostId) return this.fail('仅房主可以开始游戏');
     const reason = this.startBlockReason();
     if (reason) return this.fail(reason);
-    const preferred = this.state.startPlayerId ? this.player(this.state.startPlayerId) : undefined;
-    const startPlayer = preferred ?? this.player(this.state.hostId ?? '');
+    const preferred = this.#state.startPlayerId ? this.player(this.#state.startPlayerId) : undefined;
+    const startPlayer = preferred ?? this.player(this.#state.hostId ?? '');
     if (!startPlayer) return this.fail('缺少起始玩家');
-    this.state.startPlayerId = startPlayer.id;
-    this.state.phase = 'playing';
+    this.#state.startPlayerId = startPlayer.id;
+    this.#state.phase = 'playing';
     this.setupDeck();
-    this.state.currentPlayerId = startPlayer.id;
-    this.state.turnsRemaining = 1;
-    this.state.turnNumber = 1;
-    this.state.cardsPlayedThisTurn = 0;
-    this.logEvent('game', `对局开始，共 ${this.state.players.length} 人，起始玩家 ${startPlayer.name}`);
+    this.#state.currentPlayerId = startPlayer.id;
+    this.#state.turnsRemaining = 1;
+    this.#state.turnNumber = 1;
+    this.#state.cardsPlayedThisTurn = 0;
+    this.logEvent('game', `对局开始，共 ${this.#state.players.length} 人，起始玩家 ${startPlayer.name}`);
     return { ok: true };
   }
 
   private setupDeck(): void {
-    const state = this.state;
+    const state = this.#state;
     const playerCount = state.players.length;
     const deck = buildDeck();
     const bombs = deck.filter((c) => c.type === 'bomb');
@@ -269,9 +316,9 @@ export class GameEngine {
   }
 
   private playCard(action: Extract<GameAction, { type: 'PLAY_CARD' }>): ActionResult {
-    if (this.state.phase !== 'playing') return this.fail('对局未在进行中');
-    if (this.state.pending) return this.fail('请先处理当前待处理的效果');
-    if (this.state.currentPlayerId !== action.playerId) return this.fail('不是当前玩家的回合');
+    if (this.#state.phase !== 'playing') return this.fail('对局未在进行中');
+    if (this.#state.pending) return this.fail('请先处理当前待处理的效果');
+    if (this.#state.currentPlayerId !== action.playerId) return this.fail('不是当前玩家的回合');
     const player = this.player(action.playerId);
     if (!player || !player.alive) return this.fail('玩家已淘汰');
 
@@ -329,18 +376,18 @@ export class GameEngine {
     let discardCard: Card | undefined;
     if (kind === 'comboFive') {
       if (!action.discardCardId) return this.fail('请从弃牌堆选择一张卡牌');
-      discardCard = this.state.discardPile.find((c) => c.id === action.discardCardId);
+      discardCard = this.#state.discardPile.find((c) => c.id === action.discardCardId);
       if (!discardCard) return this.fail('选择的弃牌不存在');
     }
 
     const idSet = new Set(ids);
     player.hand = player.hand.filter((c) => !idSet.has(c.id));
-    this.state.discardPile.push(...cards);
+    this.#state.discardPile.push(...cards);
 
     const pendingKind: PendingKind =
       kind === 'single' ? ((cards[0] as Card).type as PendingKind) : kind;
     const pending: PendingAction = {
-      id: `pending-${this.state.eventLog.length + 1}`,
+      id: `pending-${this.#state.eventLog.length + 1}`,
       kind: pendingKind,
       sourcePlayerId: player.id,
       ...(target ? { targetPlayerId: target.id } : {}),
@@ -351,8 +398,8 @@ export class GameEngine {
       counterQueue: this.counterQueueAfter(player.id),
       counterStack: [],
     };
-    this.state.pending = pending;
-    this.state.cardsPlayedThisTurn += 1;
+    this.#state.pending = pending;
+    this.#state.cardsPlayedThisTurn += 1;
 
     const targetSuffix = target ? `，目标 ${target.name}` : '';
     const nameSuffix =
@@ -379,7 +426,7 @@ export class GameEngine {
   }
 
   private resolvePending(): void {
-    const state = this.state;
+    const state = this.#state;
     const pending = state.pending;
     if (!pending) return;
     if (pending.awaiting !== 'counter') return;
@@ -487,7 +534,7 @@ export class GameEngine {
   }
 
   private respondCounter(action: Extract<GameAction, { type: 'RESPOND_COUNTER' }>): ActionResult {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.awaiting !== 'counter') return this.fail('当前没有可反制的卡牌效果');
     if (pending.counterQueue[0] !== action.playerId) return this.fail('尚未轮到该玩家响应');
     const player = this.player(action.playerId);
@@ -500,7 +547,7 @@ export class GameEngine {
     const nope = player.hand.find((c) => c.type === 'nope');
     if (!nope) return this.fail('没有休想卡牌');
     player.hand = player.hand.filter((c) => c.id !== nope.id);
-    this.state.discardPile.push(nope);
+    this.#state.discardPile.push(nope);
     pending.counterStack.push({ playerId: player.id, cardId: nope.id });
     this.logEvent('counter', `${player.name} 使用休想反制（反制层数 ${pending.counterStack.length}）`);
     pending.counterQueue = this.counterQueueAfter(player.id);
@@ -509,12 +556,12 @@ export class GameEngine {
   }
 
   private drawCard(action: Extract<GameAction, { type: 'DRAW_CARD' }>): ActionResult {
-    if (this.state.phase !== 'playing') return this.fail('对局未在进行中');
-    if (this.state.pending) return this.fail('请先处理当前待处理的效果');
-    if (this.state.currentPlayerId !== action.playerId) return this.fail('不是当前玩家的回合');
+    if (this.#state.phase !== 'playing') return this.fail('对局未在进行中');
+    if (this.#state.pending) return this.fail('请先处理当前待处理的效果');
+    if (this.#state.currentPlayerId !== action.playerId) return this.fail('不是当前玩家的回合');
     const player = this.player(action.playerId);
     if (!player || !player.alive) return this.fail('玩家已淘汰');
-    const card = this.state.drawPile.shift();
+    const card = this.#state.drawPile.shift();
     if (!card) return this.fail('抽牌堆已空，无法抽牌');
     if (card.type !== 'bomb') {
       player.hand.push(card);
@@ -524,8 +571,8 @@ export class GameEngine {
     }
     this.logEvent('bomb', `${player.name} 抽到了炸弹猫`);
     const hasDefuse = player.hand.some((c) => c.type === 'defuse');
-    this.state.pending = {
-      id: `pending-${this.state.eventLog.length + 1}`,
+    this.#state.pending = {
+      id: `pending-${this.#state.eventLog.length + 1}`,
       kind: 'bomb',
       sourcePlayerId: player.id,
       playedCards: [],
@@ -541,7 +588,7 @@ export class GameEngine {
   }
 
   private resolveBomb(action: Extract<GameAction, { type: 'RESOLVE_BOMB' }>): ActionResult {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.kind !== 'bomb' || pending.awaiting !== 'bombDecision') {
       return this.fail('当前没有待处理的炸弹猫');
     }
@@ -555,21 +602,21 @@ export class GameEngine {
     const defuse = player.hand.find((c) => c.type === 'defuse');
     if (!defuse) return this.fail('没有拆除卡牌');
     player.hand = player.hand.filter((c) => c.id !== defuse.id);
-    this.state.discardPile.push(defuse);
+    this.#state.discardPile.push(defuse);
     pending.awaiting = 'bombInsert';
     this.logEvent('bomb', `${player.name} 打出拆除（消火），需要秘密放回炸弹猫`);
     return { ok: true };
   }
 
   private eliminateByBomb(): void {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.kind !== 'bomb' || !pending.drawnBomb) return;
     const player = this.player(pending.sourcePlayerId);
     if (!player) return;
-    this.state.removedPile.push(pending.drawnBomb, ...player.hand);
+    this.#state.removedPile.push(pending.drawnBomb, ...player.hand);
     player.hand = [];
     player.alive = false;
-    this.state.pending = null;
+    this.#state.pending = null;
     this.logEvent('elimination', `${player.name} 没有拆除卡，被炸弹猫淘汰，全部卡牌移出本局`);
     const alive = this.alivePlayers();
     if (alive.length <= 1) {
@@ -577,41 +624,41 @@ export class GameEngine {
       return;
     }
     const next = this.nextAliveFrom(player.seat);
-    if (next) this.state.currentPlayerId = next.id;
+    if (next) this.#state.currentPlayerId = next.id;
     // 规则确认 Q-01：攻击状态随被攻击者淘汰失效，后续玩家按正常 1 个回合开始。
-    this.state.turnsRemaining = 1;
-    this.state.turnNumber += 1;
-    this.state.cardsPlayedThisTurn = 0;
+    this.#state.turnsRemaining = 1;
+    this.#state.turnNumber += 1;
+    this.#state.cardsPlayedThisTurn = 0;
   }
 
   private finishGame(winnerId: string | null): void {
-    this.state.phase = 'finished';
-    this.state.winnerPlayerId = winnerId;
+    this.#state.phase = 'finished';
+    this.#state.winnerPlayerId = winnerId;
     const winner = winnerId ? this.player(winnerId) : undefined;
     if (winner) this.logEvent('finish', `${winner.name} 成为最后存活玩家，赢得对局`);
     else this.logEvent('finish', '对局结束');
   }
 
   private chooseBombInsert(action: Extract<GameAction, { type: 'CHOOSE_BOMB_INSERT' }>): ActionResult {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.kind !== 'bomb' || pending.awaiting !== 'bombInsert') {
       return this.fail('当前不需要放回炸弹猫');
     }
     if (pending.sourcePlayerId !== action.playerId) return this.fail('只能由抽到炸弹猫的玩家放回');
     const bomb = pending.drawnBomb;
     if (!bomb) return this.fail('炸弹猫状态异常');
-    if (!Number.isInteger(action.index) || action.index < 0 || action.index > this.state.drawPile.length) {
+    if (!Number.isInteger(action.index) || action.index < 0 || action.index > this.#state.drawPile.length) {
       return this.fail('放回位置无效');
     }
-    this.state.drawPile.splice(action.index, 0, bomb);
-    this.state.pending = null;
+    this.#state.drawPile.splice(action.index, 0, bomb);
+    this.#state.pending = null;
     this.logEvent('bomb', '炸弹猫已秘密放回抽牌堆');
     this.advanceTurn();
     return { ok: true };
   }
 
   private chooseFavorCard(action: Extract<GameAction, { type: 'CHOOSE_FAVOR_CARD' }>): ActionResult {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.kind !== 'favor' || pending.awaiting !== 'favorGive') {
       return this.fail('当前没有待交付的恩惠效果');
     }
@@ -623,47 +670,47 @@ export class GameEngine {
     const source = this.player(pending.sourcePlayerId);
     player.hand = player.hand.filter((c) => c.id !== card.id);
     source?.hand.push(card);
-    this.state.pending = null;
+    this.#state.pending = null;
     this.logEvent('effect', `${player.name} 向 ${source?.name ?? '出牌者'} 交出一张手牌`);
     return { ok: true };
   }
 
   private ackSeeFuture(action: Extract<GameAction, { type: 'ACK_SEE_FUTURE' }>): ActionResult {
-    const pending = this.state.pending;
+    const pending = this.#state.pending;
     if (!pending || pending.kind !== 'seeFuture' || pending.awaiting !== 'seeFutureAck') {
       return this.fail('当前没有待确认的预见未来');
     }
     if (pending.sourcePlayerId !== action.playerId) return this.fail('只能由使用者确认');
-    this.state.pending = null;
+    this.#state.pending = null;
     this.logEvent('effect', '预见未来查看完成，三张牌按原顺序放回抽牌堆顶部');
     return { ok: true };
   }
 
   private transferAttack(): void {
-    const current = this.state.currentPlayerId ? this.player(this.state.currentPlayerId) : undefined;
+    const current = this.#state.currentPlayerId ? this.player(this.#state.currentPlayerId) : undefined;
     if (!current) return;
     const next = this.nextAliveFrom(current.seat);
     if (!next) return;
-    this.state.pending = null;
-    this.state.currentPlayerId = next.id;
-    this.state.turnsRemaining = 2;
-    this.state.cardsPlayedThisTurn = 0;
-    this.state.turnNumber += 1;
+    this.#state.pending = null;
+    this.#state.currentPlayerId = next.id;
+    this.#state.turnsRemaining = 2;
+    this.#state.cardsPlayedThisTurn = 0;
+    this.#state.turnNumber += 1;
   }
 
   private advanceTurn(): void {
-    const current = this.state.currentPlayerId ? this.player(this.state.currentPlayerId) : undefined;
+    const current = this.#state.currentPlayerId ? this.player(this.#state.currentPlayerId) : undefined;
     if (!current) return;
-    this.state.cardsPlayedThisTurn = 0;
-    this.state.turnsRemaining -= 1;
-    if (this.state.turnsRemaining > 0) {
-      this.state.turnNumber += 1;
+    this.#state.cardsPlayedThisTurn = 0;
+    this.#state.turnsRemaining -= 1;
+    if (this.#state.turnsRemaining > 0) {
+      this.#state.turnNumber += 1;
       return;
     }
-    this.state.turnsRemaining = 1;
+    this.#state.turnsRemaining = 1;
     const next = this.nextAliveFrom(current.seat);
-    if (next) this.state.currentPlayerId = next.id;
-    this.state.turnNumber += 1;
+    if (next) this.#state.currentPlayerId = next.id;
+    this.#state.turnNumber += 1;
   }
 
   canStart(): boolean {
@@ -672,10 +719,6 @@ export class GameEngine {
 
   blockReason(): string | null {
     return this.startBlockReason();
-  }
-
-  forkForTest(): GameEngine {
-    return this.fork();
   }
 }
 

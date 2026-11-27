@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   GameEngine,
+  SNAPSHOT_SCHEMA_VERSION,
   getGameView,
-  nextBotStep,
   type GameAction,
   type GameView,
 } from '@bombcat/game-core';
@@ -100,7 +100,7 @@ export function App() {
       version: 1,
       savedAt: new Date().toISOString(),
       config: configRef.current,
-      state: engine.state,
+      state: engine.snapshot(),
     };
     saveSnapshot(snapshot);
     setSavedSnapshot(snapshot);
@@ -110,7 +110,7 @@ export function App() {
     if (!view || view.phase !== 'playing' || stuck || botError || screen === 'demo') return;
     const engine = engineRef.current;
     if (!engine) return;
-    const step = nextBotStep(engine.state);
+    const step = engine.planBotStep();
     if (!step) return;
     const timer = setTimeout(() => {
       const result = engine.apply(step.action, newActionId());
@@ -136,8 +136,9 @@ export function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const preferredSeat = configRef.current.startSeat;
-    if (preferredSeat <= 1 || engine.state.startPlayerId) return;
-    const target = engine.state.players.find((p) => p.seat === preferredSeat);
+    const state = engine.snapshot();
+    if (preferredSeat <= 1 || state.startPlayerId) return;
+    const target = state.players.find((p) => p.seat === preferredSeat);
     if (target) {
       apply({ type: 'SET_START_PLAYER', playerId: ME, startPlayerId: target.id });
     }
@@ -153,10 +154,24 @@ export function App() {
 
   const continueSaved = useCallback(() => {
     if (!savedSnapshot) return;
-    const engine = new GameEngine(savedSnapshot.state);
-    engineRef.current = engine;
+    let restored: GameEngine;
+    try {
+      // 单机存档与快照 Schema 是两种格式，这里显式构造新 Schema 包装并交给恢复入口校验。
+      restored = GameEngine.restore({
+        schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+        gameId: savedSnapshot.state.gameId,
+        roomId: savedSnapshot.state.roomId,
+        state: savedSnapshot.state,
+      });
+    } catch (err) {
+      // 恢复失败不改动本地存档，避免用户进度被静默删除。
+      const reason = err instanceof Error ? err.message : '存档无法安全恢复';
+      setToast(`本地存档无法恢复：${reason}`);
+      return;
+    }
+    engineRef.current = restored;
     configRef.current = savedSnapshot.config;
-    const nextView = getGameView(engine, ME);
+    const nextView = getGameView(restored, ME);
     setStuck(false);
     setBotError('');
     setToast('');
@@ -175,8 +190,10 @@ export function App() {
   const returnToRoom = useCallback(() => {
     const config = configRef.current;
     const engine = engineRef.current;
-    const winnerSeat = engine?.state.winnerPlayerId
-      ? engine.state.players.find((p) => p.id === engine.state.winnerPlayerId)?.seat ?? 1
+    const winnerSeat = engine?.snapshot().winnerPlayerId
+      ? engine
+          .snapshot()
+          .players.find((p) => p.id === engine.snapshot().winnerPlayerId)?.seat ?? 1
       : 1;
     const next = GameEngine.createRoom({
       targetPlayerCount: config.count,

@@ -6,12 +6,12 @@ import {
   parseGameSnapshot,
   runFullSimulation,
   type GameSnapshot,
-  type GameState,
+  type ReadonlyGameState,
   type Player,
 } from '../index';
 
 /** 开一局到 playing 阶段，不发牌外动作，保证状态稳定可断言。 */
-function startPlaying(seed: number, playerCount: 2 | 3 | 4 | 5 = 4): GameState {
+function startPlaying(seed: number, playerCount: 2 | 3 | 4 | 5 = 4): ReadonlyGameState {
   const engine = GameEngine.createRoom({
     targetPlayerCount: playerCount,
     seed,
@@ -21,18 +21,18 @@ function startPlaying(seed: number, playerCount: 2 | 3 | 4 | 5 = 4): GameState {
   for (let seat = 2; seat <= playerCount; seat += 1) {
     engine.apply({ type: 'JOIN_ROOM', isBot: true, name: `乙${seat}` });
   }
-  for (const player of engine.state.players) {
+  for (const player of engine.snapshot().players) {
     engine.apply({ type: 'SET_READY', playerId: player.id, ready: true });
   }
   engine.apply({ type: 'SET_START_PLAYER', playerId: 'p1', startPlayerId: 'p1' });
   const started = engine.apply({ type: 'START_GAME', playerId: 'p1' });
   expect(started.ok).toBe(true);
-  expect(engine.state.phase).toBe('playing');
-  return structuredClone(engine.state);
+  expect(engine.snapshot().phase).toBe('playing');
+  return structuredClone(engine.snapshot());
 }
 
 /** 开一局并打出一张跳过牌，制造真实的 pending 反制状态。 */
-function startWithPending(seed: number): GameState {
+function startWithPending(seed: number): ReadonlyGameState {
   const engine = GameEngine.createRoom({
     targetPlayerCount: 3,
     seed,
@@ -41,13 +41,13 @@ function startWithPending(seed: number): GameState {
   });
   engine.apply({ type: 'JOIN_ROOM', isBot: true, name: '乙' });
   engine.apply({ type: 'JOIN_ROOM', isBot: true, name: '丙' });
-  for (const player of engine.state.players) {
+  for (const player of engine.snapshot().players) {
     engine.apply({ type: 'SET_READY', playerId: player.id, ready: true });
   }
   engine.apply({ type: 'SET_START_PLAYER', playerId: 'p1', startPlayerId: 'p1' });
   engine.apply({ type: 'START_GAME', playerId: 'p1' });
 
-  const current = engine.state.players.find(player => player.id === engine.state.currentPlayerId);
+  const current = engine.snapshot().players.find(player => player.id === engine.snapshot().currentPlayerId);
   expect(current).toBeDefined();
   const playable = current?.hand.find(card => card.type === 'skip' || card.type === 'attack');
   expect(playable).toBeDefined();
@@ -57,10 +57,10 @@ function startWithPending(seed: number): GameState {
     cardIds: [playable?.id as string],
   });
   expect(played.ok).toBe(true);
-  return structuredClone(engine.state);
+  return structuredClone(engine.snapshot());
 }
 
-function snapshotOf(state: GameState): GameSnapshot {
+function snapshotOf(state: ReadonlyGameState): GameSnapshot {
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     gameId: state.gameId,
@@ -87,12 +87,12 @@ describe('parseGameSnapshot 合法快照', () => {
   it('接受等待阶段的真实快照', () => {
     const engine = GameEngine.createRoom({ targetPlayerCount: 2, seed: 7 });
     engine.apply({ type: 'JOIN_ROOM', name: '乙', isBot: true });
-    const result = parseGameSnapshot(snapshotOf(engine.state));
+    const result = parseGameSnapshot(snapshotOf(engine.snapshot()));
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('不应失败');
     expect(result.value.schemaVersion).toBe(1);
-    expect(result.value.gameId).toBe(engine.state.gameId);
-    expect(result.value.roomId).toBe(engine.state.roomId);
+    expect(result.value.gameId).toBe(engine.snapshot().gameId);
+    expect(result.value.roomId).toBe(engine.snapshot().roomId);
     expect(result.value.state.players).toHaveLength(2);
   });
 
@@ -119,8 +119,8 @@ describe('parseGameSnapshot 合法快照', () => {
     const result = parseGameSnapshot(snapshotOf(state));
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('不应失败');
-    const engine = new GameEngine(result.value.state);
-    const viewer = engine.state.players[0] as Player;
+    const engine = GameEngine.restore(result.value);
+    const viewer = engine.snapshot().players[0] as Player;
     const view = getGameView(engine, viewer.id);
     expect(view.phase).toBe('playing');
     expect(view.players).toHaveLength(view.players.length);
@@ -272,7 +272,7 @@ describe('parseGameSnapshot 拒绝非法输入', () => {
   it('等待阶段持有卡牌被拒绝', () => {
     const engine = GameEngine.createRoom({ targetPlayerCount: 2, seed: 83 });
     engine.apply({ type: 'JOIN_ROOM', name: '乙', isBot: true });
-    const snap = snapshotOf(engine.state);
+    const snap = snapshotOf(engine.snapshot());
     const modified: Record<string, unknown> = clone(snap) as unknown as Record<string, unknown>;
     const players = (modified.state as Record<string, unknown>).players as Array<Record<string, unknown>>;
     (players[0] as Record<string, unknown>).hand = [{ id: 'defuse-1', type: 'defuse' }];

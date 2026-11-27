@@ -1,5 +1,4 @@
-import { GameEngine } from './engine';
-import { nextBotStep } from './bots';
+import { GameEngine, type ReadonlyGameState } from './engine';
 import type { GameState } from './types';
 
 export interface SimulationOptions {
@@ -9,7 +8,8 @@ export interface SimulationOptions {
 }
 
 export interface SimulationOutcome {
-  state: GameState;
+  /** 模拟结束时的只读状态快照，调用方无法借此修改引擎。 */
+  state: ReadonlyGameState;
   steps: number;
   winnerId: string | null;
   winnerName: string | null;
@@ -28,14 +28,15 @@ export function runFullSimulation(options: SimulationOptions): SimulationOutcome
   for (let seat = 2; seat <= options.playerCount; seat += 1) {
     engine.apply({ type: 'JOIN_ROOM', isBot: true, name: `模拟玩家 ${letters[seat - 1]}` });
   }
-  for (const player of engine.state.players) {
+  const initial = engine.snapshot() as GameState;
+  for (const player of initial.players) {
     engine.apply({ type: 'SET_READY', playerId: player.id, ready: true });
   }
   engine.apply({ type: 'SET_START_PLAYER', playerId: 'p1', startPlayerId: 'p1' });
   const started = engine.apply({ type: 'START_GAME', playerId: 'p1' });
   if (!started.ok) {
     return {
-      state: engine.state,
+      state: engine.snapshot(),
       steps: 0,
       winnerId: null,
       winnerName: null,
@@ -46,11 +47,11 @@ export function runFullSimulation(options: SimulationOptions): SimulationOutcome
 
   const maxSteps = options.maxSteps ?? 20000;
   let steps = 0;
-  while (engine.state.phase === 'playing' && steps < maxSteps) {
-    const step = nextBotStep(engine.state);
+  while (engine.snapshot().phase === 'playing' && steps < maxSteps) {
+    const step = engine.planBotStep();
     if (!step) {
       return {
-        state: engine.state,
+        state: engine.snapshot(),
         steps,
         winnerId: null,
         winnerName: null,
@@ -61,7 +62,7 @@ export function runFullSimulation(options: SimulationOptions): SimulationOutcome
     const result = engine.apply(step.action, `sim-${options.seed}-${steps}`);
     if (!result.ok) {
       return {
-        state: engine.state,
+        state: engine.snapshot(),
         steps,
         winnerId: null,
         winnerName: null,
@@ -72,13 +73,14 @@ export function runFullSimulation(options: SimulationOptions): SimulationOutcome
     steps += 1;
   }
 
-  const winner = engine.state.players.find((p) => p.id === engine.state.winnerPlayerId);
+  const finalState = engine.snapshot() as GameState;
+  const winner = finalState.players.find((p) => p.id === finalState.winnerPlayerId);
   return {
-    state: engine.state,
+    state: engine.snapshot(),
     steps,
-    winnerId: engine.state.winnerPlayerId,
+    winnerId: finalState.winnerPlayerId,
     winnerName: winner?.name ?? null,
-    finished: engine.state.phase === 'finished',
-    ...(engine.state.phase === 'finished' ? {} : { error: '超过最大步数，对局未结束' }),
+    finished: finalState.phase === 'finished',
+    ...(finalState.phase === 'finished' ? {} : { error: '超过最大步数，对局未结束' }),
   };
 }
