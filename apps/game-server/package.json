@@ -1,0 +1,31 @@
+{
+  "name": "@bombcat/game-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "炸弹猫咪多人联机服务端（最小工程骨架）",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node bootstrap.js",
+    "dev": "tsc -p tsconfig.json && NODE_ENV=development node bootstrap.js",
+    "migration:show": "NODE_ENV=development typeorm migration:show -d dist/db/data-source.cli.js",
+    "migration:run": "NODE_ENV=development typeorm migration:run -d dist/db/data-source.cli.js",
+    "migration:revert": "NODE_ENV=development typeorm migration:revert -d dist/db/data-source.cli.js",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "@midwayjs/bootstrap": "^4.2.7",
+    "@midwayjs/core": "^4.2.7",
+    "@midwayjs/koa": "^4.2.7",
+    "@midwayjs/logger": "^4.1.0",
+    "@midwayjs/socketio": "^4.2.7",
+    "pg": "^8.23.1",
+    "typeorm": "^1.1.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}
