@@ -1,0 +1,64 @@
+import type { GameState } from '../types';
+
+/** 当前持久化快照的 Schema 版本。与单机 localStorage 的外层 version 不是同一概念。 */
+export const SNAPSHOT_SCHEMA_VERSION = 1;
+
+/**
+ * 快照包装结构。
+ * schemaVersion 只存在于包装层，GameState 内部不重复版本字段。
+ */
+export interface GameSnapshotV1 {
+  schemaVersion: 1;
+  gameId: string;
+  roomId: string;
+  state: GameState;
+}
+
+export type GameSnapshot = GameSnapshotV1;
+
+export type SnapshotErrorCode =
+  | 'invalid_input'
+  | 'missing_schema_version'
+  | 'invalid_schema_version'
+  | 'unsupported_schema_version'
+  | 'missing_field'
+  | 'invalid_type'
+  | 'unknown_field'
+  | 'invalid_phase'
+  | 'invalid_enum'
+  | 'duplicate_seat'
+  | 'duplicate_card_id'
+  | 'duplicate_id'
+  | 'card_count_mismatch'
+  | 'card_type_mismatch'
+  | 'invalid_pending'
+  | 'state_contradiction'
+  | 'migration_missing'
+  | 'migration_failed';
+
+export interface SnapshotError {
+  code: SnapshotErrorCode;
+  /** 可定位的字段路径，例如 state.players[0].seat。 */
+  path: string;
+  /** 具体原因，不含完整快照内容。 */
+  detail: string;
+}
+
+export type ParseSnapshotResult =
+  | { ok: true; value: GameSnapshot }
+  | { ok: false; error: SnapshotError };
+
+/**
+ * 版本迁移登记项：把 from 版本的快照升级到 to 版本。
+ * 只登记有真实依据的迁移，不猜测历史结构。
+ */
+export interface SnapshotMigration {
+  from: number;
+  to: number;
+  migrate: (input: unknown) => unknown;
+}
+
+export interface ParseSnapshotOptions {
+  /** 迁移登记表，默认使用 SNAPSHOT_MIGRATIONS；测试与后续版本可显式注入。 */
+  migrations?: readonly SnapshotMigration[];
+}
