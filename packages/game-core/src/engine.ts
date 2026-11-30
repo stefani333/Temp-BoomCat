@@ -12,6 +12,7 @@ import {
   type PendingAction,
   type PendingKind,
   type Player,
+  type ProcessedActionRecord,
   type ActionResult,
 } from './types';
 import { createRngState, nextRandom, randomInt, shuffleInPlace } from './rng';
@@ -94,8 +95,9 @@ function createInitialState(options: CreateRoomOptions): GameState {
     startPlayerId: null,
     eventLog: [],
     rngState: createRngState(seed),
+    stateVersion: 0,
     stepCount: 0,
-    processedActionIds: [],
+    processedActions: [],
   };
 }
 
@@ -129,7 +131,7 @@ function pendingLabel(pending: PendingAction): string {
 }
 
 export class GameEngine {
-  readonly #state: GameState;
+  #state: GameState;
 
   private constructor(state: GameState) {
     this.#state = state;
@@ -192,14 +194,63 @@ export class GameEngine {
     return { ok: false, error };
   }
 
+  /** 动作归属：幂等键由「玩家 + actionId」组成，不同玩家的同名 actionId 互不影响。 */
+  private actionOwner(action: GameAction): string | null {
+    return 'playerId' in action && typeof action.playerId === 'string' ? action.playerId : null;
+  }
+
+  /**
+   * 查找已成功处理的同一动作。
+   * 版本 1 迁移来的历史记录没有玩家归属（playerId 为 null），按旧版的全局语义匹配。
+   */
+  private findProcessed(actionId: string, owner: string | null): ProcessedActionRecord | undefined {
+    return this.#state.processedActions.find(
+      (record) => record.actionId === actionId && (record.playerId === null || record.playerId === owner)
+    );
+  }
+
+  /**
+   * 提交动作：在独立副本上完成校验与结算，成功后才一次性替换内部状态。
+   * 失败路径直接丢弃副本，不留下任何状态副作用（手牌、牌堆、事件、随机数、版本、幂等记录均不变）。
+   */
   apply(action: GameAction, actionId?: string): ActionResult {
+    const owner = actionId ? this.actionOwner(action) : null;
     if (actionId) {
-      if (this.#state.processedActionIds.includes(actionId)) {
-        return { ok: true };
-      }
-      this.#state.processedActionIds.push(actionId);
+      const processed = this.findProcessed(actionId, owner);
+      if (processed) return { ...processed.result };
     }
-    this.#state.stepCount += 1;
+
+    const committed = this.#state;
+    const draft = structuredClone(committed) as GameState;
+    this.swapState(draft);
+
+    let result: ActionResult;
+    try {
+      result = this.dispatch(action);
+    } catch (error) {
+      this.swapState(committed);
+      throw error;
+    }
+
+    if (!result.ok) {
+      this.swapState(committed);
+      return result;
+    }
+
+    draft.stepCount += 1;
+    draft.stateVersion += 1;
+    if (actionId) {
+      draft.processedActions.push({ actionId, playerId: owner, result: { ...result } });
+    }
+    return result;
+  }
+
+  private swapState(next: GameState): void {
+    this.#state = next;
+    registerInternalState(this, next);
+  }
+
+  private dispatch(action: GameAction): ActionResult {
     switch (action.type) {
       case 'JOIN_ROOM':
         return this.joinRoom(action);

@@ -1,12 +1,6 @@
 import { SNAPSHOT_SCHEMA_VERSION, type ParseSnapshotOptions, type ParseSnapshotResult, type SnapshotError, type SnapshotMigration } from './types';
+import { SNAPSHOT_MIGRATIONS } from './migrations';
 import { SnapshotValidationError, failValidation, validateSnapshot } from './validate';
-
-/**
- * 已登记的快照迁移。
- * 只登记有真实依据的迁移：当前只有版本 1，没有任何历史快照格式，因此列表为空。
- * 后续新增版本时在此追加 { from, to, migrate }，migrate 只做结构改写，不猜字段。
- */
-export const SNAPSHOT_MIGRATIONS: readonly SnapshotMigration[] = [];
 
 function toError(err: unknown): SnapshotError {
   if (err instanceof SnapshotValidationError) {
@@ -106,4 +100,4 @@ export function parseGameSnapshot(
   }
 }
 
-export { SNAPSHOT_SCHEMA_VERSION };
+export { SNAPSHOT_SCHEMA_VERSION, SNAPSHOT_MIGRATIONS };

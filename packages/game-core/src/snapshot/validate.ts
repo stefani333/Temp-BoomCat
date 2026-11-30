@@ -11,6 +11,7 @@ import {
   type PendingKind,
   type Phase,
   type Player,
+  type ProcessedActionRecord,
 } from '../types';
 import {
   SNAPSHOT_SCHEMA_VERSION,
@@ -73,9 +74,12 @@ const STATE_KEYS: readonly string[] = [
   'startPlayerId',
   'eventLog',
   'rngState',
+  'stateVersion',
   'stepCount',
-  'processedActionIds',
+  'processedActions',
 ];
+const PROCESSED_ACTION_KEYS = ['actionId', 'playerId', 'result'];
+const ACTION_RESULT_KEYS = ['ok'];
 const PLAYER_KEYS = ['id', 'seat', 'name', 'isBot', 'isHost', 'ready', 'alive', 'hand'];
 const CARD_KEYS = ['id', 'type', 'cat'];
 const PENDING_KEYS = [
@@ -255,6 +259,24 @@ function readCard(value: unknown, path: string): Card {
 
 function readCardList(record: Record<string, unknown>, key: string, path: string): Card[] {
   return readArray(record, key, path).map((item, index) => readCard(item, `${path}.${key}[${index}]`));
+}
+
+/**
+ * 读取幂等记录。只允许成功结果：失败动作不占用 actionId，不应出现在快照里。
+ */
+function readProcessedAction(value: unknown, path: string): ProcessedActionRecord {
+  const record = expectObject(value, path);
+  assertAllowedKeys(record, PROCESSED_ACTION_KEYS, path);
+  const actionId = readNonEmptyString(record, 'actionId', path);
+  const playerId = readNullableString(record, 'playerId', path);
+  requirePresent(record, 'result', path);
+  const resultRecord = expectObject(record.result, `${path}.result`);
+  assertAllowedKeys(resultRecord, ACTION_RESULT_KEYS, `${path}.result`);
+  requirePresent(resultRecord, 'ok', `${path}.result`);
+  if (resultRecord.ok !== true) {
+    failValidation('state_contradiction', `${path}.result.ok`, '只应记录成功动作的结果');
+  }
+  return { actionId, playerId, result: { ok: true } };
 }
 
 function readPlayer(value: unknown, path: string): Player {
@@ -627,15 +649,20 @@ function validateStateConsistency(state: GameState): void {
     }
   }
 
-  const actionIds = new Set<string>();
-  state.processedActionIds.forEach((actionId, index) => {
-    if (actionIds.has(actionId)) {
-      failValidation('duplicate_id', `state.processedActionIds[${index}]`, '已处理动作 ID 重复');
+  const actionKeys = new Set<string>();
+  state.processedActions.forEach((record, index) => {
+    // 幂等键为「玩家 + actionId」：不同玩家的同名 actionId 是两条独立记录。
+    const key = `${record.playerId ?? '*'}:${record.actionId}`;
+    if (actionKeys.has(key)) {
+      failValidation('duplicate_id', `state.processedActions[${index}].actionId`, '同一玩家的已处理动作 ID 重复');
     }
-    actionIds.add(actionId);
+    actionKeys.add(key);
   });
-  if (state.processedActionIds.length > state.stepCount) {
-    failValidation('state_contradiction', 'state.processedActionIds', '已处理动作数不能超过步数');
+  if (state.processedActions.length > state.stepCount) {
+    failValidation('state_contradiction', 'state.processedActions', '已处理动作数不能超过步数');
+  }
+  if (state.stateVersion > state.stepCount) {
+    failValidation('state_contradiction', 'state.stateVersion', '状态版本不能超过步数');
   }
 
   const aliveCount = state.players.filter((player) => player.alive).length;
@@ -760,18 +787,10 @@ export function validateSnapshot(input: unknown): GameSnapshot {
     readEvent(item, `state.eventLog[${index}]`, index + 1)
   );
   const rngState = readInt(stateRecord, 'rngState', 'state', 0, 0xffffffff);
+  const stateVersion = readInt(stateRecord, 'stateVersion', 'state', 0, Number.MAX_SAFE_INTEGER);
   const stepCount = readInt(stateRecord, 'stepCount', 'state', 0, Number.MAX_SAFE_INTEGER);
-  const processedActionIds = readArray(stateRecord, 'processedActionIds', 'state').map(
-    (item, index) => {
-      if (typeof item !== 'string' || item.length === 0) {
-        failValidation(
-          'invalid_type',
-          `state.processedActionIds[${index}]`,
-          '必须是非空字符串'
-        );
-      }
-      return item;
-    }
+  const processedActions = readArray(stateRecord, 'processedActions', 'state').map(
+    (item, index) => readProcessedAction(item, `state.processedActions[${index}]`)
   );
 
   const state: GameState = {
@@ -793,8 +812,9 @@ export function validateSnapshot(input: unknown): GameSnapshot {
     startPlayerId,
     eventLog,
     rngState,
+    stateVersion,
     stepCount,
-    processedActionIds,
+    processedActions,
   };
 
   validateStateConsistency(state);

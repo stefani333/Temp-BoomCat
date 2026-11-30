@@ -312,6 +312,38 @@ try {
   if (snap.logCount === 0) throw new Error('恢复后的对局日志为空');
   log('刷新后恢复成功，日志条数', snap.logCount);
 
+  log('验证旧版存档（存档格式 1、快照版本 1）可迁移续局');
+  const currentRaw = await evaluate(`localStorage.getItem('bombcat:game-snapshot:v1')`);
+  const currentObj = JSON.parse(currentRaw);
+  const legacyState = { ...currentObj.state, processedActionIds: [] };
+  delete legacyState.stateVersion;
+  delete legacyState.processedActions;
+  const legacyStore = {
+    version: 1,
+    savedAt: currentObj.savedAt,
+    config: currentObj.config,
+    state: legacyState,
+  };
+  await evaluate(
+    `localStorage.setItem('bombcat:game-snapshot:v1', ${JSON.stringify(JSON.stringify(legacyStore))})`,
+  );
+  await send('Page.reload');
+  await sleep(1600);
+  if (!(await clickText('继续上局'))) throw new Error('旧版存档未显示继续上局入口');
+  await sleep(1400);
+  const legacySnap = await snapshot();
+  if (!legacySnap.table) throw new Error('旧版存档迁移后未恢复到牌桌');
+  const migratedStore = JSON.parse(
+    await evaluate(`localStorage.getItem('bombcat:game-snapshot:v1')`),
+  );
+  if (migratedStore.version !== 2 || migratedStore.snapshotSchemaVersion !== 2) {
+    throw new Error('旧版存档恢复后未按新存档格式写回');
+  }
+  if (typeof migratedStore.state.stateVersion !== 'number') {
+    throw new Error('迁移后的存档缺少 stateVersion');
+  }
+  log('旧版存档迁移续局成功，存档格式', migratedStore.version, '快照版本', migratedStore.snapshotSchemaVersion);
+
   log('抽牌结束第一回合');
   await clickText('抽牌并结束回合');
   await sleep(2000);

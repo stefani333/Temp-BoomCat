@@ -46,6 +46,8 @@ export interface GameView {
   gameId: string;
   roomId: string;
   phase: GameState['phase'];
+  /** 与引擎内部一致的对外状态版本，客户端据此判断视图新鲜度。 */
+  stateVersion: number;
   targetPlayerCount: number;
   hostId: string | null;
   startPlayerId: string | null;
@@ -115,6 +117,7 @@ export function getGameView(engine: GameEngine, viewerId: string): GameView {
     gameId: state.gameId,
     roomId: state.roomId,
     phase: state.phase,
+    stateVersion: state.stateVersion,
     targetPlayerCount: state.targetPlayerCount,
     hostId: state.hostId,
     startPlayerId: state.startPlayerId,

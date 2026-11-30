@@ -70,6 +70,18 @@ export interface GameEvent {
   privateTo?: string;
 }
 
+/**
+ * 已处理动作的幂等记录。
+ * 只记录成功动作；重复请求原样返回 result，不再结算、不再追加事件、不再推进随机数。
+ * 记录按提交顺序追加，后续 E-04 可在此基础上按玩家裁剪为有界窗口。
+ */
+export interface ProcessedActionRecord {
+  actionId: string;
+  /** 发起动作的玩家；无玩家归属的动作（未指定玩家的加入房间）为 null。 */
+  playerId: string | null;
+  result: ActionResult;
+}
+
 export interface GameState {
   gameId: string;
   roomId: string;
@@ -89,9 +101,12 @@ export interface GameState {
   startPlayerId: string | null;
   eventLog: GameEvent[];
   rngState: number;
+  /** 对局状态版本：新局为 0，每个被成功接受的动作加 1；失败与重复请求不改变。 */
+  stateVersion: number;
   stepCount: number;
-  processedActionIds: string[];
+  processedActions: ProcessedActionRecord[];
 }
+
 
 export type GameAction =
   | { type: 'JOIN_ROOM'; name: string; isBot: boolean; playerId?: string }

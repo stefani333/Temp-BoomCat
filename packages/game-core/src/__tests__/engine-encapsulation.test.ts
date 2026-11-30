@@ -93,7 +93,7 @@ describe('E-02 状态封装', () => {
       discardPile: unknown[];
       players: Array<{ hand: unknown[] }>;
       eventLog: unknown[];
-      processedActionIds: unknown[];
+      processedActions: unknown[];
     };
     const drawBefore = before.drawPile.length;
     const discardBefore = before.discardPile.length;
@@ -103,13 +103,13 @@ describe('E-02 状态封装', () => {
     snapshot.discardPile.push({ id: 'x', type: 'bomb' });
     snapshot.players[0]!.hand.length = 0;
     snapshot.eventLog.length = 0;
-    snapshot.processedActionIds.push('fake');
+    snapshot.processedActions.push({ actionId: 'fake', playerId: 'p1', result: { ok: true } });
     const after = engine.snapshot();
     expect(after.drawPile).toHaveLength(drawBefore);
     expect(after.discardPile).toHaveLength(discardBefore);
     expect(after.players[0]!.hand).toHaveLength(handBefore);
     expect(after.eventLog).toHaveLength(logBefore);
-    expect(after.processedActionIds).toHaveLength(0);
+    expect(after.processedActions).toHaveLength(0);
   });
 
   it('连续读取快照不产生额外状态变化', () => {

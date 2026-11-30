@@ -9,17 +9,23 @@ export interface SnapshotConfig {
 
 /**
  * 单机本地存档结构。
- * 该结构只服务本地存档，version 1 是存档格式版本，与 game-core 快照的 schemaVersion 不是同一概念。
+ * 该结构只服务本地存档，version 是存档格式版本，与 game-core 快照的 schemaVersion 不是同一概念。
+ * snapshotSchemaVersion 记录写入 state 时使用的快照 Schema 版本，只用于在续局时选择迁移路径。
  * state 使用只读类型，避免调用方通过存档对象改写引擎状态。
  */
 export interface GameSnapshot {
-  version: 1;
+  version: 2;
   savedAt: string;
   config: SnapshotConfig;
+  snapshotSchemaVersion: number;
   state: ReadonlyGameState;
 }
 
 const STORAGE_KEY = 'bombcat:game-snapshot:v1';
+
+/** 版本 1 存档没有记录快照 Schema 版本，state 固定是快照版本 1 的结构。 */
+const LEGACY_SAVE_VERSION = 1;
+const LEGACY_STATE_SCHEMA_VERSION = 1;
 
 function isValidConfig(value: unknown): value is SnapshotConfig {
   if (!value || typeof value !== 'object') return false;
@@ -59,7 +65,7 @@ function isValidState(value: unknown): value is ReadonlyGameState {
  *
  * 兼容处理只针对单机存档自身的格式：早期版本的存档没有 processedActionIds 与 stepCount
  * 两个记账字段，这里按旧版读取逻辑补上空值，属于存档格式兼容，不是把旧数据冒充新 Schema 版本。
- * 真正的结构校验由 GameEngine.restore 调用 game-core 的快照校验器完成。
+ * 真正的结构校验与版本迁移由 GameEngine.restore 调用 game-core 的快照解析器完成。
  *
  * 读取失败时保留原始存档不清除，避免用户进度被静默删除。
  */
@@ -67,21 +73,45 @@ export function loadSnapshot(): GameSnapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<GameSnapshot>;
-    if (parsed.version !== 1 || !isValidConfig(parsed.config) || !isValidState(parsed.state)) {
+    const parsed = JSON.parse(raw) as {
+      version?: unknown;
+      savedAt?: unknown;
+      config?: unknown;
+      snapshotSchemaVersion?: unknown;
+      state?: unknown;
+    };
+    if (!isValidConfig(parsed.config) || !isValidState(parsed.state)) {
       return null;
     }
-    const state = parsed.state;
-    const compatibleState = {
-      ...state,
-      processedActionIds: Array.isArray(state.processedActionIds) ? state.processedActionIds : [],
-      stepCount: typeof state.stepCount === 'number' ? state.stepCount : 0,
-    } as ReadonlyGameState;
+    const legacy = parsed.version === LEGACY_SAVE_VERSION;
+    if (!legacy && parsed.version !== 2) {
+      return null;
+    }
+    const snapshotSchemaVersion = legacy
+      ? LEGACY_STATE_SCHEMA_VERSION
+      : typeof parsed.snapshotSchemaVersion === 'number'
+        ? parsed.snapshotSchemaVersion
+        : LEGACY_STATE_SCHEMA_VERSION;
+    // 只有版本 1 存档才补旧记账字段；版本 2 存档的结构必须原样交给快照校验器，不得额外加字段。
+    const rawState = parsed.state as ReadonlyGameState & {
+      processedActionIds?: unknown;
+      stepCount?: unknown;
+    };
+    const state = legacy
+      ? ({
+          ...rawState,
+          processedActionIds: Array.isArray(rawState.processedActionIds)
+            ? rawState.processedActionIds
+            : [],
+          stepCount: typeof rawState.stepCount === 'number' ? rawState.stepCount : 0,
+        } as ReadonlyGameState)
+      : parsed.state;
     return {
-      version: 1,
+      version: 2,
       savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
       config: parsed.config,
-      state: compatibleState,
+      snapshotSchemaVersion,
+      state,
     };
   } catch {
     return null;

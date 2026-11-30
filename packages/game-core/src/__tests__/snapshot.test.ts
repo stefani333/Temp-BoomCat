@@ -90,7 +90,8 @@ describe('parseGameSnapshot 合法快照', () => {
     const result = parseGameSnapshot(snapshotOf(engine.snapshot()));
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('不应失败');
-    expect(result.value.schemaVersion).toBe(1);
+    expect(result.value.schemaVersion).toBe(SNAPSHOT_SCHEMA_VERSION);
+    expect(result.value.schemaVersion).toBe(2);
     expect(result.value.gameId).toBe(engine.snapshot().gameId);
     expect(result.value.roomId).toBe(engine.snapshot().roomId);
     expect(result.value.state.players).toHaveLength(2);

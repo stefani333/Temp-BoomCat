@@ -2,21 +2,34 @@ import type { DeepReadonly } from '../readonly';
 import type { GameState } from '../types';
 
 /** 当前持久化快照的 Schema 版本。与单机 localStorage 的外层 version 不是同一概念。 */
-export const SNAPSHOT_SCHEMA_VERSION = 1;
+export const SNAPSHOT_SCHEMA_VERSION = 2;
 
 /**
  * 快照包装结构。
  * schemaVersion 只存在于包装层，GameState 内部不重复版本字段。
  * state 对外按只读暴露，调用方不能借快照修改引擎状态。
  */
-export interface GameSnapshotV1 {
-  schemaVersion: 1;
+export interface GameSnapshotV2 {
+  schemaVersion: 2;
   gameId: string;
   roomId: string;
   state: DeepReadonly<GameState>;
 }
 
-export type GameSnapshot = GameSnapshotV1;
+/**
+ * 版本 1 的历史快照结构，仅用于迁移实现与迁移测试。
+ * 与版本 2 的差异全部体现在 state 内的 stateVersion / processedActions 两个字段。
+ */
+export interface GameSnapshotV1 {
+  schemaVersion: 1;
+  gameId: string;
+  roomId: string;
+  state: DeepReadonly<Omit<GameState, 'stateVersion' | 'processedActions'> & {
+    processedActionIds: string[];
+  }>;
+}
+
+export type GameSnapshot = GameSnapshotV2;
 
 export type SnapshotErrorCode =
   | 'invalid_input'

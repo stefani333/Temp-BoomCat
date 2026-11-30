@@ -97,9 +97,10 @@ export function App() {
     const engine = engineRef.current;
     if (!engine || !view) return;
     const snapshot: GameSnapshot = {
-      version: 1,
+      version: 2,
       savedAt: new Date().toISOString(),
       config: configRef.current,
+      snapshotSchemaVersion: SNAPSHOT_SCHEMA_VERSION,
       state: engine.snapshot(),
     };
     saveSnapshot(snapshot);
@@ -156,9 +157,10 @@ export function App() {
     if (!savedSnapshot) return;
     let restored: GameEngine;
     try {
-      // 单机存档与快照 Schema 是两种格式，这里显式构造新 Schema 包装并交给恢复入口校验。
+      // 单机存档与快照 Schema 是两种格式，这里按存档记录的快照版本显式构造包装并交给恢复入口校验。
+      // 旧存档记录为版本 1，由 game-core 的 V1 → V2 迁移升级，不使用旧字段冒充当前版本。
       restored = GameEngine.restore({
-        schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+        schemaVersion: savedSnapshot.snapshotSchemaVersion,
         gameId: savedSnapshot.state.gameId,
         roomId: savedSnapshot.state.roomId,
         state: savedSnapshot.state,
