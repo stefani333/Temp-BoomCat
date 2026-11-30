@@ -1,7 +1,10 @@
-import { CommonJSFileDetector, Configuration, App } from '@midwayjs/core';
+import { App, CommonJSFileDetector, Configuration, Inject } from '@midwayjs/core';
 import * as koa from '@midwayjs/koa';
 import * as socketio from '@midwayjs/socketio';
 import { join } from 'path';
+import { MultiplayerService } from './multiplayer.service';
+import { RealtimeService } from './realtime/realtime.service';
+import { SchedulerService } from './jobs/scheduler.service';
 
 @Configuration({
   imports: [koa, socketio],
@@ -13,15 +16,64 @@ export class MainConfiguration {
   @App()
   app!: koa.IMidwayKoaApplication;
 
+  @Inject()
+  multiplayerService!: MultiplayerService;
+
+  @Inject()
+  realtimeService!: RealtimeService;
+
+  @Inject()
+  schedulerService!: SchedulerService;
+
   async onServerReady(): Promise<void> {
-    // 单行结构化输出，供运维与冒烟脚本判断服务已就绪。
+    // 先输出进程已监听，供部署与冒烟脚本判断启动阶段；业务就绪以 initialized 事件为准。
     process.stdout.write(
       JSON.stringify({
         module: 'game-server',
         event: 'ready',
         pid: process.pid,
         port: Number(this.app.getPort()),
+        initialized: false,
       }) + '\n'
     );
+    // 启动恢复在后台执行；恢复完成前业务入口返回 503，避免旧连接被误认为在线。
+    void this.initialize();
+  }
+
+  private async initialize(): Promise<void> {
+    try {
+      await this.multiplayerService.ensureReady();
+      this.realtimeService.init();
+      this.schedulerService.start();
+      const recovery = this.multiplayerService.recovery;
+      process.stdout.write(
+        JSON.stringify({
+          module: 'game-server',
+          event: 'initialized',
+          pid: process.pid,
+          port: Number(this.app.getPort()),
+          store: this.multiplayerService.persistenceService.mode,
+          recoveredRooms: recovery?.recoveredRooms ?? 0,
+          recoveredGames: recovery?.recoveredGames ?? 0,
+          isolatedRooms: recovery?.isolatedRooms.length ?? 0,
+        }) + '\n'
+      );
+    } catch (error) {
+      process.stdout.write(
+        JSON.stringify({
+          module: 'game-server',
+          event: 'degraded',
+          pid: process.pid,
+          port: Number(this.app.getPort()),
+          reason: 'startup_initialization_failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        }) + '\n'
+      );
+    }
+  }
+
+  async onStop(): Promise<void> {
+    this.schedulerService.stop();
+    await this.multiplayerService.persistenceService.close().catch(() => undefined);
   }
 }
