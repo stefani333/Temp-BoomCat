@@ -10,6 +10,12 @@ importers:
 
   apps/game-server:
     dependencies:
+      '@bombcat/game-core':
+        specifier: workspace:*
+        version: link:../../packages/game-core
+      '@bombcat/room-core':
+        specifier: workspace:*
+        version: link:../../packages/room-core
       '@midwayjs/bootstrap':
         specifier: ^4.2.7
         version: 4.2.7
@@ -28,6 +34,9 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      socket.io:
+        specifier: ^4.8.1
+        version: 4.8.1
       typeorm:
         specifier: ^1.1.3
         version: 1.1.3(pg@8.23.1)
@@ -56,6 +65,9 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
     devDependencies:
       '@types/react':
         specifier: ^19.2.0

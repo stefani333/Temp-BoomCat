@@ -14,13 +14,16 @@
     "test": "tsc -p tsconfig.json && vitest run"
   },
   "dependencies": {
+    "@bombcat/game-core": "workspace:*",
+    "@bombcat/room-core": "workspace:*",
     "@midwayjs/bootstrap": "^4.2.7",
     "@midwayjs/core": "^4.2.7",
     "@midwayjs/koa": "^4.2.7",
     "@midwayjs/logger": "^4.1.0",
     "@midwayjs/socketio": "^4.2.7",
     "pg": "^8.23.1",
-    "typeorm": "^1.1.3"
+    "typeorm": "^1.1.3",
+    "socket.io": "^4.8.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

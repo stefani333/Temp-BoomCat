@@ -25,8 +25,8 @@ export function createDataSourceOptions(): DataSourceOptions {
     // 表结构只由版本化迁移变更，禁止运行时同步。
     synchronize: false,
     logging: false,
-    entities: [],
-    // 只加载编译后的迁移文件，保证服务运行环境与 CLI 使用同一批迁移。
+    // 实体与迁移都只加载编译产物，保证服务运行环境与 CLI 使用同一批定义。
+    entities: [join(__dirname, '..', 'entities', '*.js')],
     migrations: [join(__dirname, '..', 'migration', '*.js')],
     extra: {
       connectionTimeoutMillis: parsePositiveInteger(

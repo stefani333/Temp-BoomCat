@@ -10,7 +10,7 @@ import { evaluateMigrationState, type MigrationStateDetails } from './migration-
  * 首期不保留 server_meta 及其两条初始化迁移，业务表在阶段 C 之后按架构文档新增，
  * 新增迁移时在此登记。
  */
-export const EXPECTED_MIGRATIONS: string[] = [];
+export const EXPECTED_MIGRATIONS: string[] = ['InitMultiplayer1796200000000'];
 
 export type MigrationCheckStatus = 'ok' | 'pending' | 'unexpected' | 'unknown';
 
@@ -114,6 +114,14 @@ export class DatabaseService {
     await dataSource.initialize();
     this.dataSource = dataSource;
     return dataSource;
+  }
+
+  /**
+   * 业务仓储复用的唯一 DataSource。数据库不可用时抛错，由调用方决定降级或拒绝请求，
+   * 不在本方法内做静默回退，避免把内存状态误当成持久化状态。
+   */
+  async getInitializedDataSource(): Promise<DataSource> {
+    return this.getDataSource();
   }
 
   private async resetDataSource(): Promise<void> {
