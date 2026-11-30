@@ -17,6 +17,7 @@ import {
   type GameSnapshot,
   type SnapshotConfig,
 } from './storage';
+import { createSecureSeed } from './seed';
 
 type Screen = 'home' | 'room' | 'table' | 'result' | 'demo';
 type PlayerCount = 2 | 3 | 4 | 5;
@@ -69,13 +70,29 @@ export function App() {
   const createRoom = useCallback(
     (count: PlayerCount, name: string, seed: number | undefined, startSeat = 1) => {
       const seat = Math.min(Math.max(1, startSeat), count);
-      const engine = GameEngine.createRoom({
-        targetPlayerCount: count,
-        hostName: name,
-        ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}),
-      });
+      let resolvedSeed: number;
+      try {
+        // 单机权威种子：玩家填了就用填的，否则用浏览器安全随机源生成；不可用时报错，不降级。
+        resolvedSeed = seed ?? createSecureSeed();
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : '无法生成对局种子';
+        setToast(reason);
+        return;
+      }
+      let engine: GameEngine;
+      try {
+        engine = GameEngine.createRoom({
+          targetPlayerCount: count,
+          hostName: name,
+          seed: resolvedSeed,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : '无法创建对局';
+        setToast(reason);
+        return;
+      }
       engineRef.current = engine;
-      configRef.current = { count, name, seed, startSeat: seat };
+      configRef.current = { count, name, seed: resolvedSeed, startSeat: seat };
       setStuck(false);
       setBotError('');
       setView(getGameView(engine, ME));
@@ -197,11 +214,19 @@ export function App() {
           .snapshot()
           .players.find((p) => p.id === engine.snapshot().winnerPlayerId)?.seat ?? 1
       : 1;
-    const next = GameEngine.createRoom({
-      targetPlayerCount: config.count,
-      hostName: config.name,
-      ...(config.seed !== undefined ? { seed: config.seed } : {}),
-    });
+    let next: GameEngine;
+    try {
+      next = GameEngine.createRoom({
+        targetPlayerCount: config.count,
+        hostName: config.name,
+        // 续开新局沿用本局已确定的种子，保留可复现性；config.seed 在创建房间时已解析为具体值。
+        seed: config.seed ?? createSecureSeed(),
+      });
+    } catch (err) {
+      // 安全随机源不可用或种子非法时明确提示，不静默降级到可预测随机数。
+      setToast(err instanceof Error ? err.message : '无法创建对局');
+      return;
+    }
     for (let seat = 2; seat <= config.count; seat += 1) {
       next.apply({ type: 'JOIN_ROOM', isBot: true, name: '', playerId: `p${seat}` }, newActionId());
     }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { runFullSimulation, type SimulationOutcome } from '@bombcat/game-core';
+import { createSecureSeed } from '../seed';
 
 interface DemoScreenProps {
   onBack: () => void;
@@ -11,17 +12,25 @@ export function DemoScreen({ onBack }: DemoScreenProps) {
   const [count, setCount] = useState<2 | 3 | 4 | 5>(4);
   const [seed, setSeed] = useState('20261123');
   const [outcome, setOutcome] = useState<SimulationOutcome | null>(null);
+  const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
 
   const run = () => {
     setRunning(true);
-    const seedValue = Number(seed);
-    const result = runFullSimulation({
-      playerCount: count,
-      seed: Number.isFinite(seedValue) ? seedValue : Date.now(),
-    });
-    setOutcome(result);
-    setRunning(false);
+    const seedValue = Number(seed.trim());
+    try {
+      const result = runFullSimulation({
+        playerCount: count,
+        // 演示工具同样必须给出合法种子：用安全随机源生成，不退回时间戳等可预测来源。
+        seed: Number.isInteger(seedValue) ? seedValue : createSecureSeed(),
+      });
+      setOutcome(result);
+    } catch (err) {
+      setOutcome(null);
+      setError(err instanceof Error ? err.message : '演示失败');
+    } finally {
+      setRunning(false);
+    }
   };
 
   return (
@@ -62,6 +71,7 @@ export function DemoScreen({ onBack }: DemoScreenProps) {
         <button type="button" className="btn btn--primary btn--block" onClick={run} disabled={running}>
           {running ? '对局运行中' : '运行自动对局'}
         </button>
+        {error ? <p className="panel__note" role="alert">{error}</p> : null}
       </section>
 
       {outcome ? (

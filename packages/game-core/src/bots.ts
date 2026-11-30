@@ -1,4 +1,4 @@
-import { randomInt, nextRandom } from './rng';
+import { randomInt, nextRandom, type RngHolder } from './rng';
 import {
   CAT_NAMES,
   CARD_NAME_OPTIONS,
@@ -52,8 +52,14 @@ function pickRichestTarget(player: Player, others: Player[]): Player | undefined
 
 /**
  * 模拟玩家策略：只读取自己的手牌与公开信息，所有操作仍由规则引擎校验。
+ * 随机决策只使用传入的独立随机流 rng，不读取也不修改 state.rngState。
  */
-export function decideBotPlay(state: GameState, player: Player, others: Player[]): GameAction | null {
+export function decideBotPlay(
+  state: GameState,
+  player: Player,
+  others: Player[],
+  rng: RngHolder
+): GameAction | null {
   const hand = player.hand;
   if (others.length === 0) return null;
   const targetsWithCards = others.filter((p) => p.hand.length > 0);
@@ -76,12 +82,12 @@ export function decideBotPlay(state: GameState, player: Player, others: Player[]
 
   if (played >= 3) return null;
 
-  if (seeFuture && state.drawPile.length >= 3 && played === 0 && nextRandom(state) < 0.45) {
+  if (seeFuture && state.drawPile.length >= 3 && played === 0 && nextRandom(rng) < 0.45) {
     return { type: 'PLAY_CARD', playerId: player.id, cardIds: [seeFuture.id] };
   }
 
   const exactTwo = findCatGroup(hand, 2);
-  if (exactTwo && played < 2 && targetsWithCards.length > 0 && nextRandom(state) < 0.55) {
+  if (exactTwo && played < 2 && targetsWithCards.length > 0 && nextRandom(rng) < 0.55) {
     const target = pickRichestTarget(player, targetsWithCards);
     if (target) {
       return {
@@ -94,8 +100,8 @@ export function decideBotPlay(state: GameState, player: Player, others: Player[]
   }
 
   const fiveCats = findFiveDistinctCats(hand);
-  if (fiveCats && state.discardPile.length > 0 && played < 2 && nextRandom(state) < 0.7) {
-    const discard = state.discardPile[randomInt(state, state.discardPile.length)];
+  if (fiveCats && state.discardPile.length > 0 && played < 2 && nextRandom(rng) < 0.7) {
+    const discard = state.discardPile[randomInt(rng, state.discardPile.length)];
     if (discard) {
       return {
         type: 'PLAY_CARD',
@@ -107,11 +113,11 @@ export function decideBotPlay(state: GameState, player: Player, others: Player[]
   }
 
   const exactThree = findCatGroup(hand, 3);
-  if (exactThree && played < 2 && targetsWithCards.length > 0 && nextRandom(state) < 0.4) {
+  if (exactThree && played < 2 && targetsWithCards.length > 0 && nextRandom(rng) < 0.4) {
     const target = pickRichestTarget(player, targetsWithCards);
     if (target) {
       const nameOptions = CARD_NAME_OPTIONS.filter((option) => option.key !== 'bomb');
-      const option = nameOptions[randomInt(state, nameOptions.length)];
+      const option = nameOptions[randomInt(rng, nameOptions.length)];
       if (option) {
         return {
           type: 'PLAY_CARD',
@@ -124,7 +130,7 @@ export function decideBotPlay(state: GameState, player: Player, others: Player[]
     }
   }
 
-  if (favor && played < 2 && targetsWithCards.length > 0 && nextRandom(state) < 0.45) {
+  if (favor && played < 2 && targetsWithCards.length > 0 && nextRandom(rng) < 0.45) {
     const target = pickRichestTarget(player, targetsWithCards);
     if (target) {
       return {
@@ -136,27 +142,32 @@ export function decideBotPlay(state: GameState, player: Player, others: Player[]
     }
   }
 
-  if (skip && nextRandom(state) < 0.12) {
+  if (skip && nextRandom(rng) < 0.12) {
     return { type: 'PLAY_CARD', playerId: player.id, cardIds: [skip.id] };
   }
 
-  if (attack && nextRandom(state) < 0.18) {
+  if (attack && nextRandom(rng) < 0.18) {
     return { type: 'PLAY_CARD', playerId: player.id, cardIds: [attack.id] };
   }
 
-  if (shuffle && played === 0 && nextRandom(state) < 0.12) {
+  if (shuffle && played === 0 && nextRandom(rng) < 0.12) {
     return { type: 'PLAY_CARD', playerId: player.id, cardIds: [shuffle.id] };
   }
 
   return null;
 }
 
-export function decideBotCounter(state: GameState, player: Player, pending: PendingAction): boolean {
+export function decideBotCounter(
+  state: GameState,
+  player: Player,
+  pending: PendingAction,
+  rng: RngHolder
+): boolean {
   if (pending.kind === 'bomb') return false;
   if (pending.counterStack.length >= 4) return false;
   if (!player.hand.some((c) => c.type === 'nope')) return false;
 
-  const roll = nextRandom(state);
+  const roll = nextRandom(rng);
   if (pending.kind === 'favor' || pending.kind === 'comboTwo' || pending.kind === 'comboThree') {
     return roll < (pending.targetPlayerId === player.id ? 0.85 : 0.08);
   }
@@ -174,7 +185,7 @@ export function chooseBotFavorCard(player: Player): Card | undefined {
   return pool[0];
 }
 
-export function nextBotStep(state: GameState): BotStep | null {
+export function nextBotStep(state: GameState, rng: RngHolder): BotStep | null {
   if (state.phase !== 'playing') return null;
   const pending = state.pending;
 
@@ -188,7 +199,7 @@ export function nextBotStep(state: GameState): BotStep | null {
           action: {
             type: 'RESPOND_COUNTER',
             playerId: responder.id,
-            useNope: decideBotCounter(state, responder, pending),
+            useNope: decideBotCounter(state, responder, pending, rng),
           },
         };
       }
@@ -213,7 +224,7 @@ export function nextBotStep(state: GameState): BotStep | null {
           action: {
             type: 'CHOOSE_BOMB_INSERT',
             playerId: source.id,
-            index: randomInt(state, state.drawPile.length + 1),
+            index: randomInt(rng, state.drawPile.length + 1),
           },
         };
       }
@@ -230,7 +241,7 @@ export function nextBotStep(state: GameState): BotStep | null {
   const current = state.players.find((p) => p.id === state.currentPlayerId);
   if (!current?.isBot || !current.alive) return null;
   const others = aliveOthers(state, current);
-  const play = decideBotPlay(state, current, others);
+  const play = decideBotPlay(state, current, others, rng);
   if (play) return { action: play };
   return { action: { type: 'DRAW_CARD', playerId: current.id } };
 }

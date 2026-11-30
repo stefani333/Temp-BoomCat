@@ -15,7 +15,7 @@ import {
   type ProcessedActionRecord,
   type ActionResult,
 } from './types';
-import { createRngState, nextRandom, randomInt, shuffleInPlace } from './rng';
+import { createRngState, deriveSeed, nextRandom, randomInt, requireSeed, shuffleInPlace, type RngHolder } from './rng';
 import { nextBotStep, type BotStep } from './bots';
 import { parseGameSnapshot } from './snapshot/parse';
 import type { SnapshotErrorCode } from './snapshot/types';
@@ -58,7 +58,8 @@ const BOMB_COUNTS: Record<number, number> = { 2: 2, 3: 2, 4: 3, 5: 4 };
 export interface CreateRoomOptions {
   hostName?: string;
   targetPlayerCount: 2 | 3 | 4 | 5;
-  seed?: number;
+  /** 权威随机种子，必填。必须由调用方显式提供，必须是 0 到 0xffffffff 的整数。 */
+  seed: number;
   roomId?: string;
   hostIsBot?: boolean;
 }
@@ -79,13 +80,14 @@ function createPlayer(id: string, seat: number, name: string, isBot: boolean, is
 }
 
 function createInitialState(options: CreateRoomOptions): GameState {
-  const seed = (options.seed ?? Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  const seed = requireSeed(options.seed);
   const roomId = options.roomId ?? 'LOCAL-0001';
   const hostIsBot = options.hostIsBot ?? false;
   const host = createPlayer('p1', 1, options.hostName?.trim() || '我', hostIsBot, true);
   host.ready = hostIsBot;
   return {
-    gameId: `game-${seed.toString(16)}`,
+    // gameId 由种子派生但不可逆推出种子，避免种子随 gameId 进入公开视图。
+    gameId: `game-${deriveSeed(`game:${seed}:${options.targetPlayerCount}`).toString(16).padStart(8, '0')}`,
     roomId,
     phase: 'lobby',
     players: [host],
@@ -141,8 +143,16 @@ function pendingLabel(pending: PendingAction): string {
 export class GameEngine {
   #state: GameState;
 
+  /**
+   * 模拟玩家专用随机流。
+   * 与权威随机流完全独立：由稳定的 gameId 确定性派生，不读取也不修改 state.rngState，
+   * 因此 AI 决策不会推进抽牌、洗牌等权威随机序列，恢复对局时也能确定性重建。
+   */
+  #botRng: RngHolder;
+
   private constructor(state: GameState) {
     this.#state = state;
+    this.#botRng = { rngState: createRngState(deriveSeed(`bot:${state.gameId}`)) };
     registerInternalState(this, state);
   }
 
@@ -163,9 +173,12 @@ export class GameEngine {
     return structuredClone(this.#state) as ReadonlyGameState;
   }
 
-  /** 供包内与调用方驱动模拟玩家：读取当前状态并推进随机数，不返回内部引用。 */
+  /**
+   * 供包内与调用方驱动模拟玩家：只读取状态并推进独立的 bot 随机流，
+   * 不改变权威随机状态，也不返回内部引用。
+   */
   planBotStep(): BotStep | null {
-    return nextBotStep(this.#state);
+    return nextBotStep(this.#state, this.#botRng);
   }
 
   static createRoom(options: CreateRoomOptions): GameEngine {

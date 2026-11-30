@@ -220,6 +220,30 @@ try {
   await send('Page.navigate', { url: APP_URL });
   await sleep(1600);
 
+  log('验证单机安全随机种子入口');
+  const seedCheck = await evaluate(
+    `(async () => {
+      const mod = await import('/src/seed.ts');
+      const seed = mod.createSecureSeed();
+      let failure = '';
+      try {
+        mod.createSeedFrom(undefined);
+      } catch (error) {
+        failure = String(error && error.message);
+      }
+      return {
+        seed,
+        valid: Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff,
+        failure,
+      };
+    })()`,
+  );
+  if (!seedCheck || !seedCheck.valid) throw new Error('安全随机源未生成合法的 32 位无符号种子');
+  if (!seedCheck.failure.includes('安全随机源')) {
+    throw new Error(`随机源缺失时未给出明确报错：${seedCheck.failure || '未抛错'}`);
+  }
+  log('安全随机源验证通过，示例种子', seedCheck.seed);
+
   log('选择 3 人局');
   if (!(await clickText('3 人'))) throw new Error('未找到 3 人按钮');
   await sleep(300);
@@ -270,6 +294,11 @@ try {
   if (!snapshotRaw) throw new Error('未找到本地对局快照');
   const snapshotObj = JSON.parse(snapshotRaw);
   const state = snapshotObj.state;
+  // 单机权威种子必须由安全随机源生成并落在 32 位无符号整数范围内，存档中记录具体值以便复现。
+  const savedSeed = snapshotObj.config?.seed;
+  if (!Number.isInteger(savedSeed) || savedSeed < 0 || savedSeed > 0xffffffff) {
+    throw new Error('存档未记录合法的 32 位权威种子');
+  }
   const meSeat = state.players.find((player) => player.id === 'p1');
   const aliveSeat = state.players.find((player) => player.id !== 'p1' && player.alive);
   if (!meSeat || !aliveSeat) throw new Error('快照缺少玩家数据');

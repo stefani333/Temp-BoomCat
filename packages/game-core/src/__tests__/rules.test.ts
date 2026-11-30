@@ -653,14 +653,21 @@ describe('可见性与模拟对局', () => {
     ]);
     expect(engine.apply({ type: 'DRAW_CARD', playerId: 'p1' }).ok).toBe(true);
     let steps = 0;
+    const botRng = { rngState: 0x2f6e2b1 };
     while (stateOf(engine).phase === 'playing' && stateOf(engine).currentPlayerId !== 'p1' && steps < 500) {
-      const step = nextBotStep(stateOf(engine));
-      expect(step).not.toBeNull();
-      const result = engine.apply(step?.action ?? { type: 'DRAW_CARD', playerId: 'p2' });
+      const step = nextBotStep(stateOf(engine), botRng);
+      // 没有可执行的模拟玩家步骤，说明当前决策点在真人一侧（轮到真人或等待真人响应）。
+      if (!step) break;
+      const result = engine.apply(step.action);
       expect(result.error).toBeUndefined();
       steps += 1;
     }
-    expect(stateOf(engine).currentPlayerId === 'p1' || stateOf(engine).phase === 'finished').toBe(true);
+    const finalState = stateOf(engine);
+    const waitingForHuman =
+      finalState.phase !== 'playing'
+      || finalState.currentPlayerId === 'p1'
+      || finalState.pending !== null;
+    expect(waitingForHuman).toBe(true);
   });
 
   it('卡牌名称展示与规则一致', () => {
