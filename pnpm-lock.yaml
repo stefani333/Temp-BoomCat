@@ -85,6 +85,18 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@24.19.3)
 
+  packages/room-core:
+    devDependencies:
+      tsup:
+        specifier: ^9.0.0
+        version: 9.0.0(postcss@8.5.33)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@24.19.3)
+
 packages:
 
   '@babel/code-frame@7.29.7':
