@@ -46,6 +46,12 @@ jobs:
       - name: Run rule tests
         run: pnpm test
 
+      - name: Build game core
+        run: pnpm --filter @bombcat/game-core build
+
+      - name: Check Node import of game core
+        run: node packages/game-core/scripts/node-import-check.mjs
+
       - name: Build game web
         run: pnpm --filter @bombcat/game-web build
 

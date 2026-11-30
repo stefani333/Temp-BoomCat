@@ -4,9 +4,10 @@
   "private": true,
   "packageManager": "pnpm@11.27.0",
   "scripts": {
-    "dev": "pnpm --filter @bombcat/game-web dev",
+    "dev": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/game-web dev",
     "build": "pnpm -r build",
     "test": "pnpm --filter @bombcat/game-core test",
-    "typecheck": "pnpm -r typecheck"
+    "test:node": "pnpm --filter @bombcat/game-core test:node",
+    "typecheck": "pnpm --filter @bombcat/game-core build && pnpm -r typecheck"
   }
 }
