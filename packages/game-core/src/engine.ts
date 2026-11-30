@@ -62,6 +62,16 @@ export interface CreateRoomOptions {
   seed: number;
   roomId?: string;
   hostIsBot?: boolean;
+  /**
+   * 房主的玩家 ID。多人联机由服务端传入房间内的玩家 ID，使对局席位与房间座位一致；
+   * 单机模式不传，沿用默认的 p1。该字段只影响身份标识，不改变任何游戏规则。
+   */
+  hostPlayerId?: string;
+  /**
+   * 对局 ID。多人联机由服务端生成并持久化，保证数据库主键与引擎内一致；
+   * 单机模式不传，沿用由种子派生的稳定 ID。
+   */
+  gameId?: string;
 }
 
 const PLAYABLE_SINGLE: CardType[] = ['favor', 'attack', 'skip', 'shuffle', 'seeFuture'];
@@ -83,11 +93,17 @@ function createInitialState(options: CreateRoomOptions): GameState {
   const seed = requireSeed(options.seed);
   const roomId = options.roomId ?? 'LOCAL-0001';
   const hostIsBot = options.hostIsBot ?? false;
-  const host = createPlayer('p1', 1, options.hostName?.trim() || '我', hostIsBot, true);
+  const rawHostId = options.hostPlayerId?.trim();
+  const hostId = rawHostId ? rawHostId : 'p1';
+  const rawGameId = options.gameId?.trim();
+  const gameId = rawGameId
+    ? rawGameId
+    : `game-${deriveSeed(`game:${seed}:${options.targetPlayerCount}`).toString(16).padStart(8, '0')}`;
+  const host = createPlayer(hostId, 1, options.hostName?.trim() || '我', hostIsBot, true);
   host.ready = hostIsBot;
   return {
-    // gameId 由种子派生但不可逆推出种子，避免种子随 gameId 进入公开视图。
-    gameId: `game-${deriveSeed(`game:${seed}:${options.targetPlayerCount}`).toString(16).padStart(8, '0')}`,
+    // 未显式指定 gameId 时由种子派生，且不随视图暴露种子；多人联机由服务端传入持久化 ID。
+    gameId,
     roomId,
     phase: 'lobby',
     players: [host],
