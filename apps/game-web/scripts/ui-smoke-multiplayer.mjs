@@ -1,0 +1,242 @@
+/**
+ * 多人联机 UI 冒烟：两个独立 Chrome 实例模拟两名游客。
+ * 覆盖：创建房间、邀请链接自动加入、准备、开局、双方拿到手牌、解散投票与拒绝后继续对局。
+ * 用法：
+ *   1. game-server 以 BOMBCAT_STORE=memory 启动（端口 7001）
+ *   2. game-web dev server 启动（端口 5200，已配置 /api 与 /socket.io 代理）
+ *   3. pnpm --filter @bombcat/game-web ui:smoke:mp
+ */
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const APP_URL = process.env.APP_URL || 'http://localhost:5200/';
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function log(...args) {
+  console.log('[ui-smoke:mp]', ...args);
+}
+
+class CdpClient {
+  constructor(port, label) {
+    this.port = port;
+    this.label = label;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.errors = [];
+    this.child = null;
+  }
+
+  async launch() {
+    this.profile = await mkdtemp(path.join(tmpdir(), `boomcat-mp-${this.label}-`));
+    this.child = spawn(CHROME, [
+      '--headless=new',
+      `--remote-debugging-port=${this.port}`,
+      `--user-data-dir=${this.profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--window-size=1280,960',
+      'about:blank',
+    ], { stdio: 'ignore' });
+
+    const target = await this.waitFor(async () => {
+      try {
+        const response = await fetch(`http://127.0.0.1:${this.port}/json/list`);
+        const list = await response.json();
+        return list.find(item => item.type === 'page') ?? null;
+      } catch {
+        return null;
+      }
+    }, 20_000);
+    if (!target) throw new Error(`[${this.label}] 无法连接 Chrome 调试端口`);
+    const wsUrl = target.webSocketDebuggerUrl
+      || (target.devtoolsFrontendUrl?.match(/ws=([^&]+)/)?.[1]
+        ? `ws://${target.devtoolsFrontendUrl.match(/ws=([^&]+)/)[1]}`
+        : null);
+    if (!wsUrl) throw new Error(`[${this.label}] 调试目标缺少 WebSocket 地址：${JSON.stringify(target)}`);
+
+    this.socket = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      this.socket.addEventListener('open', resolve, { once: true });
+      this.socket.addEventListener('error', reject, { once: true });
+    });
+    this.socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
+      if (message.id && this.pending.has(message.id)) {
+        const { resolve, reject } = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message.result);
+      }
+      if (message.method === 'Page.javascriptDialogOpening') {
+        void this.send('Page.handleJavaScriptDialog', { accept: true });
+      }
+      if (message.method === 'Runtime.exceptionThrown') {
+        this.errors.push(
+          message.params.exceptionDetails?.exception?.description
+            || message.params.exceptionDetails?.text
+            || '脚本异常'
+        );
+      }
+    });
+    await this.send('Page.enable');
+    await this.send('Runtime.enable');
+    await this.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.__uiErrors = [];
+        window.addEventListener('error', event => window.__uiErrors.push(String(event.message)));
+        window.addEventListener('unhandledrejection', event => window.__uiErrors.push(String(event.reason)));`,
+    });
+  }
+
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+      setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error(`[${this.label}] CDP 超时：${method}`));
+        }
+      }, 20_000);
+    });
+  }
+
+  async evaluate(expression) {
+    const response = await this.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (response.exceptionDetails) {
+      throw new Error(response.exceptionDetails.exception?.description || response.exceptionDetails.text);
+    }
+    return response.result?.value;
+  }
+
+  async navigate(url) {
+    await this.send('Page.navigate', { url });
+    await sleep(1200);
+  }
+
+  async clickText(text) {
+    return this.evaluate(
+      `(() => {
+        const norm = value => (value || '').replace(/\\s+/g, '');
+        const target = norm(${JSON.stringify(text)});
+        const button = [...document.querySelectorAll('button')]
+          .find(el => !el.disabled && norm(el.textContent).includes(target));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`
+    );
+  }
+
+  async text(selector) {
+    return this.evaluate(
+      `document.querySelector(${JSON.stringify(selector)})?.innerText?.trim() || ''`
+    );
+  }
+
+  async waitFor(check, timeoutMs, label) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = await check();
+      if (value) return value;
+      await sleep(250);
+    }
+    throw new Error(`[${this.label}] 等待超时：${label}`);
+  }
+
+  async close() {
+    try {
+      this.socket?.close();
+    } catch {
+      // 忽略关闭异常。
+    }
+    this.child?.kill('SIGKILL');
+    if (this.profile) await rm(this.profile, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+const host = new CdpClient(9441, 'host');
+const guest = new CdpClient(9442, 'guest');
+let exitCode = 1;
+
+try {
+  await host.launch();
+  await guest.launch();
+  await host.navigate(APP_URL);
+  await guest.navigate(APP_URL);
+
+  log('进入多人联机入口');
+  if (!(await host.clickText('多人联机'))) throw new Error('未找到多人联机入口');
+  await host.waitFor(async () => (await host.text('.topbar h2')).includes('创建或加入房间'), 8_000, '联机大厅');
+
+  log('创建 2 人房间');
+  await host.clickText('2 人');
+  if (!(await host.clickText('创建房间'))) throw new Error('创建房间按钮不可用');
+  await host.waitFor(async () => (await host.text('.topbar__eyebrow')).includes('房间号'), 10_000, '房间创建');
+  const eyebrow = await host.text('.topbar__eyebrow');
+  const codeMatch = eyebrow.match(/[A-HJ-NP-Z2-9]{6}/);
+  if (!codeMatch) throw new Error(`未从页面读取到房间号：${eyebrow}`);
+  const roomCode = codeMatch[0];
+  log('房间号', roomCode);
+
+  log('第二名游客通过邀请链接加入');
+  await guest.navigate(`${APP_URL}?room=${roomCode}`);
+  await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 12_000, '邀请链接自动加入');
+  await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".seat-list .seat:not(.seat--empty)").length')) === 2, 8_000, '房主看到两人');
+
+  log('第二名游客准备');
+  if (!(await guest.clickText('准备'))) throw new Error('准备按钮不可用');
+  await host.waitFor(
+    async () => (await host.evaluate('document.querySelectorAll(".seat__ready").length')) >= 2,
+    8_000,
+    '房主看到全员准备'
+  );
+
+  log('房主准备并开始游戏');
+  if (!(await host.clickText('准备'))) throw new Error('房主准备按钮不可用');
+  await host.waitFor(
+    async () => (await host.evaluate('document.querySelectorAll(".seat__ready").length')) >= 2,
+    8_000,
+    '房主自己准备完成'
+  );
+  if (!(await host.clickText('开始游戏'))) throw new Error('开始游戏按钮不可用');
+  await host.waitFor(async () => (await host.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '房主进入牌桌');
+  await guest.waitFor(async () => (await guest.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '客人进入牌桌');
+
+  const hostHand = await host.evaluate('document.querySelectorAll(".hand .card").length');
+  const guestHand = await guest.evaluate('document.querySelectorAll(".hand .card").length');
+  if (hostHand < 1 || guestHand < 1) throw new Error(`手牌渲染异常：host=${hostHand} guest=${guestHand}`);
+  log('双方手牌数量', hostHand, guestHand);
+
+  log('房主离开触发解散投票');
+  if (!(await host.clickText('离开房间'))) throw new Error('离开房间按钮不可用');
+  await guest.waitFor(async () => (await guest.text('.modal h3')).includes('解散投票'), 10_000, '客人收到投票浮层');
+  if (!(await guest.clickText('继续对局'))) throw new Error('拒绝投票按钮不可用');
+
+  log('客人拒绝后回到对局');
+  await guest.waitFor(async () => !(await guest.evaluate('Boolean(document.querySelector(".modal"))')), 10_000, '投票浮层关闭');
+  const tableBack = await guest.evaluate('Boolean(document.querySelector(".hand-zone"))');
+  if (!tableBack) throw new Error('拒绝解散后未回到牌桌');
+
+  const hostErrors = await host.evaluate('window.__uiErrors || []');
+  const guestErrors = await guest.evaluate('window.__uiErrors || []');
+  const allErrors = [...hostErrors, ...guestErrors, ...host.errors, ...guest.errors];
+  if (allErrors.length) throw new Error(`页面出现异常：${allErrors.join(' | ')}`);
+
+  log('通过：创建、加入、准备、开局、手牌渲染、解散投票与拒绝');
+  exitCode = 0;
+} catch (error) {
+  log('失败：', error instanceof Error ? `${error.message}\n${error.stack}` : String(error));
+} finally {
+  await host.close();
+  await guest.close();
+  process.exit(exitCode);
+}

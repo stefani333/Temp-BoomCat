@@ -8,10 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5200",
     "typecheck": "tsc --noEmit",
-    "ui:smoke": "node scripts/ui-smoke.mjs"
+    "ui:smoke": "node scripts/ui-smoke.mjs",
+    "ui:smoke:mp": "node scripts/ui-smoke-multiplayer.mjs"
   },
   "dependencies": {
     "@bombcat/game-core": "workspace:*",
+    "socket.io-client": "^4.8.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

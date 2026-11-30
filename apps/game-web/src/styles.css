@@ -1260,3 +1260,29 @@ select {
     max-height: 160px;
   }
 }
+
+/* 多人联机 */
+.mp-exit {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+}
+
+.mp-invite {
+  display: block;
+  margin-top: 6px;
+  word-break: break-all;
+  color: var(--muted, #8b93a7);
+  font-size: 12px;
+}
+
+.linkish {
+  border: 0;
+  background: none;
+  color: var(--accent, #ffb347);
+  cursor: pointer;
+  padding: 0 4px;
+  font: inherit;
+  text-decoration: underline;
+}

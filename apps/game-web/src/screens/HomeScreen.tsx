@@ -3,6 +3,7 @@ import { useState } from 'react';
 interface HomeScreenProps {
   onCreate: (count: 2 | 3 | 4 | 5, name: string, seed: number | undefined) => void;
   onDemo: () => void;
+  onMultiplayer: () => void;
   hasSavedGame: boolean;
   onContinue: () => void;
 }
@@ -50,7 +51,7 @@ const RULE_SECTIONS = [
   },
 ];
 
-export function HomeScreen({ onCreate, onDemo, hasSavedGame, onContinue }: HomeScreenProps) {
+export function HomeScreen({ onCreate, onDemo, onMultiplayer, hasSavedGame, onContinue }: HomeScreenProps) {
   const [count, setCount] = useState<2 | 3 | 4 | 5>(4);
   const [name, setName] = useState('我');
   const [seed, setSeed] = useState('');
@@ -131,6 +132,9 @@ export function HomeScreen({ onCreate, onDemo, hasSavedGame, onContinue }: HomeS
         </label>
         <button type="button" className="btn btn--primary btn--block" onClick={submit}>
           创建并进入房间
+        </button>
+        <button type="button" className="btn btn--accent btn--block" onClick={onMultiplayer}>
+          多人联机（创建或加入房间）
         </button>
         <button type="button" className="btn btn--ghost btn--block" onClick={onDemo}>
           自动演示一局（全模拟玩家）

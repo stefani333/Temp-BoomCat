@@ -11,6 +11,7 @@ import { RoomScreen } from './screens/RoomScreen';
 import { TableScreen, type PlayExtras } from './screens/TableScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { DemoScreen } from './screens/DemoScreen';
+import { MultiplayerApp } from './multiplayer/MultiplayerApp';
 import {
   loadSnapshot,
   saveSnapshot,
@@ -19,7 +20,7 @@ import {
 } from './storage';
 import { createSecureSeed } from './seed';
 
-type Screen = 'home' | 'room' | 'table' | 'result' | 'demo';
+type Screen = 'home' | 'room' | 'table' | 'result' | 'demo' | 'multiplayer';
 type PlayerCount = 2 | 3 | 4 | 5;
 type RoomConfig = SnapshotConfig;
 
@@ -38,10 +39,17 @@ function screenFor(view: GameView): Screen {
   return 'room';
 }
 
+function initialScreen(): Screen {
+  const query = new URLSearchParams(window.location.search);
+  if (query.get('room')) return 'multiplayer';
+  if (/\/room\/[A-HJ-NP-Z2-9]{6}\/?$/i.test(window.location.pathname)) return 'multiplayer';
+  return 'home';
+}
+
 export function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const configRef = useRef<RoomConfig>({ count: 4, name: '我', startSeat: 1 });
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [view, setView] = useState<GameView | null>(null);
   const [toast, setToast] = useState('');
   const [stuck, setStuck] = useState(false);
@@ -266,10 +274,13 @@ export function App() {
         <HomeScreen
           onCreate={createRoom}
           onDemo={() => setScreen('demo')}
+          onMultiplayer={() => setScreen('multiplayer')}
           hasSavedGame={Boolean(savedSnapshot)}
           onContinue={continueSaved}
         />
       ) : null}
+
+      {screen === 'multiplayer' ? <MultiplayerApp onExit={backHome} /> : null}
 
       {screen === 'demo' ? <DemoScreen onBack={backHome} /> : null}
 

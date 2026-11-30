@@ -9,5 +9,17 @@ export default defineConfig({
   server: {
     port: 5200,
     strictPort: true,
+    // 本地开发把 HTTP 与 WebSocket 代理到 game-server，避免跨域与 Cookie 域问题。
+    proxy: {
+      '/api': {
+        target: `http://127.0.0.1:${process.env.BOMBCAT_SERVER_PORT ?? '7001'}`,
+        changeOrigin: true,
+      },
+      '/socket.io': {
+        target: `http://127.0.0.1:${process.env.BOMBCAT_SERVER_PORT ?? '7001'}`,
+        changeOrigin: true,
+        ws: true,
+      },
+    },
   },
 });
