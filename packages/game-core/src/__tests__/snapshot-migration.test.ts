@@ -61,11 +61,13 @@ function toLegacyV1(snapshot: GameSnapshot): Record<string, unknown> {
 }
 
 describe('快照迁移机制', () => {
-  it('正式登记表登记了 1 到 2 的真实迁移，当前版本为 2', () => {
-    expect(SNAPSHOT_SCHEMA_VERSION).toBe(2);
-    expect(SNAPSHOT_MIGRATIONS).toHaveLength(1);
+  it('正式登记表登记了 1 → 2 与 2 → 3 的真实迁移，当前版本为 3', () => {
+    expect(SNAPSHOT_SCHEMA_VERSION).toBe(3);
+    expect(SNAPSHOT_MIGRATIONS).toHaveLength(2);
     expect(SNAPSHOT_MIGRATIONS[0]?.from).toBe(1);
     expect(SNAPSHOT_MIGRATIONS[0]?.to).toBe(2);
+    expect(SNAPSHOT_MIGRATIONS[1]?.from).toBe(2);
+    expect(SNAPSHOT_MIGRATIONS[1]?.to).toBe(3);
   });
 
   it('已登记的迁移路径被执行，并可得到完整校验通过的快照', () => {
@@ -156,12 +158,14 @@ describe('版本 1 到版本 2 的真实迁移', () => {
     if (!result.ok) {
       throw new Error(`版本 1 快照应迁移成功：${result.error.code} @ ${result.error.path} ${result.error.detail}`);
     }
-    expect(result.value.schemaVersion).toBe(2);
+    expect(result.value.schemaVersion).toBe(3);
     expect(result.value.state.stateVersion).toBe(0);
 
     const ids = (legacy.state as Record<string, unknown>).processedActionIds as string[];
-    expect(result.value.state.processedActions).toHaveLength(ids.length);
-    expect(result.value.state.processedActions.map((record) => record.actionId)).toEqual(ids);
+    // 版本 1 的记录全部进入 null 桶，迁移链会按窗口上限裁剪最旧记录。
+    const expected = ids.slice(Math.max(0, ids.length - 200));
+    expect(result.value.state.processedActions).toHaveLength(expected.length);
+    expect(result.value.state.processedActions.map((record) => record.actionId)).toEqual(expected);
     expect(result.value.state.processedActions.every((record) => record.playerId === null)).toBe(true);
     expect(result.value.state.processedActions.every((record) => record.result.ok)).toBe(true);
     expect('processedActionIds' in (result.value.state as unknown as Record<string, unknown>)).toBe(false);

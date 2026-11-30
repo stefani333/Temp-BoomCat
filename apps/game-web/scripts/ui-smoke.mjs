@@ -336,7 +336,7 @@ try {
   const migratedStore = JSON.parse(
     await evaluate(`localStorage.getItem('bombcat:game-snapshot:v1')`),
   );
-  if (migratedStore.version !== 2 || migratedStore.snapshotSchemaVersion !== 2) {
+  if (migratedStore.version !== 2 || migratedStore.snapshotSchemaVersion !== 3) {
     throw new Error('旧版存档恢复后未按新存档格式写回');
   }
   if (typeof migratedStore.state.stateVersion !== 'number') {

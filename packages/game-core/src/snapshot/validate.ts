@@ -18,6 +18,11 @@ import {
   type GameSnapshot,
   type SnapshotErrorCode,
 } from './types';
+import {
+  MAX_LEGACY_PROCESSED_ACTIONS,
+  MAX_PROCESSED_ACTIONS_PER_PLAYER,
+  MAX_TOTAL_PROCESSED_ACTIONS,
+} from '../idempotency';
 
 const PHASES: readonly Phase[] = ['lobby', 'playing', 'finished'];
 const CARD_TYPES: readonly CardType[] = [
@@ -660,6 +665,40 @@ function validateStateConsistency(state: GameState): void {
   });
   if (state.processedActions.length > state.stepCount) {
     failValidation('state_contradiction', 'state.processedActions', '已处理动作数不能超过步数');
+  }
+
+  // 幂等记录窗口：每个玩家与历史 null 桶各自有界，总量有明确上限。
+  let legacyCount = 0;
+  const perPlayerCounts = new Map<string, number>();
+  for (const record of state.processedActions) {
+    if (record.playerId === null) {
+      legacyCount += 1;
+      continue;
+    }
+    perPlayerCounts.set(record.playerId, (perPlayerCounts.get(record.playerId) ?? 0) + 1);
+  }
+  for (const count of perPlayerCounts.values()) {
+    if (count > MAX_PROCESSED_ACTIONS_PER_PLAYER) {
+      failValidation(
+        'state_contradiction',
+        'state.processedActions',
+        `单个玩家的已处理动作记录超过窗口上限 ${MAX_PROCESSED_ACTIONS_PER_PLAYER} 条`
+      );
+    }
+  }
+  if (legacyCount > MAX_LEGACY_PROCESSED_ACTIONS) {
+    failValidation(
+      'state_contradiction',
+      'state.processedActions',
+      `历史无归属记录超过窗口上限 ${MAX_LEGACY_PROCESSED_ACTIONS} 条`
+    );
+  }
+  if (state.processedActions.length > MAX_TOTAL_PROCESSED_ACTIONS) {
+    failValidation(
+      'state_contradiction',
+      'state.processedActions',
+      `已处理动作记录总量超过上限 ${MAX_TOTAL_PROCESSED_ACTIONS} 条`
+    );
   }
   if (state.stateVersion > state.stepCount) {
     failValidation('state_contradiction', 'state.stateVersion', '状态版本不能超过步数');

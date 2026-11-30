@@ -21,6 +21,7 @@ import { parseGameSnapshot } from './snapshot/parse';
 import type { SnapshotErrorCode } from './snapshot/types';
 import type { DeepReadonly } from './readonly';
 import { registerInternalState } from './engine-internal';
+import { findProcessedAction, trimProcessedActions } from './idempotency';
 
 /** 对外暴露的状态快照类型，嵌套对象与数组均为只读。 */
 export type ReadonlyGameState = DeepReadonly<GameState>;
@@ -31,6 +32,13 @@ export type ReadonlyGameState = DeepReadonly<GameState>;
  */
 function toMutableState(state: ReadonlyGameState): GameState {
   return structuredClone(state) as GameState;
+}
+
+/**
+ * 返回结果前先拷贝一份，避免调用方修改返回值反向影响幂等记录中的原始结果。
+ */
+function cloneActionResult(result: ActionResult): ActionResult {
+  return structuredClone(result);
 }
 
 /** 恢复失败时抛出，携带校验器给出的错误码与字段路径。 */
@@ -200,13 +208,11 @@ export class GameEngine {
   }
 
   /**
-   * 查找已成功处理的同一动作。
+   * 查找已成功处理的同一动作，只能命中当前窗口内的记录。
    * 版本 1 迁移来的历史记录没有玩家归属（playerId 为 null），按旧版的全局语义匹配。
    */
   private findProcessed(actionId: string, owner: string | null): ProcessedActionRecord | undefined {
-    return this.#state.processedActions.find(
-      (record) => record.actionId === actionId && (record.playerId === null || record.playerId === owner)
-    );
+    return findProcessedAction(this.#state.processedActions, actionId, owner);
   }
 
   /**
@@ -217,7 +223,7 @@ export class GameEngine {
     const owner = actionId ? this.actionOwner(action) : null;
     if (actionId) {
       const processed = this.findProcessed(actionId, owner);
-      if (processed) return { ...processed.result };
+      if (processed) return cloneActionResult(processed.result);
     }
 
     const committed = this.#state;
@@ -240,9 +246,20 @@ export class GameEngine {
     draft.stepCount += 1;
     draft.stateVersion += 1;
     if (actionId) {
-      draft.processedActions.push({ actionId, playerId: owner, result: { ...result } });
+      // 新记录必须带真实玩家归属；未指定 playerId 的加入房间动作按新加入的玩家归属。
+      const recordOwner = owner ?? this.joinedPlayerId(committed, draft);
+      draft.processedActions = trimProcessedActions([
+        ...draft.processedActions,
+        { actionId, playerId: recordOwner, result: cloneActionResult(result) },
+      ]);
     }
     return result;
+  }
+
+  /** 找出本次提交新增的玩家（仅用于未指定 playerId 的加入房间动作）。 */
+  private joinedPlayerId(before: GameState, after: GameState): string | null {
+    const known = new Set(before.players.map((player) => player.id));
+    return after.players.find((player) => !known.has(player.id))?.id ?? null;
   }
 
   private swapState(next: GameState): void {

@@ -34,7 +34,7 @@ assert.equal(typeof core.createRoom === 'function' || typeof core.GameEngine?.cr
 assert.equal(typeof core.GameEngine, 'function');
 assert.equal(typeof core.parseGameSnapshot, 'function');
 assert.equal(typeof core.getGameView, 'function');
-assert.equal(core.SNAPSHOT_SCHEMA_VERSION, 2);
+assert.equal(core.SNAPSHOT_SCHEMA_VERSION, 3);
 assert.equal('internalStateOf' in core, false);
 assert.equal('stateOf' in core, false);
 assert.equal('registerInternalState' in core, false);
@@ -98,7 +98,7 @@ const childOutput = execFileSync(process.execPath, ['--input-type=module', '-e',
   encoding: 'utf8',
 });
 const childResult = JSON.parse(childOutput.trim());
-assert.deepEqual(childResult, { ok: true, version: 2 });
+assert.deepEqual(childResult, { ok: true, version: 3 });
 
 console.log(
   JSON.stringify(
