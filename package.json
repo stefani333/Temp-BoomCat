@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/game-web dev",
     "build": "pnpm -r build",
-    "test": "pnpm --filter @bombcat/game-core test && pnpm --filter @bombcat/room-core test",
+    "test": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/room-core build && pnpm --filter @bombcat/game-core test && pnpm --filter @bombcat/room-core test && pnpm --filter @bombcat/game-server test",
     "test:node": "pnpm --filter @bombcat/game-core test:node && pnpm --filter @bombcat/room-core test:node",
-    "typecheck": "pnpm --filter @bombcat/game-core build && pnpm -r typecheck"
+    "typecheck": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/room-core build && pnpm -r typecheck"
   }
 }

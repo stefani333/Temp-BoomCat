@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: 类型检查与测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.27.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck all workspaces
+        run: pnpm typecheck
+
+      - name: Run game-core and room-core tests
+        run: |
+          pnpm --filter @bombcat/game-core test
+          pnpm --filter @bombcat/room-core test
+
+      - name: Run game-server tests
+        run: pnpm --filter @bombcat/game-server test
+
+  multiplayer-smoke:
+    name: 多人联机冒烟
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.27.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: |
+          pnpm --filter @bombcat/game-core build
+          pnpm --filter @bombcat/room-core build
+          pnpm --filter @bombcat/game-server build
+          pnpm --filter @bombcat/game-web build
+
+      # 后台进程不能跨步骤保留，启动、冒烟与清理必须放在同一个步骤。
+      - name: Run multiplayer smoke
+        run: |
+          set -e
+          NODE_ENV=development BOMBCAT_STORE=memory BOMBCAT_SERVER_HOST=127.0.0.1 \
+            node apps/game-server/bootstrap.js > /tmp/game-server.log 2>&1 &
+          SERVER_PID=$!
+          pnpm --filter @bombcat/game-web dev > /tmp/game-web.log 2>&1 &
+          WEB_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" "$WEB_PID" 2>/dev/null || true
+            wait "$SERVER_PID" "$WEB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:7001/healthz > /dev/null; then break; fi
+            sleep 1
+          done
+          if ! curl -sf http://127.0.0.1:7001/healthz > /dev/null; then
+            echo "=== game-server 启动失败 ==="
+            cat /tmp/game-server.log
+            exit 1
+          fi
+
+          for i in $(seq 1 40); do
+            if curl -sf http://localhost:5200/ > /dev/null; then break; fi
+            sleep 1
+          done
+          if ! curl -sf http://localhost:5200/ > /dev/null; then
+            echo "=== game-web 启动失败 ==="
+            cat /tmp/game-web.log
+            exit 1
+          fi
+
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          echo "CHROME_PATH=$CHROME_PATH"
+          pnpm --filter @bombcat/game-web ui:smoke:mp
+
+      - name: Dump logs on failure
+        if: failure()
+        run: |
+          echo "=== game-server ==="
+          tail -100 /tmp/game-server.log || true
+          echo "=== game-web ==="
+          tail -50 /tmp/game-web.log || true
