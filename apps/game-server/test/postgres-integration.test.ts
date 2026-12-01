@@ -11,6 +11,7 @@ import {
 } from '../src/entities';
 import { StaleRoomVersionError } from '../src/persistence/types';
 import type { RoomRecord } from '../src/persistence/types';
+import { isTestDatabaseUrl } from '../src/db/database-guard';
 
 /**
  * PostgreSQL 集成验证。
@@ -18,12 +19,11 @@ import type { RoomRecord } from '../src/persistence/types';
  * 启用条件（缺一不可）：
  *   BOMBCAT_TEST_DB_CONFIRM=1
  *   BOMBCAT_TEST_DATABASE_URL=postgres://.../bombcat_test_xxx
- * 数据库名必须包含 test，避免误连开发或生产库。
+ * 数据库名必须把 test 作为独立词元（如 bombcat_test），避免误连开发或生产库。
  */
 const url = process.env.BOMBCAT_TEST_DATABASE_URL ?? '';
 const confirmed = process.env.BOMBCAT_TEST_DB_CONFIRM === '1';
-const nameLooksLikeTest = /test/i.test(new URL(url || 'postgres://localhost/none').pathname);
-const enabled = confirmed && Boolean(url) && nameLooksLikeTest;
+const enabled = confirmed && isTestDatabaseUrl(url);
 
 const roomId = '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d';
 

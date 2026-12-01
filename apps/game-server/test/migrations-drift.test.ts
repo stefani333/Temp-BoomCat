@@ -3,6 +3,7 @@ import { Client } from 'pg';
 import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fetchWithRetry, startServer, stopServer, type RunningServer } from './helpers';
+import { isTestDatabaseName } from '../src/db/database-guard';
 
 const envFile = join(process.cwd(), '.env.local');
 const probeMigrationFile = join(process.cwd(), 'dist/migration/1795799999000-probe-unlisted.js');
@@ -34,7 +35,7 @@ const localEnv = readLocalEnv();
 
 // 只对独立测试库执行在线校验：drift 用例会写入并删除 migrations 探针行，不允许落到开发库。
 function isTestDatabase(): boolean {
-  return /test/i.test(localEnv.BOMBCAT_DB_NAME ?? '');
+  return isTestDatabaseName(localEnv.BOMBCAT_DB_NAME);
 }
 
 async function withDatabase<T>(fn: (client: Client) => Promise<T>): Promise<T> {

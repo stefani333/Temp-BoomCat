@@ -3,6 +3,7 @@ import { Client } from 'pg';
 import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fetchWithRetry, startServer, stopServer, type RunningServer } from './helpers';
+import { isTestDatabaseName } from '../src/db/database-guard';
 
 const envFile = join(process.cwd(), '.env.local');
 
@@ -32,7 +33,7 @@ const localEnv = readLocalEnv();
 
 // 只对独立测试库执行在线校验：即便本机开发库可达，也不拿开发库做断言或写入。
 function isTestDatabase(): boolean {
-  return /test/i.test(localEnv.BOMBCAT_DB_NAME ?? '');
+  return isTestDatabaseName(localEnv.BOMBCAT_DB_NAME);
 }
 
 async function isDatabaseReachable(): Promise<boolean> {
