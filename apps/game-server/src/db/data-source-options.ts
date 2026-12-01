@@ -10,6 +10,24 @@ function parsePositiveInteger(raw: string | undefined, fallback: number): number
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
+export type DbSslOption = false | { rejectUnauthorized: true };
+
+/**
+ * BOMBCAT_DB_SSL 只接受布尔值，默认关闭。
+ * 开启后强制校验服务端证书（使用系统 CA），不提供跳过校验的开关。
+ * 取值非法时直接抛错，避免拼写错误导致 TLS 被静默忽略。
+ */
+export function parseDbSsl(raw: string | undefined): DbSslOption {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '' || value === 'false' || value === '0') {
+    return false;
+  }
+  if (value === 'true' || value === '1') {
+    return { rejectUnauthorized: true };
+  }
+  throw new Error(`BOMBCAT_DB_SSL 只接受 true 或 false，当前值：${raw}`);
+}
+
 /**
  * 数据库连接参数统一从环境变量读取，仓库内不保存任何凭据。
  * 服务启动与 TypeORM CLI 迁移共用同一份配置，避免两套口径。
@@ -22,6 +40,8 @@ export function createDataSourceOptions(): DataSourceOptions {
     username: process.env.BOMBCAT_DB_USER ?? 'bombcat',
     password: process.env.BOMBCAT_DB_PASSWORD ?? '',
     database: process.env.BOMBCAT_DB_NAME ?? 'bombcat',
+    // 本地开发库不启用 TLS；托管数据库要求 TLS 时设置 BOMBCAT_DB_SSL=true 并校验证书。
+    ssl: parseDbSsl(process.env.BOMBCAT_DB_SSL),
     // 表结构只由版本化迁移变更，禁止运行时同步。
     synchronize: false,
     logging: false,

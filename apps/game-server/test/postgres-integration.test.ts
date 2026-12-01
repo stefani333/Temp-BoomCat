@@ -159,4 +159,18 @@ describe.skipIf(!enabled)('PostgreSQL 仓储集成', () => {
     expect(await store.insertAction(action)).toBe(true);
     expect(await store.insertAction(action)).toBe(false);
   });
+
+  it('开启 TLS 后对不支持 SSL 的服务端连接失败，证明 SSL 配置真实生效', async () => {
+    const tlsSource = new DataSource({
+      type: 'postgres',
+      url,
+      ssl: { rejectUnauthorized: true },
+      entities: [],
+      connectTimeoutMS: 3000,
+    });
+    await expect(tlsSource.initialize()).rejects.toThrow(/SSL/i);
+    if (tlsSource.isInitialized) {
+      await tlsSource.destroy();
+    }
+  }, 30_000);
 });
