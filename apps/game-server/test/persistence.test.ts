@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { generateAuthoritativeSeed } from '../src/game/seed';
 import { generateRoomCode } from '../src/common/id';
+import { toApiError } from '../src/common/errors';
 import { MemoryStore } from '../src/persistence/memory-store';
 import { StaleRoomVersionError } from '../src/persistence/types';
+import { errorAck } from '../src/realtime/protocol';
 
 const baseRoom = {
   id: '5a6b7c8d-1111-4111-8111-111111111111',
@@ -72,5 +74,35 @@ describe('持久化事务语义（内存实现）', () => {
     };
     expect(await store.insertAction(action)).toBe(true);
     expect(await store.insertAction(action)).toBe(false);
+  });
+
+  it('版本冲突对外返回可重同步的客户端错误码', async () => {
+    const store = new MemoryStore();
+    await store.transaction(async tx => tx.insertRoom(baseRoom));
+    const record = await store.findRoom(baseRoom.id);
+    if (!record) throw new Error('room missing');
+
+    const conflict = await store
+      .transaction(async tx => tx.updateRoom({ ...record, roomVersion: 1 }, 5))
+      .catch((error: unknown) => error);
+    expect(conflict).toBeInstanceOf(StaleRoomVersionError);
+
+    expect(errorAck(conflict, 'req-1')).toMatchObject({
+      ok: false,
+      code: 'STALE_ROOM_VERSION',
+      resyncRequired: true,
+    });
+    expect(toApiError(conflict, 'req-1')).toEqual({
+      code: 'STALE_ROOM_VERSION',
+      message: '房间数据已更新，请重新同步',
+      requestId: 'req-1',
+      retryable: false,
+      resyncRequired: true,
+    });
+    if (conflict instanceof StaleRoomVersionError) {
+      expect(conflict.httpStatus).toBe(409);
+      expect(conflict.expected).toBe(5);
+      expect(conflict.actual).toBe(0);
+    }
   });
 });

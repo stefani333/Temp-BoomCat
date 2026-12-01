@@ -1,3 +1,5 @@
+import { AppError } from '../common/errors';
+
 export interface RoomRecord {
   id: string;
   code: string;
@@ -120,15 +122,17 @@ export interface Store extends TransactionContext {
   close(): Promise<void>;
 }
 
-export class StaleRoomVersionError extends Error {
-  readonly code = 'STALE_ROOM_VERSION';
-
+/** 房间写入版本冲突；继承 AppError 以便 HTTP 与实时通道都返回可重同步的客户端错误码。 */
+export class StaleRoomVersionError extends AppError {
   constructor(
     readonly roomId: string,
     readonly expected: number,
     readonly actual: number
   ) {
-    super(`房间版本冲突：期望 ${expected}，实际 ${actual}`);
+    super('STALE_ROOM_VERSION', '房间数据已更新，请重新同步', {
+      httpStatus: 409,
+      resyncRequired: true,
+    });
     this.name = 'StaleRoomVersionError';
   }
 }
