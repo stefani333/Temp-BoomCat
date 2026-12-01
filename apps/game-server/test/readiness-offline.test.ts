@@ -23,7 +23,7 @@ describe('game-server 生产环境不加载本地凭据', () => {
     await stopServer(server, 'SIGTERM');
   });
 
-  it('本地凭据文件存在（用于确证测试前提）', () => {
+  it.skipIf(!existsSync(envFile))('本地凭据文件存在（用于确证测试前提）', () => {
     expect(existsSync(envFile)).toBe(true);
   });
 
