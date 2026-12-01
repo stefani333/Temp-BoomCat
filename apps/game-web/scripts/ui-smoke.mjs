@@ -221,9 +221,11 @@ try {
   await sleep(1600);
 
   log('验证单机安全随机种子入口');
+  // 以页面 base URL 推导 seed 模块地址，兼容根路径与 /Temp-BoomCat/game/ 等 Vite base 配置。
   const seedCheck = await evaluate(
     `(async () => {
-      const mod = await import('/src/seed.ts');
+      const base = document.baseURI.endsWith('/') ? document.baseURI : document.baseURI + '/';
+      const mod = await import(new URL('src/seed.ts', base).href);
       const seed = mod.createSecureSeed();
       let failure = '';
       try {
