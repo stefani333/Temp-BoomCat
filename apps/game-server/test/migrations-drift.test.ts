@@ -12,7 +12,7 @@ function readLocalEnv(): Record<string, string> {
   if (!existsSync(envFile)) {
     return {};
   }
-  return readFileSync(envFile, 'utf8')
+  const parsed = readFileSync(envFile, 'utf8')
     .split('\n')
     .filter(line => line.trim() && !line.trim().startsWith('#'))
     .reduce<Record<string, string>>((acc, line) => {
@@ -22,9 +22,20 @@ function readLocalEnv(): Record<string, string> {
       }
       return acc;
     }, {});
+  // 自动化验证优先使用独立测试库，避免 readiness/drift 用例读写开发库。
+  const testDbName = process.env.BOMBCAT_TEST_DB_NAME;
+  if (testDbName) {
+    parsed.BOMBCAT_DB_NAME = testDbName;
+  }
+  return parsed;
 }
 
 const localEnv = readLocalEnv();
+
+// 只对独立测试库执行在线校验：drift 用例会写入并删除 migrations 探针行，不允许落到开发库。
+function isTestDatabase(): boolean {
+  return /test/i.test(localEnv.BOMBCAT_DB_NAME ?? '');
+}
 
 async function withDatabase<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({
@@ -101,7 +112,7 @@ describe('game-server 迁移文件未登记时的就绪检查', () => {
   }, 20_000);
 
   it('数据库可用时报 migrations_unexpected 并列出未登记迁移', async context => {
-    if (!(await databaseReachable())) {
+    if (!isTestDatabase() || !(await databaseReachable())) {
       context.skip();
     }
     await stopServer(server, 'SIGTERM');
@@ -135,7 +146,7 @@ describe('game-server 数据库存在未加载迁移时的就绪检查', () => {
   let baselineCount = 0;
 
   beforeAll(async () => {
-    if (!(await databaseReachable())) {
+    if (!isTestDatabase() || !(await databaseReachable())) {
       return;
     }
     await withDatabase(async client => {

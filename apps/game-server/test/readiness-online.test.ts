@@ -10,7 +10,7 @@ function readLocalEnv(): Record<string, string> {
   if (!existsSync(envFile)) {
     return {};
   }
-  return readFileSync(envFile, 'utf8')
+  const parsed = readFileSync(envFile, 'utf8')
     .split('\n')
     .filter(line => line.trim() && !line.trim().startsWith('#'))
     .reduce<Record<string, string>>((acc, line) => {
@@ -20,9 +20,20 @@ function readLocalEnv(): Record<string, string> {
       }
       return acc;
     }, {});
+  // 自动化验证优先使用独立测试库，避免 readiness/drift 用例读写开发库。
+  const testDbName = process.env.BOMBCAT_TEST_DB_NAME;
+  if (testDbName) {
+    parsed.BOMBCAT_DB_NAME = testDbName;
+  }
+  return parsed;
 }
 
 const localEnv = readLocalEnv();
+
+// 只对独立测试库执行在线校验：即便本机开发库可达，也不拿开发库做断言或写入。
+function isTestDatabase(): boolean {
+  return /test/i.test(localEnv.BOMBCAT_DB_NAME ?? '');
+}
 
 async function isDatabaseReachable(): Promise<boolean> {
   if (!localEnv.BOMBCAT_DB_HOST) {
@@ -49,13 +60,13 @@ async function isDatabaseReachable(): Promise<boolean> {
 
 /**
  * D1/D2 运行时验证：数据库可用、NODE_ENV=development 时按本地凭据加载并判定就绪。
- * 数据库不可达时整组跳过，不阻塞无数据库环境。
+ * 仅当 BOMBCAT_TEST_DB_NAME 指向测试库且数据库可达时执行，否则整组跳过。
  */
 describe('game-server 数据库可用时的就绪检查', () => {
   let server: RunningServer | null = null;
 
   beforeAll(async () => {
-    if (!(await isDatabaseReachable())) {
+    if (!isTestDatabase() || !(await isDatabaseReachable())) {
       return;
     }
     server = await startServer({

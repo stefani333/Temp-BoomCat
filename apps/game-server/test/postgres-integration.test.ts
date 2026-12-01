@@ -2,6 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataSource } from 'typeorm';
 import { join } from 'path';
 import { TypeOrmStore } from '../src/persistence/typeorm-store';
+import {
+  GameActionEntity,
+  GameEntity,
+  GuestEntity,
+  GuestSessionEntity,
+  RoomEntity,
+} from '../src/entities';
 import { StaleRoomVersionError } from '../src/persistence/types';
 import type { RoomRecord } from '../src/persistence/types';
 
@@ -47,7 +54,8 @@ describe.skipIf(!enabled)('PostgreSQL 仓储集成', () => {
     dataSource = new DataSource({
       type: 'postgres',
       url,
-      entities: [join(process.cwd(), 'dist', 'entities', '*.js')],
+      // 必须与 TypeOrmStore 使用同一份实体类，避免 dist 与 src 两份类导致元数据找不到。
+      entities: [GuestEntity, GuestSessionEntity, RoomEntity, GameEntity, GameActionEntity],
       migrations: [join(process.cwd(), 'dist', 'migration', '*.js')],
       synchronize: false,
       logging: false,
@@ -64,10 +72,10 @@ describe.skipIf(!enabled)('PostgreSQL 仓储集成', () => {
 
   afterAll(async () => {
     if (dataSource?.isInitialized) {
-      await dataSource.query(
-        `DELETE FROM game_actions WHERE room_id = $1; DELETE FROM games WHERE room_id = $1; DELETE FROM rooms WHERE id = $1;`,
-        [roomId]
-      );
+      // 带参数的查询走扩展协议，不能一次提交多条语句，必须逐条执行。
+      await dataSource.query('DELETE FROM game_actions WHERE room_id = $1', [roomId]);
+      await dataSource.query('DELETE FROM games WHERE room_id = $1', [roomId]);
+      await dataSource.query('DELETE FROM rooms WHERE id = $1', [roomId]);
       await dataSource.destroy();
     }
   }, 30_000);
