@@ -4,6 +4,7 @@ import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fetchWithRetry, startServer, stopServer, type RunningServer } from './helpers';
 import { isTestDatabaseName } from '../src/db/database-guard';
+import { applyTestDatabaseOverrides } from './postgres-test-support';
 
 const envFile = join(process.cwd(), '.env.local');
 
@@ -21,12 +22,8 @@ function readLocalEnv(): Record<string, string> {
       }
       return acc;
     }, {});
-  // 自动化验证优先使用独立测试库，避免 readiness/drift 用例读写开发库。
-  const testDbName = process.env.BOMBCAT_TEST_DB_NAME;
-  if (testDbName) {
-    parsed.BOMBCAT_DB_NAME = testDbName;
-  }
-  return parsed;
+  // 自动化验证优先使用独立测试库与专用测试账号，避免回落到开发库或开发账号。
+  return applyTestDatabaseOverrides(parsed);
 }
 
 const localEnv = readLocalEnv();
