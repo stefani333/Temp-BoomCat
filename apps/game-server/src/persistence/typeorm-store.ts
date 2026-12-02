@@ -13,65 +13,77 @@ import {
   type TransactionContext,
 } from './types';
 
-function ms(value: Date | null | undefined): number | null {
-  return value ? value.getTime() : null;
-}
-
 function date(value: number | null): Date | null {
   return value === null ? null : new Date(value);
 }
 
+/**
+ * 原始 SQL 返回 snake_case 列名，实体映射返回 camelCase 属性名；
+ * 统一按两种形态取值，避免 SELECT * 的读路径在真实 PostgreSQL 上读空。
+ */
+function field(row: Record<string, unknown>, camel: string, snake: string): any {
+  return Object.prototype.hasOwnProperty.call(row, camel) ? row[camel] : row[snake];
+}
+
+function toMs(value: Date | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  return value instanceof Date ? value.getTime() : new Date(value).getTime();
+}
+
 function toRoomRecord(row: RoomEntity): RoomRecord {
+  const source = row as unknown as Record<string, unknown>;
   return {
-    id: row.id,
-    code: row.code,
-    status: row.status,
-    hostPlayerId: row.hostPlayerId,
-    targetPlayerCount: row.targetPlayerCount,
-    roomVersion: Number(row.rowVersion),
-    snapshot: row.snapshot,
-    createdAt: row.createdAt.getTime(),
-    updatedAt: row.updatedAt.getTime(),
-    waitingStartedAt: ms(row.waitingStartedAt),
-    waitingEmptySince: ms(row.waitingEmptySince),
-    finishedAt: ms(row.finishedAt),
-    dissolvedAt: ms(row.dissolvedAt),
-    closedAt: ms(row.closedAt),
-    voteDeadlineAt: ms(row.voteDeadlineAt),
-    recoveryError: row.recoveryError,
+    id: field(source, 'id', 'id'),
+    code: field(source, 'code', 'code'),
+    status: field(source, 'status', 'status'),
+    hostPlayerId: field(source, 'hostPlayerId', 'host_player_id'),
+    targetPlayerCount: field(source, 'targetPlayerCount', 'target_player_count'),
+    roomVersion: Number(field(source, 'roomVersion', 'row_version')),
+    snapshot: field(source, 'snapshot', 'snapshot'),
+    createdAt: toMs(field(source, 'createdAt', 'created_at')) as number,
+    updatedAt: toMs(field(source, 'updatedAt', 'updated_at')) as number,
+    waitingStartedAt: toMs(field(source, 'waitingStartedAt', 'waiting_started_at')),
+    waitingEmptySince: toMs(field(source, 'waitingEmptySince', 'waiting_empty_since')),
+    finishedAt: toMs(field(source, 'finishedAt', 'finished_at')),
+    dissolvedAt: toMs(field(source, 'dissolvedAt', 'dissolved_at')),
+    closedAt: toMs(field(source, 'closedAt', 'closed_at')),
+    voteDeadlineAt: toMs(field(source, 'voteDeadlineAt', 'vote_deadline_at')),
+    recoveryError: field(source, 'recoveryError', 'recovery_error'),
   };
 }
 
 function toGameRecord(row: GameEntity): GameRecord {
+  const source = row as unknown as Record<string, unknown>;
   return {
-    id: row.id,
-    roomId: row.roomId,
-    gameNo: row.gameNo,
-    startPlayerId: row.startPlayerId,
-    status: row.status,
-    stateSchemaVersion: row.stateSchemaVersion,
-    state: row.state,
-    stateVersion: Number(row.stateVersion),
-    seed: Number(row.seed),
-    winnerPlayerId: row.winnerPlayerId,
-    winnerDisqualified: row.winnerDisqualified,
-    winnerDisqualifiedReason: row.winnerDisqualifiedReason,
-    resultSummary: row.resultSummary,
-    publicEvents: row.publicEvents,
-    createdAt: row.createdAt.getTime(),
-    endedAt: ms(row.endedAt),
+    id: field(source, 'id', 'id'),
+    roomId: field(source, 'roomId', 'room_id'),
+    gameNo: field(source, 'gameNo', 'game_no'),
+    startPlayerId: field(source, 'startPlayerId', 'start_player_id'),
+    status: field(source, 'status', 'status'),
+    stateSchemaVersion: field(source, 'stateSchemaVersion', 'state_schema_version'),
+    state: field(source, 'state', 'state'),
+    stateVersion: Number(field(source, 'stateVersion', 'state_version')),
+    seed: Number(field(source, 'seed', 'seed')),
+    winnerPlayerId: field(source, 'winnerPlayerId', 'winner_player_id'),
+    winnerDisqualified: field(source, 'winnerDisqualified', 'winner_disqualified'),
+    winnerDisqualifiedReason: field(source, 'winnerDisqualifiedReason', 'winner_disqualified_reason'),
+    resultSummary: field(source, 'resultSummary', 'result_summary'),
+    publicEvents: field(source, 'publicEvents', 'public_events'),
+    createdAt: toMs(field(source, 'createdAt', 'created_at')) as number,
+    endedAt: toMs(field(source, 'endedAt', 'ended_at')),
   };
 }
 
 function toSessionRecord(row: GuestSessionEntity): GuestSessionRecord {
+  const source = row as unknown as Record<string, unknown>;
   return {
-    id: row.id,
-    guestId: row.guestId,
-    tokenHash: row.tokenHash,
-    createdAt: row.createdAt.getTime(),
-    expiresAt: row.expiresAt.getTime(),
-    revokedAt: ms(row.revokedAt),
-    lastSeenAt: row.lastSeenAt.getTime(),
+    id: field(source, 'id', 'id'),
+    guestId: field(source, 'guestId', 'guest_id'),
+    tokenHash: field(source, 'tokenHash', 'token_hash'),
+    createdAt: toMs(field(source, 'createdAt', 'created_at')) as number,
+    expiresAt: toMs(field(source, 'expiresAt', 'expires_at')) as number,
+    revokedAt: toMs(field(source, 'revokedAt', 'revoked_at')),
+    lastSeenAt: toMs(field(source, 'lastSeenAt', 'last_seen_at')) as number,
   };
 }
 
@@ -83,29 +95,29 @@ class TypeOrmTransaction implements TransactionContext {
   }
 
   async lockRoom(roomId: string): Promise<RoomRecord | null> {
-    const row = await this.rooms().findOne({
-      where: { id: roomId },
-      lock: { mode: 'pessimistic_write' },
-    });
-    return row ? toRoomRecord(row) : null;
+    const rows: RoomEntity[] = await this.manager.query(
+      'SELECT * FROM rooms WHERE id = $1 FOR UPDATE',
+      [roomId]
+    );
+    return rows[0] ? toRoomRecord(rows[0]) : null;
   }
 
   async lockRoomByCode(code: string): Promise<RoomRecord | null> {
-    const row = await this.rooms().findOne({
-      where: { code },
-      lock: { mode: 'pessimistic_write' },
-    });
-    return row ? toRoomRecord(row) : null;
+    const rows: RoomEntity[] = await this.manager.query(
+      'SELECT * FROM rooms WHERE code = $1 FOR UPDATE',
+      [code]
+    );
+    return rows[0] ? toRoomRecord(rows[0]) : null;
   }
 
   async findRoom(roomId: string): Promise<RoomRecord | null> {
-    const row = await this.rooms().findOne({ where: { id: roomId } });
-    return row ? toRoomRecord(row) : null;
+    const rows: RoomEntity[] = await this.manager.query('SELECT * FROM rooms WHERE id = $1', [roomId]);
+    return rows[0] ? toRoomRecord(rows[0]) : null;
   }
 
   async findRoomByCode(code: string): Promise<RoomRecord | null> {
-    const row = await this.rooms().findOne({ where: { code } });
-    return row ? toRoomRecord(row) : null;
+    const rows: RoomEntity[] = await this.manager.query('SELECT * FROM rooms WHERE code = $1', [code]);
+    return rows[0] ? toRoomRecord(rows[0]) : null;
   }
 
   async insertRoom(record: RoomRecord): Promise<void> {
@@ -156,11 +168,14 @@ class TypeOrmTransaction implements TransactionContext {
       .execute();
 
     if (!result.affected) {
-      const current = await this.rooms().findOne({ where: { id: record.id } });
+      const rows: RoomEntity[] = await this.manager.query(
+        'SELECT row_version FROM rooms WHERE id = $1',
+        [record.id]
+      );
       throw new StaleRoomVersionError(
         record.id,
         expectedVersion,
-        current ? Number(current.rowVersion) : -1
+        rows[0] ? Number(rows[0].rowVersion ?? (rows[0] as any).row_version) : -1
       );
     }
   }
@@ -187,18 +202,19 @@ class TypeOrmTransaction implements TransactionContext {
   }
 
   async findPlayingGameByRoom(roomId: string): Promise<GameRecord | null> {
-    const row = await this.manager.getRepository(GameEntity).findOne({
-      where: { roomId, status: 'playing' },
-    });
-    return row ? toGameRecord(row) : null;
+    const rows: GameEntity[] = await this.manager.query(
+      `SELECT * FROM games WHERE room_id = $1 AND status = 'playing' LIMIT 1`,
+      [roomId]
+    );
+    return rows[0] ? toGameRecord(rows[0]) : null;
   }
 
   async lockGame(gameId: string): Promise<GameRecord | null> {
-    const row = await this.manager.getRepository(GameEntity).findOne({
-      where: { id: gameId },
-      lock: { mode: 'pessimistic_write' },
-    });
-    return row ? toGameRecord(row) : null;
+    const rows: GameEntity[] = await this.manager.query(
+      'SELECT * FROM games WHERE id = $1 FOR UPDATE',
+      [gameId]
+    );
+    return rows[0] ? toGameRecord(rows[0]) : null;
   }
 
   async updateGameState(
@@ -223,13 +239,14 @@ class TypeOrmTransaction implements TransactionContext {
       .execute();
 
     if (!result.affected) {
-      const current = await this.manager
-        .getRepository(GameEntity)
-        .findOne({ where: { id: gameId } });
+      const rows: GameEntity[] = await this.manager.query(
+        'SELECT state_version FROM games WHERE id = $1',
+        [gameId]
+      );
       throw new StaleGameVersionError(
         gameId,
         expectedVersion,
-        current ? Number(current.stateVersion) : -1
+        rows[0] ? Number(rows[0].stateVersion ?? (rows[0] as any).state_version) : -1
       );
     }
   }
@@ -446,7 +463,11 @@ export class TypeOrmStore implements Store {
     const rows = await this.rows<GuestEntity>(`SELECT * FROM guests WHERE id = $1`, [guestId]);
     const row = rows[0];
     return row
-      ? { id: row.id, status: row.status, createdAt: row.createdAt.getTime() }
+      ? {
+          id: row.id,
+          status: row.status,
+          createdAt: toMs(field(row as unknown as Record<string, unknown>, 'createdAt', 'created_at')) as number,
+        }
       : null;
   }
 
@@ -489,13 +510,17 @@ export class TypeOrmStore implements Store {
   }
 
   async deleteExpiredGames(before: number): Promise<number> {
-    const rows: Array<{ id: string }> = await this.dataSource.query(
+    const result: any = await this.dataSource.query(
       `DELETE FROM games
        WHERE status IN ('finished', 'abandoned') AND ended_at IS NOT NULL AND ended_at < $1
        RETURNING id`,
       [new Date(before)]
     );
-    return rows.length;
+    // TypeORM 对带 RETURNING 的 DELETE 返回 [rows, affected]，这里统一取删除行数。
+    if (Array.isArray(result) && Array.isArray(result[0])) {
+      return result[0].length;
+    }
+    return Array.isArray(result) ? result.length : 0;
   }
 
   async close(): Promise<void> {
