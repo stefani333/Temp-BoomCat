@@ -1,26 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { TableScreen, type PlayExtras } from '../screens/TableScreen';
+import { TableScreen, type PlayExtras, type VoteSnapshot } from '../screens/TableScreen';
 import { ResultScreen } from '../screens/ResultScreen';
+import { LobbyView, WaitingRoomView } from '../design/roomViews';
+import { Banner, Button, Loading } from '../design/ui';
+import { inviteUrl, navigate, toBrowserPath } from '../router';
 import {
   MultiplayerApiError,
   clearSession,
   ensureGuest,
-  joinCodeFromPath,
   loadNickname,
   loadSession,
   saveNickname,
   saveSession,
 } from './api';
-import type {
-  GameEndedPayload,
-  GuestSession,
-  MultiplayerGameView,
-  RoomView,
-  SocketAck,
-} from './types';
+import type { GameEndedPayload, GuestSession, MultiplayerGameView, RoomView, SocketAck } from './types';
 
 interface MultiplayerAppProps {
+  initialCode?: string;
   onExit: () => void;
 }
 
@@ -33,17 +30,14 @@ function newRequestId(): string {
   return `mp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function initialCode(): string {
-  const fromQuery = new URLSearchParams(window.location.search).get('room');
-  return (fromQuery ?? joinCodeFromPath() ?? '').trim().toUpperCase();
-}
-
-export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
+export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const socketRef = useRef<Socket | null>(null);
   const roomRef = useRef<RoomView | null>(null);
   const viewRef = useRef<MultiplayerGameView | null>(null);
   const nicknameRef = useRef(loadNickname());
-  const pendingJoinRef = useRef<string | null>(initialCode() || null);
+  // 只在首次挂载时采用路由里的房间号，后续 URL 同步不会触发重复加入。
+  const bootCodeRef = useRef(initialCode ?? '');
+  const pendingJoinRef = useRef<string | null>(bootCodeRef.current || null);
 
   const [session, setSession] = useState<GuestSession | null>(loadSession());
   const [connection, setConnection] = useState<ConnectionState>('boot');
@@ -53,12 +47,11 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
   const [finalView, setFinalView] = useState<MultiplayerGameView | null>(null);
   const [ended, setEnded] = useState<GameEndedPayload | null>(null);
   const [nickname, setNickname] = useState(nicknameRef.current);
-  const [codeInput, setCodeInput] = useState(initialCode());
+  const [codeInput, setCodeInput] = useState(bootCodeRef.current);
   const [target, setTarget] = useState<2 | 3 | 4 | 5>(4);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [connected, setConnected] = useState(false);
-  const [clockTick, setClockTick] = useState(Date.now());
   const [serverOffset, setServerOffset] = useState(0);
 
   const setRoomBoth = useCallback((next: RoomView | null) => {
@@ -70,6 +63,49 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
     setToast(message);
     window.setTimeout(() => setToast(current => (current === message ? '' : current)), 3200);
   }, []);
+
+  const emit = useCallback(
+    (event: string, payload: Record<string, unknown> = {}): Promise<SocketAck> =>
+      new Promise(resolve => {
+        const socket = socketRef.current;
+        if (!socket || !socket.connected) {
+          resolve({ ok: false, code: 'OFFLINE', message: '连接已断开，正在重连' });
+          return;
+        }
+        socket.timeout(8_000).emit(
+          event,
+          { v: 1, type: event, reqId: newRequestId(), payload },
+          (err: unknown, ack: SocketAck) => {
+            if (err) {
+              resolve({ ok: false, code: 'TIMEOUT', message: '请求超时，请重试' });
+              return;
+            }
+            resolve(ack ?? { ok: false, code: 'EMPTY_ACK', message: '服务端未返回结果' });
+          },
+        );
+      }),
+    [],
+  );
+
+  const handleAck = useCallback(
+    (ack: SocketAck): boolean => {
+      if (ack.ok) return true;
+      showToast(ack.message ?? '操作失败');
+      if (ack.resyncRequired || ack.code === 'STALE_STATE') {
+        void emit('room.sync');
+      }
+      return false;
+    },
+    [emit, showToast],
+  );
+
+  const applyRoomAck = useCallback(
+    (ack: SocketAck) => {
+      const next = (ack.data as { room?: RoomView } | undefined)?.room;
+      if (next) setRoomBoth(next);
+    },
+    [setRoomBoth],
+  );
 
   useEffect(() => {
     let disposed = false;
@@ -95,7 +131,7 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
         socket.on('connect', () => setConnected(true));
         socket.on('disconnect', () => setConnected(false));
         socket.on('connect_error', () => {
-          setConnection(currentState => (currentState === 'ready' ? currentState : 'error'));
+          setConnection(state => (state === 'ready' ? state : 'error'));
           setError('无法连接联机服务，请确认服务端已启动');
         });
         socket.on('session.ready', () => {
@@ -116,8 +152,11 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
                 if (!ack.ok) {
                   showToast(ack.message ?? '加入房间失败');
                   setCodeInput(pending);
+                  navigate('/multiplayer', { replace: true });
+                  return;
                 }
-              }
+                applyRoomAck(ack);
+              },
             );
           }
         });
@@ -134,7 +173,7 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
         socket.on('room.updated', (payload: { data?: { room?: RoomView } }) => {
           if (payload?.data?.room) setRoomBoth(payload.data.room);
         });
-        socket.on('room.dissolved', (payload: { data?: { room?: RoomView; reason?: string } }) => {
+        socket.on('room.dissolved', (payload: { data?: { room?: RoomView } }) => {
           if (payload?.data?.room) setRoomBoth(payload.data.room);
           setView(null);
           showToast('房间已解散');
@@ -147,10 +186,11 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
           setRoomBoth(null);
           setView(null);
           showToast('你已被移出房间');
+          navigate('/multiplayer', { replace: true });
         });
         socket.on('vote.updated', (payload: { data?: { vote?: RoomView['vote'] } }) => {
           setRoom(currentRoom =>
-            currentRoom ? { ...currentRoom, vote: payload?.data?.vote ?? null } : currentRoom
+            currentRoom ? { ...currentRoom, vote: payload?.data?.vote ?? null } : currentRoom,
           );
         });
         socket.on('game.view', (payload: { data?: MultiplayerGameView }) => {
@@ -182,50 +222,31 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
       socket?.close();
       socketRef.current = null;
     };
-  }, [setRoomBoth, showToast]);
+  }, [applyRoomAck, setRoomBoth, showToast]);
 
+  // URL 与真实房间状态保持一致：房间存在时地址始终是 /room/:code，刷新可恢复。
   useEffect(() => {
-    const timer = window.setInterval(() => setClockTick(Date.now()), 500);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (!room) return;
+    const expected = toBrowserPath(`/room/${room.roomCode}`);
+    if (window.location.pathname !== expected) {
+      navigate(`/room/${room.roomCode}`, { replace: true });
+    }
+  }, [room?.roomCode]);
+
+  // 对局已开始但本地暂无视图（例如刚刷新）时主动同步一次，避免空白牌桌。
+  const syncedForRef = useRef('');
+  useEffect(() => {
+    if (!room) return;
+    if (room.status !== 'playing' && room.status !== 'voting') return;
+    if (view) return;
+    const key = `${room.roomId}:${room.roomVersion}`;
+    if (syncedForRef.current === key) return;
+    syncedForRef.current = key;
+    void emit('room.sync');
+  }, [room, view, emit]);
 
   const me = session?.guestId ?? '';
   const myMember = room?.members.find(member => member.playerId === me) ?? null;
-
-  const emit = useCallback(
-    (event: string, payload: Record<string, unknown> = {}): Promise<SocketAck> =>
-      new Promise(resolve => {
-        const socket = socketRef.current;
-        if (!socket || !socket.connected) {
-          resolve({ ok: false, code: 'OFFLINE', message: '连接已断开，正在重连' });
-          return;
-        }
-        socket.timeout(8_000).emit(
-          event,
-          { v: 1, type: event, reqId: newRequestId(), payload },
-          (err: unknown, ack: SocketAck) => {
-            if (err) {
-              resolve({ ok: false, code: 'TIMEOUT', message: '请求超时，请重试' });
-              return;
-            }
-            resolve(ack ?? { ok: false, code: 'EMPTY_ACK', message: '服务端未返回结果' });
-          }
-        );
-      }),
-    []
-  );
-
-  const handleAck = useCallback(
-    (ack: SocketAck): boolean => {
-      if (ack.ok) return true;
-      showToast(ack.message ?? '操作失败');
-      if (ack.resyncRequired || ack.code === 'STALE_STATE') {
-        void emit('room.sync');
-      }
-      return false;
-    },
-    [emit, showToast]
-  );
 
   const createRoom = useCallback(async () => {
     saveNickname(nickname);
@@ -236,16 +257,13 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
         nickname: nickname.trim() || undefined,
       });
       if (handleAck(ack)) {
-        const created = (ack.data as { room?: RoomView } | undefined)?.room;
-        if (created) {
-          setRoomBoth(created);
-          window.history.replaceState(null, '', `?room=${created.roomCode}`);
-        }
+        applyRoomAck(ack);
+        showToast('房间已创建，可复制邀请链接邀请好友');
       }
     } finally {
       setBusy(false);
     }
-  }, [emit, handleAck, nickname, setRoomBoth, target]);
+  }, [applyRoomAck, emit, handleAck, nickname, showToast, target]);
 
   const joinRoom = useCallback(async () => {
     const code = codeInput.trim().toUpperCase();
@@ -256,47 +274,40 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
     saveNickname(nickname);
     setBusy(true);
     try {
-      const ack = await emit('room.join', {
-        roomCode: code,
-        nickname: nickname.trim() || undefined,
-      });
-      if (handleAck(ack)) {
-        const joined = (ack.data as { room?: RoomView } | undefined)?.room;
-        if (joined) {
-          setRoomBoth(joined);
-          window.history.replaceState(null, '', `?room=${joined.roomCode}`);
-        }
-      }
+      const ack = await emit('room.join', { roomCode: code, nickname: nickname.trim() || undefined });
+      if (handleAck(ack)) applyRoomAck(ack);
     } finally {
       setBusy(false);
     }
-  }, [codeInput, emit, handleAck, nickname, setRoomBoth, showToast]);
+  }, [applyRoomAck, codeInput, emit, handleAck, nickname, showToast]);
 
   const toggleReady = useCallback(async () => {
     if (!myMember) return;
-    const ack = await emit('room.ready', { ready: !myMember.isReady });
-    if (!handleAck(ack)) return;
-    const next = (ack.data as { room?: RoomView } | undefined)?.room;
-    if (next) setRoomBoth(next);
-  }, [emit, handleAck, myMember, setRoomBoth]);
+    setBusy(true);
+    try {
+      const ack = await emit('room.ready', { ready: !myMember.isReady });
+      if (handleAck(ack)) applyRoomAck(ack);
+    } finally {
+      setBusy(false);
+    }
+  }, [applyRoomAck, emit, handleAck, myMember]);
 
   const startGame = useCallback(async () => {
     setBusy(true);
     try {
       const ack = await emit('room.start');
-      handleAck(ack);
+      if (handleAck(ack)) applyRoomAck(ack);
     } finally {
       setBusy(false);
     }
-  }, [emit, handleAck]);
+  }, [applyRoomAck, emit, handleAck]);
 
   const rematch = useCallback(async () => {
     setBusy(true);
     try {
       const ack = await emit('room.rematch');
       if (handleAck(ack)) {
-        const next = (ack.data as { room?: RoomView } | undefined)?.room;
-        if (next) setRoomBoth(next);
+        applyRoomAck(ack);
         setEnded(null);
         setFinalView(null);
         setView(null);
@@ -304,48 +315,75 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
     } finally {
       setBusy(false);
     }
-  }, [emit, handleAck, setRoomBoth]);
+  }, [applyRoomAck, emit, handleAck]);
 
   const leaveRoom = useCallback(async () => {
     if (!room) {
-      onExit();
+      navigate('/multiplayer', { replace: true });
       return;
-    }
-    if (room.status === 'playing') {
-      const confirmed = window.confirm('对局中离开将发起解散投票，确定离开？');
-      if (!confirmed) return;
     }
     setBusy(true);
     try {
       const ack = await emit('room.leave');
-      handleAck(ack);
+      if (!handleAck(ack)) return;
+      setRoomBoth(null);
+      setView(null);
+      setFinalView(null);
+      setEnded(null);
+      navigate('/multiplayer', { replace: true });
     } finally {
       setBusy(false);
     }
-    onExit();
-  }, [emit, handleAck, onExit, room]);
+  }, [emit, handleAck, room, setRoomBoth]);
 
   const removeMember = useCallback(
     async (playerId: string) => {
-      const ack = await emit('room.remove', { playerId });
-      handleAck(ack);
+      setBusy(true);
+      try {
+        const ack = await emit('room.remove', { playerId });
+        if (handleAck(ack)) applyRoomAck(ack);
+      } finally {
+        setBusy(false);
+      }
     },
-    [emit, handleAck]
+    [applyRoomAck, emit, handleAck],
   );
+
+  const requestDissolve = useCallback(async () => {
+    setBusy(true);
+    try {
+      const ack = await emit('vote.start');
+      if (handleAck(ack)) {
+        applyRoomAck(ack);
+        showToast('已发起解散投票，等待其他玩家');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [applyRoomAck, emit, handleAck, showToast]);
 
   const castVote = useCallback(
     async (choice: 'approve' | 'reject') => {
-      const ack = await emit('vote.cast', { choice });
-      handleAck(ack);
+      setBusy(true);
+      try {
+        const ack = await emit('vote.cast', { choice });
+        if (handleAck(ack)) applyRoomAck(ack);
+      } finally {
+        setBusy(false);
+      }
     },
-    [emit, handleAck]
+    [applyRoomAck, emit, handleAck],
   );
 
-  const exit = useCallback(() => {
-    socketRef.current?.close();
-    window.history.replaceState(null, '', window.location.pathname);
-    onExit();
-  }, [onExit]);
+  const copyInvite = useCallback(async () => {
+    if (!room) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl(room.roomCode));
+      showToast('邀请链接已复制');
+    } catch {
+      showToast('复制失败，请手动选择房间号分享');
+    }
+  }, [room, showToast]);
 
   const sendAction = useCallback(
     (action: Record<string, unknown>): boolean => {
@@ -355,14 +393,11 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
         baseStateVersion: current.stateVersion,
         action,
       }).then(ack => {
-        if (!handleAck(ack)) return;
-        if (ack.stateVersion !== undefined && viewRef.current) {
-          // 服务端会推送新视图；这里只记录已接受的动作，不做本地乐观推演。
-        }
+        handleAck(ack);
       });
       return true;
     },
-    [emit, handleAck]
+    [emit, handleAck],
   );
 
   const retrySession = () => {
@@ -370,64 +405,85 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
     window.location.reload();
   };
 
+  const backHome = () => {
+    socketRef.current?.close();
+    navigate('/', { replace: true });
+    onExit();
+  };
+
   if (connection === 'error' && !room) {
     return (
-      <div className="shell shell--narrow">
+      <div className="bc-page" style={{ maxWidth: 560 }}>
         <section className="panel">
-          <h2>联机不可用</h2>
-          <p className="hint">{error || '无法连接联机服务'}</p>
+          <h1 className="bc-title">联机不可用</h1>
+          <p className="hint" style={{ margin: '12px 0' }}>
+            {error || '无法连接联机服务'}
+          </p>
           <div className="modal__actions">
-            <button type="button" className="btn btn--primary" onClick={retrySession}>
+            <Button variant="primary" onClick={retrySession}>
               重新进入
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={onExit}>
+            </Button>
+            <Button variant="ghost" onClick={backHome}>
               返回首页
-            </button>
+            </Button>
           </div>
         </section>
       </div>
     );
   }
 
-  if (connection === 'boot' || connection === 'connecting') {
+  if ((connection === 'boot' || connection === 'connecting') && !room) {
     return (
-      <div className="shell shell--narrow">
+      <div className="bc-page" style={{ maxWidth: 560 }}>
         <section className="panel">
-          <h2>正在连接联机服务</h2>
-          <p className="hint">正在校验游客会话并恢复房间状态。</p>
+          <h1 className="bc-title">正在连接联机服务</h1>
+          <p className="hint" style={{ margin: '8px 0 16px' }}>
+            正在校验游客会话并恢复房间状态。
+          </p>
+          <Loading label="连接中" />
+          <div className="bc-btn-row" style={{ marginTop: 12 }}>
+            <Button variant="ghost" size="sm" onClick={backHome}>
+              返回首页
+            </Button>
+          </div>
         </section>
       </div>
     );
   }
 
   const offlineMembers = room?.members.filter(member => !member.online && member.playerId !== me) ?? [];
-  const vote = room?.vote ?? null;
-  const voteRemaining = vote
-    ? Math.max(0, vote.deadlineAt - (clockTick + serverOffset))
-    : 0;
-  const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
+  const vote: VoteSnapshot | null = room?.vote
+    ? {
+        status: 'active',
+        initiatorPlayerId: room.vote.initiatorPlayerId,
+        deadlineAt: room.vote.deadlineAt,
+        entries: room.vote.entries.map(entry => ({
+          playerId: entry.playerId,
+          choice: entry.choice,
+          implicit: entry.implicit,
+        })),
+      }
+    : null;
 
   return (
-    <div className="app">
-      {!connected ? (
-        <div className="banner banner--error" role="alert">
-          <span>与联机服务的连接已断开，正在自动重连。</span>
-        </div>
-      ) : null}
-      {offlineMembers.length > 0 && room?.status === 'playing' ? (
-        <div className="banner" role="status">
-          <span>
-            {offlineMembers.map(member => member.nickname).join('、')} 已离线，重连后可继续对局。
-          </span>
+    <>
+      {!connected && room ? (
+        <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
+          <Banner tone="error" role="alert">
+            与联机服务的连接已断开，正在自动重连。
+          </Banner>
         </div>
       ) : null}
 
       {!room ? (
-        <MultiplayerLobby
+        <LobbyView
           nickname={nickname}
           codeInput={codeInput}
           target={target}
           busy={busy}
+          connected={connected}
+          connecting={connection === 'connecting'}
+          error={error}
           onNickname={value => {
             setNickname(value);
             nicknameRef.current = value;
@@ -436,15 +492,17 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
           onTarget={setTarget}
           onCreate={() => void createRoom()}
           onJoin={() => void joinRoom()}
-          onExit={exit}
+          onRetry={retrySession}
+          onBack={backHome}
         />
       ) : null}
 
       {room && (room.status === 'waiting' || room.status === 'dissolved' || room.status === 'closed') ? (
-        <MultiplayerWaiting
+        <WaitingRoomView
           room={room}
           me={me}
           busy={busy}
+          connected={connected}
           onToggleReady={() => void toggleReady()}
           onStart={() => void startGame()}
           onRemove={playerId => void removeMember(playerId)}
@@ -454,31 +512,39 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
 
       {room && (room.status === 'playing' || room.status === 'voting') ? (
         view ? (
-          <>
-            <TableScreen
-              view={view}
-              onPlay={(cardIds: string[], extras: PlayExtras) =>
-                sendAction({ type: 'PLAY_CARD', cardIds, ...extras })}
-              onDraw={() => sendAction({ type: 'DRAW_CARD' })}
-              onCounter={(useNope: boolean) =>
-                sendAction({ type: 'RESPOND_COUNTER', useNope })}
-              onFavorGive={(cardId: string) =>
-                sendAction({ type: 'CHOOSE_FAVOR_CARD', cardId })}
-              onResolveBomb={(useDefuse: boolean) =>
-                sendAction({ type: 'RESOLVE_BOMB', useDefuse })}
-              onInsertBomb={(index: number) =>
-                sendAction({ type: 'CHOOSE_BOMB_INSERT', index })}
-              onAckFuture={() => sendAction({ type: 'ACK_SEE_FUTURE' })}
-            />
-            <button type="button" className="btn btn--ghost mp-exit" onClick={() => void leaveRoom()}>
-              离开房间
-            </button>
-          </>
+          <TableScreen
+            view={view}
+            meta={{
+              roomCode: room.roomCode,
+              busy,
+              reconnecting: !connected,
+              serverOffset,
+              vote,
+              offlinePlayerIds: offlineMembers.map(member => member.playerId),
+              // 规则 12.6：对局进行中禁止新玩家加入，因此此阶段不提供可用的邀请入口。
+              inviteAllowed: false,
+              onCopyInvite: () => void copyInvite(),
+              onRequestDissolve: () => void requestDissolve(),
+              onCastVote: choice => void castVote(choice),
+              onLeave: () => void leaveRoom(),
+            }}
+            onPlay={(cardIds: string[], extras: PlayExtras) =>
+              sendAction({ type: 'PLAY_CARD', cardIds, ...extras })}
+            onDraw={() => sendAction({ type: 'DRAW_CARD' })}
+            onCounter={(useNope: boolean) => sendAction({ type: 'RESPOND_COUNTER', useNope })}
+            onFavorGive={(cardId: string) => sendAction({ type: 'CHOOSE_FAVOR_CARD', cardId })}
+            onResolveBomb={(useDefuse: boolean) => sendAction({ type: 'RESOLVE_BOMB', useDefuse })}
+            onInsertBomb={(index: number) => sendAction({ type: 'CHOOSE_BOMB_INSERT', index })}
+            onAckFuture={() => sendAction({ type: 'ACK_SEE_FUTURE' })}
+          />
         ) : (
-          <div className="shell shell--narrow">
+          <div className="bc-page" style={{ maxWidth: 560 }}>
             <section className="panel">
-              <h2>正在同步对局</h2>
-              <p className="hint">已加入房间，正在获取权威游戏视图。</p>
+              <h1 className="bc-title">正在同步对局</h1>
+              <p className="hint" style={{ margin: '8px 0 16px' }}>
+                已加入房间，正在获取权威游戏视图。
+              </p>
+              <Loading label="同步中" />
             </section>
           </div>
         )
@@ -488,298 +554,36 @@ export function MultiplayerApp({ onExit }: MultiplayerAppProps) {
         finalView ? (
           <ResultScreen
             view={finalView}
+            roomCode={room.roomCode}
+            multiplayer
+            isHost={room.ownerPlayerId === me}
+            abandoned={ended?.result.outcome === 'abandoned'}
             onRestart={() => void rematch()}
             onReturnRoom={() => void rematch()}
-            onHome={exit}
+            onHome={backHome}
           />
         ) : (
-          <div className="shell shell--narrow">
+          <div className="bc-page" style={{ maxWidth: 560 }}>
             <section className="panel">
-              <h2>对局结束</h2>
-              <p className="hint">
+              <h1 className="bc-title">对局结束</h1>
+              <p className="hint" style={{ margin: '8px 0 16px' }}>
                 获胜者：
-                {room.members.find(member => member.playerId === ended?.result?.winnerPlayerId)
-                  ?.nickname ?? '无'}
+                {room.members.find(member => member.playerId === ended?.result?.winnerPlayerId)?.nickname ?? '无'}
               </p>
               <div className="modal__actions">
-                <button type="button" className="btn btn--primary" onClick={() => void rematch()}>
+                <Button variant="primary" onClick={() => void rematch()}>
                   再来一局
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={exit}>
+                </Button>
+                <Button variant="ghost" onClick={backHome}>
                   返回首页
-                </button>
+                </Button>
               </div>
             </section>
           </div>
         )
       ) : null}
 
-      {vote ? (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-label="解散投票">
-            <h3>解散投票</h3>
-            <p className="modal__desc">
-              剩余 {Math.ceil(voteRemaining / 1000)} 秒。全员同意后房间解散；超时按同意处理。
-            </p>
-            <ul className="plain-list">
-              {vote.entries.map(entry => {
-                const member = room?.members.find(item => item.playerId === entry.playerId);
-                return (
-                  <li key={entry.playerId}>
-                    {member?.nickname ?? entry.playerId}：
-                    {entry.choice === 'pending'
-                      ? '未投票'
-                      : entry.choice === 'approve'
-                        ? '同意'
-                        : '拒绝'}
-                    {entry.implicit ? '（默认）' : ''}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="modal__actions">
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={myVote !== 'pending'}
-                onClick={() => void castVote('approve')}
-              >
-                同意解散
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                disabled={myVote !== 'pending'}
-                onClick={() => void castVote('reject')}
-              >
-                继续对局
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {toast ? <div className="toast">{toast}</div> : null}
-    </div>
-  );
-}
-
-interface LobbyProps {
-  nickname: string;
-  codeInput: string;
-  target: 2 | 3 | 4 | 5;
-  busy: boolean;
-  onNickname: (value: string) => void;
-  onCode: (value: string) => void;
-  onTarget: (value: 2 | 3 | 4 | 5) => void;
-  onCreate: () => void;
-  onJoin: () => void;
-  onExit: () => void;
-}
-
-function MultiplayerLobby(props: LobbyProps) {
-  return (
-    <div className="shell shell--narrow">
-      <header className="topbar">
-        <div>
-          <p className="topbar__eyebrow">多人联机</p>
-          <h2>创建或加入房间</h2>
-        </div>
-        <button type="button" className="btn btn--ghost" onClick={props.onExit}>
-          返回首页
-        </button>
-      </header>
-
-      <section className="panel">
-        <label className="field">
-          <span>昵称（仅本局展示，后续不可修改）</span>
-          <input
-            value={props.nickname}
-            maxLength={24}
-            placeholder="留空则自动生成"
-            onChange={event => props.onNickname(event.target.value)}
-          />
-        </label>
-        <div className="field">
-          <span>创建房间的目标人数</span>
-          <div className="segmented">
-            {([2, 3, 4, 5] as const).map(value => (
-              <button
-                key={value}
-                type="button"
-                className={value === props.target ? 'is-active' : ''}
-                onClick={() => props.onTarget(value)}
-              >
-                {value} 人
-              </button>
-            ))}
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn btn--primary btn--block"
-          disabled={props.busy}
-          onClick={props.onCreate}
-        >
-          创建房间
-        </button>
-      </section>
-
-      <section className="panel">
-        <h3>加入房间</h3>
-        <label className="field">
-          <span>六位房间号</span>
-          <input
-            value={props.codeInput}
-            maxLength={6}
-            placeholder="例如 ABC234"
-            onChange={event => props.onCode(event.target.value.toUpperCase())}
-          />
-        </label>
-        <button
-          type="button"
-          className="btn btn--accent btn--block"
-          disabled={props.busy}
-          onClick={props.onJoin}
-        >
-          加入房间
-        </button>
-        <p className="panel__note">
-          房间号不区分大小写。目标人数创建后不可修改，达到人数且全员准备后才能开始。
-        </p>
-      </section>
-    </div>
-  );
-}
-
-interface WaitingProps {
-  room: RoomView;
-  me: string;
-  busy: boolean;
-  onToggleReady: () => void;
-  onStart: () => void;
-  onRemove: (playerId: string) => void;
-  onLeave: () => void;
-}
-
-function MultiplayerWaiting(props: WaitingProps) {
-  const { room, me } = props;
-  const mine = room.members.find(member => member.playerId === me);
-  const isHost = room.ownerPlayerId === me;
-  const full = room.members.length === room.targetPlayerCount;
-  const allReady = room.members.every(member => member.isReady);
-  const canStart = isHost && full && allReady && room.status === 'waiting';
-  const invite = `${window.location.origin}${window.location.pathname}?room=${room.roomCode}`;
-
-  return (
-    <div className="shell shell--narrow">
-      <header className="topbar">
-        <div>
-          <p className="topbar__eyebrow">房间号 {room.roomCode}</p>
-          <h2>
-            {room.status === 'waiting'
-              ? '等待开局'
-              : room.status === 'dissolved'
-                ? '房间已解散'
-                : '房间已关闭'}
-          </h2>
-        </div>
-        <button type="button" className="btn btn--ghost" disabled={props.busy} onClick={props.onLeave}>
-          {room.status === 'waiting' ? '离开房间' : '返回首页'}
-        </button>
-      </header>
-
-      {room.status === 'waiting' ? (
-        <section className="panel">
-          <div className="room-meta">
-            <span>目标人数 {room.targetPlayerCount} 人</span>
-            <span>
-              当前 {room.members.length} / {room.targetPlayerCount}
-            </span>
-            <span>{full ? '人数已满' : `还差 ${room.targetPlayerCount - room.members.length} 人`}</span>
-          </div>
-          <p className="hint">
-            邀请链接：
-            <button
-              type="button"
-              className="linkish"
-              onClick={() => {
-                void navigator.clipboard?.writeText(invite);
-              }}
-            >
-              复制链接
-            </button>
-            <span className="mp-invite">{invite}</span>
-          </p>
-
-          <ul className="seat-list">
-            {room.members.map(member => (
-              <li key={member.playerId} className="seat">
-                <span className="seat__index">{member.seat}</span>
-                <span className="seat__name">
-                  {member.nickname}
-                  {member.isHost ? <em>房主</em> : null}
-                  {member.playerId === me ? <em>我</em> : null}
-                </span>
-                <span className={member.online ? 'seat__ready' : 'seat__wait'}>
-                  {member.online ? (member.isReady ? '已准备' : '未准备') : '离线'}
-                </span>
-                {isHost && member.playerId !== me && member.online ? (
-                  <button
-                    type="button"
-                    className="btn btn--tiny"
-                    onClick={() => props.onRemove(member.playerId)}
-                  >
-                    移出
-                  </button>
-                ) : null}
-              </li>
-            ))}
-            {Array.from({ length: Math.max(0, room.targetPlayerCount - room.members.length) }).map(
-              (_, index) => (
-                <li key={`empty-${index}`} className="seat seat--empty">
-                  <span className="seat__index">{room.members.length + index + 1}</span>
-                  <span className="seat__name">等待加入</span>
-                </li>
-              )
-            )}
-          </ul>
-
-          <div className="modal__actions">
-            <button
-              type="button"
-              className={isHost ? 'btn btn--ghost' : 'btn btn--primary'}
-              disabled={props.busy}
-              onClick={props.onToggleReady}
-            >
-              {mine?.isReady ? '取消准备' : '准备'}
-            </button>
-            {isHost ? (
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={!canStart || props.busy}
-                onClick={props.onStart}
-              >
-                开始游戏
-              </button>
-            ) : null}
-          </div>
-          {isHost && !canStart ? (
-            <p className="panel__note">
-              {full ? '等待所有玩家准备后开始。' : '人满且全员准备后才能开始。'}
-            </p>
-          ) : null}
-        </section>
-      ) : (
-        <section className="panel">
-          <p className="hint">
-            {room.status === 'dissolved'
-              ? '本局已通过解散投票结束，房间进入归档状态。'
-              : '房间已到达保留期限并关闭。'}
-          </p>
-        </section>
-      )}
-    </div>
+    </>
   );
 }

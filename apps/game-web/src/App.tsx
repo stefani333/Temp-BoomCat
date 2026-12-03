@@ -6,21 +6,19 @@ import {
   type GameAction,
   type GameView,
 } from '@bombcat/game-core';
-import { HomeScreen } from './screens/HomeScreen';
+import { HomeScreen, type SavedGameSummary } from './screens/HomeScreen';
 import { RoomScreen } from './screens/RoomScreen';
 import { TableScreen, type PlayExtras } from './screens/TableScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { DemoScreen } from './screens/DemoScreen';
+import { RulesScreen } from './screens/RulesScreen';
+import { DesignSystemPage } from './design/DesignSystemPage';
+import { PrototypeApp } from './prototype/PrototypeApp';
 import { MultiplayerApp } from './multiplayer/MultiplayerApp';
-import {
-  loadSnapshot,
-  saveSnapshot,
-  type GameSnapshot,
-  type SnapshotConfig,
-} from './storage';
+import { clearSnapshot, loadSnapshot, saveSnapshot, type GameSnapshot, type SnapshotConfig } from './storage';
 import { createSecureSeed } from './seed';
+import { navigate, useRoute } from './router';
 
-type Screen = 'home' | 'room' | 'table' | 'result' | 'demo' | 'multiplayer';
 type PlayerCount = 2 | 3 | 4 | 5;
 type RoomConfig = SnapshotConfig;
 
@@ -33,28 +31,26 @@ function newActionId(): string {
   return `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function screenFor(view: GameView): Screen {
+function stageOf(view: GameView): 'waiting' | 'table' | 'result' {
   if (view.phase === 'playing') return 'table';
   if (view.phase === 'finished') return 'result';
-  return 'room';
-}
-
-function initialScreen(): Screen {
-  const query = new URLSearchParams(window.location.search);
-  if (query.get('room')) return 'multiplayer';
-  if (/\/room\/[A-HJ-NP-Z2-9]{6}\/?$/i.test(window.location.pathname)) return 'multiplayer';
-  return 'home';
+  return 'waiting';
 }
 
 export function App() {
+  const route = useRoute();
   const engineRef = useRef<GameEngine | null>(null);
   const configRef = useRef<RoomConfig>({ count: 4, name: '我', startSeat: 1 });
-  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [view, setView] = useState<GameView | null>(null);
   const [toast, setToast] = useState('');
   const [stuck, setStuck] = useState(false);
   const [botError, setBotError] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState<GameSnapshot | null>(() => loadSnapshot());
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(current => (current === message ? '' : current)), 3200);
+  }, []);
 
   const refresh = useCallback(() => {
     const engine = engineRef.current;
@@ -62,18 +58,21 @@ export function App() {
     setView(getGameView(engine, ME));
   }, []);
 
-  const apply = useCallback((action: GameAction): boolean => {
-    const engine = engineRef.current;
-    if (!engine) return false;
-    const result = engine.apply(action, newActionId());
-    if (!result.ok) {
-      setToast(result.error ?? '操作失败');
-      return false;
-    }
-    setToast('');
-    refresh();
-    return true;
-  }, [refresh]);
+  const apply = useCallback(
+    (action: GameAction): boolean => {
+      const engine = engineRef.current;
+      if (!engine) return false;
+      const result = engine.apply(action, newActionId());
+      if (!result.ok) {
+        showToast(result.error ?? '操作失败');
+        return false;
+      }
+      setToast('');
+      refresh();
+      return true;
+    },
+    [refresh, showToast],
+  );
 
   const createRoom = useCallback(
     (count: PlayerCount, name: string, seed: number | undefined, startSeat = 1) => {
@@ -83,20 +82,14 @@ export function App() {
         // 单机权威种子：玩家填了就用填的，否则用浏览器安全随机源生成；不可用时报错，不降级。
         resolvedSeed = seed ?? createSecureSeed();
       } catch (err) {
-        const reason = err instanceof Error ? err.message : '无法生成对局种子';
-        setToast(reason);
+        showToast(err instanceof Error ? err.message : '无法生成对局种子');
         return;
       }
       let engine: GameEngine;
       try {
-        engine = GameEngine.createRoom({
-          targetPlayerCount: count,
-          hostName: name,
-          seed: resolvedSeed,
-        });
+        engine = GameEngine.createRoom({ targetPlayerCount: count, hostName: name, seed: resolvedSeed });
       } catch (err) {
-        const reason = err instanceof Error ? err.message : '无法创建对局';
-        setToast(reason);
+        showToast(err instanceof Error ? err.message : '无法创建对局');
         return;
       }
       engineRef.current = engine;
@@ -104,19 +97,52 @@ export function App() {
       setStuck(false);
       setBotError('');
       setView(getGameView(engine, ME));
-      setScreen('room');
+      navigate('/solo/waiting');
     },
-    [],
+    [showToast],
   );
 
+  const restoreSaved = useCallback((): boolean => {
+    const saved = loadSnapshot();
+    if (!saved) return false;
+    try {
+      // 单机存档与快照 Schema 是两种格式：按存档记录的快照版本显式包装后交给恢复入口校验。
+      const restored = GameEngine.restore({
+        schemaVersion: saved.snapshotSchemaVersion,
+        gameId: saved.state.gameId,
+        roomId: saved.state.roomId,
+        state: saved.state,
+      });
+      engineRef.current = restored;
+      configRef.current = saved.config;
+      const nextView = getGameView(restored, ME);
+      setStuck(false);
+      setBotError('');
+      setView(nextView);
+      return true;
+    } catch (err) {
+      // 恢复失败不改动本地存档，避免用户进度被静默删除。
+      showToast(`本地存档无法恢复：${err instanceof Error ? err.message : '未知原因'}`);
+      return false;
+    }
+  }, [showToast]);
+
+  // 直接访问 /solo/* 时从本地存档恢复；没有可恢复对局则回到首页。
   useEffect(() => {
-    setScreen((prev) => {
-      if (!view) return prev;
-      if (view.phase === 'playing') return 'table';
-      if (view.phase === 'finished') return 'result';
-      return prev;
-    });
-  }, [view?.phase]);
+    if (route.name !== 'solo' || engineRef.current) return;
+    if (restoreSaved()) return;
+    showToast('没有可恢复的本地对局，请从首页开始');
+    navigate('/', { replace: true });
+  }, [route.name, restoreSaved, showToast]);
+
+  // 路由阶段与本地对局状态保持一致，地址栏不会停留在与当前阶段不符的路径。
+  useEffect(() => {
+    if (route.name !== 'solo' || !view) return;
+    const stage = stageOf(view);
+    if (route.stage !== stage) {
+      navigate(`/solo/${stage}`, { replace: true });
+    }
+  }, [route, view]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -132,29 +158,30 @@ export function App() {
     setSavedSnapshot(snapshot);
   }, [view]);
 
+  // 模拟玩家只在单机牌桌推进，离开该路由后停止，避免后台空转。
   useEffect(() => {
-    if (!view || view.phase !== 'playing' || stuck || botError || screen === 'demo') return;
+    if (route.name !== 'solo' || route.stage !== 'table') return;
+    if (!view || view.phase !== 'playing' || stuck || botError) return;
     const engine = engineRef.current;
     if (!engine) return;
     const step = engine.planBotStep();
     if (!step) return;
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const result = engine.apply(step.action, newActionId());
       if (!result.ok) {
         setBotError(`模拟玩家操作失败：${result.error ?? '未知错误'}`);
         setStuck(true);
-        setToast('');
         return;
       }
       refresh();
     }, 620);
-    return () => clearTimeout(timer);
-  }, [view, stuck, botError, screen, refresh]);
+    return () => window.clearTimeout(timer);
+  }, [route, view, stuck, botError, refresh]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(''), 3200);
-    return () => clearTimeout(timer);
+    const timer = window.setTimeout(() => setToast(''), 3200);
+    return () => window.clearTimeout(timer);
   }, [toast]);
 
   const joinBot = useCallback(() => {
@@ -164,75 +191,58 @@ export function App() {
     const preferredSeat = configRef.current.startSeat;
     const state = engine.snapshot();
     if (preferredSeat <= 1 || state.startPlayerId) return;
-    const target = state.players.find((p) => p.seat === preferredSeat);
+    const target = state.players.find(p => p.seat === preferredSeat);
     if (target) {
       apply({ type: 'SET_START_PLAYER', playerId: ME, startPlayerId: target.id });
     }
   }, [apply]);
 
-  const backHome = () => {
+  const backHome = useCallback(() => {
     engineRef.current = null;
     setView(null);
     setStuck(false);
     setBotError('');
-    setScreen('home');
-  };
+    navigate('/');
+  }, []);
 
   const continueSaved = useCallback(() => {
-    if (!savedSnapshot) return;
-    let restored: GameEngine;
-    try {
-      // 单机存档与快照 Schema 是两种格式，这里按存档记录的快照版本显式构造包装并交给恢复入口校验。
-      // 旧存档记录为版本 1，由 game-core 的 V1 → V2 迁移升级，不使用旧字段冒充当前版本。
-      restored = GameEngine.restore({
-        schemaVersion: savedSnapshot.snapshotSchemaVersion,
-        gameId: savedSnapshot.state.gameId,
-        roomId: savedSnapshot.state.roomId,
-        state: savedSnapshot.state,
-      });
-    } catch (err) {
-      // 恢复失败不改动本地存档，避免用户进度被静默删除。
-      const reason = err instanceof Error ? err.message : '存档无法安全恢复';
-      setToast(`本地存档无法恢复：${reason}`);
-      return;
-    }
-    engineRef.current = restored;
-    configRef.current = savedSnapshot.config;
-    const nextView = getGameView(restored, ME);
-    setStuck(false);
-    setBotError('');
-    setToast('');
-    setView(nextView);
-    setScreen(screenFor(nextView));
-  }, [savedSnapshot]);
+    if (!restoreSaved()) return;
+    const engine = engineRef.current;
+    if (!engine) return;
+    navigate(`/solo/${stageOf(getGameView(engine, ME))}`);
+  }, [restoreSaved]);
 
-  const restart = () => {
+  const forgetSave = useCallback(() => {
+    clearSnapshot();
+    setSavedSnapshot(null);
+    showToast('本地存档已删除');
+  }, [showToast]);
+
+  const restart = useCallback(() => {
     const config = configRef.current;
     const winnerSeat = view?.winnerPlayerId
-      ? view.players.find((p) => p.id === view.winnerPlayerId)?.seat ?? 1
-      : 1;
+      ? view.players.find(p => p.id === view.winnerPlayerId)?.seat ?? 1
+      : config.startSeat;
     createRoom(config.count, config.name, config.seed, winnerSeat);
-  };
+  }, [createRoom, view]);
 
   const returnToRoom = useCallback(() => {
     const config = configRef.current;
     const engine = engineRef.current;
-    const winnerSeat = engine?.snapshot().winnerPlayerId
-      ? engine
-          .snapshot()
-          .players.find((p) => p.id === engine.snapshot().winnerPlayerId)?.seat ?? 1
-      : 1;
+    const snapshot = engine?.snapshot();
+    const winnerSeat = snapshot?.winnerPlayerId
+      ? snapshot.players.find(p => p.id === snapshot.winnerPlayerId)?.seat ?? 1
+      : config.startSeat;
     let next: GameEngine;
     try {
       next = GameEngine.createRoom({
         targetPlayerCount: config.count,
         hostName: config.name,
-        // 续开新局沿用本局已确定的种子，保留可复现性；config.seed 在创建房间时已解析为具体值。
+        // 续开新局沿用本局已确定的种子，保留可复现性。
         seed: config.seed ?? createSecureSeed(),
       });
     } catch (err) {
-      // 安全随机源不可用或种子非法时明确提示，不静默降级到可预测随机数。
-      setToast(err instanceof Error ? err.message : '无法创建对局');
+      showToast(err instanceof Error ? err.message : '无法创建对局');
       return;
     }
     for (let seat = 2; seat <= config.count; seat += 1) {
@@ -246,75 +256,108 @@ export function App() {
     setStuck(false);
     setBotError('');
     setView(getGameView(next, ME));
-    setScreen('room');
-  }, []);
+    navigate('/solo/waiting');
+  }, [showToast]);
 
-  const retryBots = () => {
-    setBotError('');
-    setStuck(false);
+  const savedGame: SavedGameSummary | null = savedSnapshot
+    ? {
+        playerCount: savedSnapshot.config.count,
+        turnNumber: savedSnapshot.state.turnNumber,
+        savedAt: savedSnapshot.savedAt,
+      }
+    : null;
+
+  const soloMeta = {
+    roomCode: view?.roomId,
+    leaveLabel: '退出对局',
+    onLeave: backHome,
   };
 
   return (
     <div className="app">
       {botError ? (
-        <div className="banner banner--error" role="alert">
-          <span>{botError}。对局已暂停，进度已保存到本地。</span>
-          <div className="banner__actions">
-            <button type="button" className="btn btn--tiny" onClick={retryBots}>
-              重试
-            </button>
-            <button type="button" className="btn btn--tiny" onClick={backHome}>
-              返回首页
-            </button>
+        <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
+          <div className="banner banner--error" role="alert">
+            <span>{botError}。对局已暂停，进度已保存到本地。</span>
+            <div className="banner__actions">
+              <button
+                type="button"
+                className="btn btn--tiny"
+                onClick={() => {
+                  setBotError('');
+                  setStuck(false);
+                }}
+              >
+                重试
+              </button>
+              <button type="button" className="btn btn--tiny" onClick={backHome}>
+                返回首页
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
 
-      {screen === 'home' ? (
+      {route.name === 'home' ? (
         <HomeScreen
+          savedGame={savedGame}
           onCreate={createRoom}
-          onDemo={() => setScreen('demo')}
-          onMultiplayer={() => setScreen('multiplayer')}
-          hasSavedGame={Boolean(savedSnapshot)}
           onContinue={continueSaved}
+          onForgetSave={forgetSave}
+          onJoinCode={code => navigate(`/room/${code}`)}
+          onMultiplayer={() => navigate('/multiplayer')}
+          onRulesPage={() => navigate('/rules')}
+          onDemo={() => navigate('/demo')}
+          onDesign={() => navigate('/design')}
+          onPrototype={() => navigate('/preview')}
         />
       ) : null}
 
-      {screen === 'multiplayer' ? <MultiplayerApp onExit={backHome} /> : null}
+      {route.name === 'rules' ? <RulesScreen onBack={() => navigate('/')} /> : null}
 
-      {screen === 'demo' ? <DemoScreen onBack={backHome} /> : null}
+      {route.name === 'demo' ? <DemoScreen onBack={() => navigate('/')} /> : null}
 
-      {screen === 'room' && view ? (
-        <RoomScreen
-          view={view}
-          onJoinBot={joinBot}
-          onToggleReady={() => apply({ type: 'SET_READY', playerId: ME, ready: !view.myReady })}
-          onStart={() => apply({ type: 'START_GAME', playerId: ME })}
-          onBack={backHome}
+      {route.name === 'design' ? <DesignSystemPage onBack={() => navigate('/')} /> : null}
+
+      {route.name === 'preview' ? <PrototypeApp onExit={() => navigate('/')} /> : null}
+
+      {route.name === 'multiplayer' || route.name === 'room' ? (
+        <MultiplayerApp
+          initialCode={route.name === 'room' ? route.code : undefined}
+          onExit={() => navigate('/')}
         />
       ) : null}
 
-      {screen === 'table' && view ? (
-        <TableScreen
-          view={view}
-          onPlay={(cardIds: string[], extras: PlayExtras) =>
-            apply({ type: 'PLAY_CARD', playerId: ME, cardIds, ...extras })}
-          onDraw={() => apply({ type: 'DRAW_CARD', playerId: ME })}
-          onCounter={(useNope) => apply({ type: 'RESPOND_COUNTER', playerId: ME, useNope })}
-          onFavorGive={(cardId) => apply({ type: 'CHOOSE_FAVOR_CARD', playerId: ME, cardId })}
-          onResolveBomb={(useDefuse) => apply({ type: 'RESOLVE_BOMB', playerId: ME, useDefuse })}
-          onInsertBomb={(index) => apply({ type: 'CHOOSE_BOMB_INSERT', playerId: ME, index })}
-          onAckFuture={() => apply({ type: 'ACK_SEE_FUTURE', playerId: ME })}
-        />
-      ) : null}
-
-      {screen === 'result' && view ? (
-        <ResultScreen
-          view={view}
-          onRestart={restart}
-          onReturnRoom={returnToRoom}
-          onHome={backHome}
-        />
+      {route.name === 'solo' && view ? (
+        route.stage === 'waiting' ? (
+          <RoomScreen
+            view={view}
+            onJoinBot={joinBot}
+            onToggleReady={() => apply({ type: 'SET_READY', playerId: ME, ready: !view.myReady })}
+            onStart={() => apply({ type: 'START_GAME', playerId: ME })}
+            onBack={backHome}
+          />
+        ) : route.stage === 'table' ? (
+          <TableScreen
+            view={view}
+            meta={soloMeta}
+            onPlay={(cardIds: string[], extras: PlayExtras) =>
+              apply({ type: 'PLAY_CARD', playerId: ME, cardIds, ...extras })}
+            onDraw={() => apply({ type: 'DRAW_CARD', playerId: ME })}
+            onCounter={useNope => apply({ type: 'RESPOND_COUNTER', playerId: ME, useNope })}
+            onFavorGive={cardId => apply({ type: 'CHOOSE_FAVOR_CARD', playerId: ME, cardId })}
+            onResolveBomb={useDefuse => apply({ type: 'RESOLVE_BOMB', playerId: ME, useDefuse })}
+            onInsertBomb={index => apply({ type: 'CHOOSE_BOMB_INSERT', playerId: ME, index })}
+            onAckFuture={() => apply({ type: 'ACK_SEE_FUTURE', playerId: ME })}
+          />
+        ) : (
+          <ResultScreen
+            view={view}
+            onRestart={restart}
+            onReturnRoom={returnToRoom}
+            onHome={backHome}
+          />
+        )
       ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}

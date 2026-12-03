@@ -190,20 +190,21 @@ try {
   log('第二名游客通过邀请链接加入');
   await guest.navigate(`${APP_URL}?room=${roomCode}`);
   await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 12_000, '邀请链接自动加入');
-  await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".seat-list .seat:not(.seat--empty)").length')) === 2, 8_000, '房主看到两人');
+  await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card:not(.bc-seat-card--empty)").length')) === 2, 8_000, '房主看到两人');
 
   log('第二名游客准备');
   if (!(await guest.clickText('准备'))) throw new Error('准备按钮不可用');
+  // 客人点击准备后，房主应看到两名在线成员（在线圆点不含离线态）。
   await host.waitFor(
-    async () => (await host.evaluate('document.querySelectorAll(".seat__ready").length')) >= 2,
+    async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card .bc-online-dot:not(.bc-online-dot--off)").length')) >= 2,
     8_000,
-    '房主看到全员准备'
+    '房主看到两名在线成员'
   );
 
   log('房主准备并开始游戏');
   if (!(await host.clickText('准备'))) throw new Error('房主准备按钮不可用');
   await host.waitFor(
-    async () => (await host.evaluate('document.querySelectorAll(".seat__ready").length')) >= 2,
+    async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card .bc-pill--ready").length')) >= 2,
     8_000,
     '房主自己准备完成'
   );
@@ -218,6 +219,9 @@ try {
 
   log('房主离开触发解散投票');
   if (!(await host.clickText('离开房间'))) throw new Error('离开房间按钮不可用');
+  await sleep(500);
+  // PD-11：离开房间会先展示站内确认浮层，与「申请解散房间」区分；确认后才发起服务端请求。
+  if (!(await host.clickText('确认离开'))) throw new Error('离开确认浮层未出现');
   await guest.waitFor(async () => (await guest.text('.modal h3')).includes('解散投票'), 10_000, '客人收到投票浮层');
   if (!(await guest.clickText('继续对局'))) throw new Error('拒绝投票按钮不可用');
 

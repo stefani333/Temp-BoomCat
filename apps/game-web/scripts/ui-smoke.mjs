@@ -314,7 +314,8 @@ try {
   state.turnsRemaining = 1;
   const mutatedRaw = JSON.stringify(snapshotObj);
   await evaluate(`localStorage.setItem('bombcat:game-snapshot:v1', ${JSON.stringify(mutatedRaw)})`);
-  await send('Page.reload');
+  // PD-06 路径式路由后，刷新 /solo/table 会直接恢复牌桌；本步从首页验证「继续上局」入口。
+  await send('Page.navigate', { url: APP_URL });
   await sleep(1600);
   if (!(await clickText('继续上局'))) throw new Error('淘汰快照恢复时未找到继续上局按钮');
   await sleep(1200);
@@ -326,22 +327,31 @@ try {
   if (!spectatorText.includes('正在观战')) throw new Error('关闭提示后未显示观战状态');
   log('淘汰提示与观战状态验证通过');
   await evaluate(`localStorage.setItem('bombcat:game-snapshot:v1', ${JSON.stringify(snapshotRaw)})`);
-  await send('Page.reload');
+  await send('Page.navigate', { url: APP_URL });
   await sleep(1600);
   if (!(await clickText('继续上局'))) throw new Error('恢复原快照时未找到继续上局按钮');
   await sleep(1200);
 
-  log('验证本地恢复：刷新页面');
-  await send('Page.reload');
+  log('验证本地恢复：从首页继续上局');
+  await send('Page.navigate', { url: APP_URL });
   await sleep(1800);
   const resumeVisible = await evaluate(`document.body.innerText.includes('继续上局')`);
-  if (!resumeVisible) throw new Error('刷新后首页未显示继续上局入口');
+  if (!resumeVisible) throw new Error('首页未显示继续上局入口');
   if (!(await clickText('继续上局'))) throw new Error('未找到继续上局按钮');
   await sleep(1200);
   snap = await snapshot();
-  if (!snap.table || snap.handCount !== 5) throw new Error('刷新后未能恢复到牌桌');
+  if (!snap.table || snap.handCount !== 5) throw new Error('继续上局后未能恢复到牌桌');
   if (snap.logCount === 0) throw new Error('恢复后的对局日志为空');
-  log('刷新后恢复成功，日志条数', snap.logCount);
+  log('继续上局恢复成功，日志条数', snap.logCount);
+
+  log('验证路径式路由刷新恢复（/solo/table 直接回到牌桌）');
+  await send('Page.reload');
+  await sleep(1800);
+  const restoredByRoute = await evaluate(
+    `Boolean(document.querySelector('.hand-zone')) && !document.body.innerText.includes('继续上局')`,
+  );
+  if (!restoredByRoute) throw new Error('刷新 /solo/table 后未按路由直接恢复牌桌');
+  log('路径式路由刷新恢复通过');
 
   log('验证旧版存档（存档格式 1、快照版本 1）可迁移续局');
   const currentRaw = await evaluate(`localStorage.getItem('bombcat:game-snapshot:v1')`);
@@ -358,7 +368,7 @@ try {
   await evaluate(
     `localStorage.setItem('bombcat:game-snapshot:v1', ${JSON.stringify(JSON.stringify(legacyStore))})`,
   );
-  await send('Page.reload');
+  await send('Page.navigate', { url: APP_URL });
   await sleep(1600);
   if (!(await clickText('继续上局'))) throw new Error('旧版存档未显示继续上局入口');
   await sleep(1400);

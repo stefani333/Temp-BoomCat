@@ -125,3 +125,12 @@ export function saveSnapshot(snapshot: GameSnapshot): void {
     // 存储空间不足或隐私模式禁用时忽略，不影响当前对局
   }
 }
+
+/** 删除本地单机存档；只影响本地进度，不涉及服务端数据与游客会话。 */
+export function clearSnapshot(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // 隐私模式下可能拒绝访问，忽略失败
+  }
+}
