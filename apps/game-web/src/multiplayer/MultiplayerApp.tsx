@@ -326,6 +326,14 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     try {
       const ack = await emit('room.leave');
       if (!handleAck(ack)) return;
+      const next = (ack.data as { room?: RoomView } | undefined)?.room;
+      // 规则 12.5.3：对局中主动退出转为解散投票，申请者在投票期间仍留在房间并正常参与。
+      // 只有真正释放座位（等待/已结束状态退出）时才离开页面。
+      if (next?.vote || next?.status === 'voting') {
+        setRoomBoth(next);
+        showToast('对局中退出已转为解散投票，投票结束前你仍留在房间');
+        return;
+      }
       setRoomBoth(null);
       setView(null);
       setFinalView(null);
@@ -334,7 +342,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     } finally {
       setBusy(false);
     }
-  }, [emit, handleAck, room, setRoomBoth]);
+  }, [emit, handleAck, room, setRoomBoth, showToast]);
 
   const removeMember = useCallback(
     async (playerId: string) => {
