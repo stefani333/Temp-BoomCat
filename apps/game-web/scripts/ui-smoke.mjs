@@ -474,6 +474,36 @@ try {
     log('返回房间成功，座位数 3');
   }
 
+  log('验证「删除存档」只清除单机存档，不影响游客会话与昵称偏好');
+  // 哨兵键：删除存档后必须原样保留，用于证明未越界清除其他本地数据。
+  await evaluate(
+    `localStorage.setItem('bombcat.mp.session.v1', 'sentinel-session');
+     localStorage.setItem('bombcat.mp.nickname.v1', '哨兵昵称');`,
+  );
+  await send('Page.navigate', { url: APP_URL });
+  await sleep(1500);
+  if (!(await clickText('删除存档'))) throw new Error('首页未找到删除存档入口');
+  await sleep(400);
+  const deleteDialog = await evaluate(`document.querySelector('.modal')?.innerText || ''`);
+  if (!deleteDialog.includes('只删除本地单机存档') || !deleteDialog.includes('不影响游客会话')) {
+    throw new Error('删除存档确认弹窗未明确说明删除范围');
+  }
+  if (!(await clickText('确认删除'))) throw new Error('删除存档缺少确认按钮');
+  await sleep(500);
+  const storageAfterDelete = await evaluate(
+    `({
+      snapshot: localStorage.getItem('bombcat:game-snapshot:v1'),
+      session: localStorage.getItem('bombcat.mp.session.v1'),
+      nickname: localStorage.getItem('bombcat.mp.nickname.v1'),
+    })`,
+  );
+  if (storageAfterDelete.snapshot !== null) throw new Error('删除存档后单机快照仍然存在');
+  if (storageAfterDelete.session !== 'sentinel-session') throw new Error('删除存档错误清除了游客会话');
+  if (storageAfterDelete.nickname !== '哨兵昵称') throw new Error('删除存档错误清除了昵称偏好');
+  const resumeGone = await evaluate(`!document.body.innerText.includes('继续上局')`);
+  if (!resumeGone) throw new Error('删除存档后首页仍显示继续上局');
+  log('删除存档范围验证通过：仅移除单机快照，其他本地数据保持不变');
+
   const summary = {
     reachedTable: snap.table,
     handCountAtStart: 5,

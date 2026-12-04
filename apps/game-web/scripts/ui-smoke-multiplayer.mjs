@@ -208,6 +208,11 @@ try {
     8_000,
     '房主自己准备完成'
   );
+  // 规则 12.6：在线或已准备的玩家不可被移除，界面对这类成员不得显示移出入口。
+  const visibleRemove = await host.evaluate(
+    `[...document.querySelectorAll('button')].filter(el => el.textContent.includes('移出')).length`,
+  );
+  if (visibleRemove !== 0) throw new Error('在线且已准备的玩家仍显示移出入口');
   if (!(await host.clickText('开始游戏'))) throw new Error('开始游戏按钮不可用');
   await host.waitFor(async () => (await host.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '房主进入牌桌');
   await guest.waitFor(async () => (await guest.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '客人进入牌桌');
@@ -223,6 +228,9 @@ try {
   // PD-11：离开房间会先展示站内确认浮层，与「申请解散房间」区分；确认后才发起服务端请求。
   if (!(await host.clickText('确认离开'))) throw new Error('离开确认浮层未出现');
   await guest.waitFor(async () => (await guest.text('.modal h3')).includes('解散投票'), 10_000, '客人收到投票浮层');
+  // 规则 12.5.3：对局中退出转为投票后，申请者必须留在房间并看到投票，而不是离开页面。
+  const hostVoteVisible = await host.evaluate(`Boolean(document.querySelector('.bc-vote'))`);
+  if (!hostVoteVisible) throw new Error('对局中离开后发起人未留在牌桌投票浮层');
   if (!(await guest.clickText('继续对局'))) throw new Error('拒绝投票按钮不可用');
 
   log('客人拒绝后回到对局');
@@ -230,12 +238,52 @@ try {
   const tableBack = await guest.evaluate('Boolean(document.querySelector(".hand-zone"))');
   if (!tableBack) throw new Error('拒绝解散后未回到牌桌');
 
+  log('PD-11：游戏菜单申请解散（取消不发起，确认真实调用 vote.start）');
+  if (!(await host.clickText('游戏菜单'))) throw new Error('游戏菜单按钮不可用');
+  await sleep(400);
+  if (!(await host.clickText('申请解散房间'))) throw new Error('菜单中未找到申请解散房间');
+  await sleep(400);
+  const confirmText = await host.evaluate(`document.querySelector('.modal')?.innerText || ''`);
+  if (!confirmText.includes('一票否决') || !confirmText.includes('2 分钟')) {
+    throw new Error('申请解散确认弹窗缺少一票否决或时限说明');
+  }
+  if (!(await host.clickText('取消'))) throw new Error('申请解散确认弹窗缺少取消按钮');
+  await sleep(600);
+  if (await host.evaluate(`Boolean(document.querySelector('.bc-vote'))`)) {
+    throw new Error('取消申请解散后仍出现了投票浮层');
+  }
+  if (await guest.evaluate(`Boolean(document.querySelector('.bc-vote'))`)) {
+    throw new Error('取消申请解散后客人仍收到投票');
+  }
+
+  await host.clickText('游戏菜单');
+  await sleep(300);
+  await host.clickText('申请解散房间');
+  await sleep(300);
+  if (!(await host.clickText('确认发起投票'))) throw new Error('无法确认发起投票');
+  await guest.waitFor(async () => (await guest.text('.modal h3')).includes('解散投票'), 8_000, '菜单发起后客人收到投票');
+  const hostInVote = await host.evaluate(`Boolean(document.querySelector('.bc-vote'))`);
+  if (!hostInVote) throw new Error('菜单发起投票后发起人未看到投票浮层');
+
+  log('PD-11：全员同意后按规则解散房间');
+  if (!(await guest.clickText('同意解散'))) throw new Error('同意解散按钮不可用');
+  await guest.waitFor(
+    async () => (await guest.evaluate(`document.body.innerText.includes('房间已解散')`)),
+    10_000,
+    '客人看到房间已解散'
+  );
+  await host.waitFor(
+    async () => (await host.evaluate(`document.body.innerText.includes('房间已解散')`)),
+    10_000,
+    '房主看到房间已解散'
+  );
+
   const hostErrors = await host.evaluate('window.__uiErrors || []');
   const guestErrors = await guest.evaluate('window.__uiErrors || []');
   const allErrors = [...hostErrors, ...guestErrors, ...host.errors, ...guest.errors];
   if (allErrors.length) throw new Error(`页面出现异常：${allErrors.join(' | ')}`);
 
-  log('通过：创建、加入、准备、开局、手牌渲染、解散投票与拒绝');
+  log('通过：创建、加入、准备、开局、手牌渲染、离开触发投票、拒绝后继续、菜单申请解散与全员同意解散');
   exitCode = 0;
 } catch (error) {
   log('失败：', error instanceof Error ? `${error.message}\n${error.stack}` : String(error));
