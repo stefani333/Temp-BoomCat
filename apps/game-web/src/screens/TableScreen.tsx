@@ -826,7 +826,7 @@ export function TableScreen({
           title="申请解散房间"
           onClose={() => setOverlay('none')}
           narrow
-          description="发起后本局暂停，除你之外的所有其他玩家全部同意才解散；任意一名玩家拒绝则继续对局。投票时限 2 分钟，超时按同意处理。"
+          description="发起后本局暂停，除你之外的所有其他玩家全部同意才解散（一票否决）；任意一名玩家拒绝则继续对局。投票时限 2 分钟，超时按同意处理。"
         >
           <ul className="plain-list">
             <li>投票期间所有主动退出请求暂缓执行。</li>
