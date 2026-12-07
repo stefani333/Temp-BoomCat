@@ -1,0 +1,23 @@
+[Unit]
+Description=BOMB CAT game server (MidwayJS + Socket.IO)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bombcat
+Group=bombcat
+WorkingDirectory=/opt/bombcat/app/apps/game-server
+EnvironmentFile=/etc/bombcat/env
+ExecStart=/usr/bin/node bootstrap.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/log/bombcat
+
+[Install]
+WantedBy=multi-user.target
