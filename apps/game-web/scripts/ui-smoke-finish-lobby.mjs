@@ -1,7 +1,8 @@
 /**
  * 对局结束返回大厅 UI 冒烟：两个独立 Chrome 实例真实联机完成一局，再分别返回大厅。
  * 覆盖：邀请昵称加入、房主移出在线且已准备的客人、被移出者回大厅、换昵称重新加入、
- * 准备、开局、打完整局、结束页返回大厅、另一方仍可查看结果、
+ * 准备、开局、打完整局、结束页返回大厅、非房主发起再来一局回到原房间、
+ * 第二局重新准备并开局、另一方仍可查看结果、
  * 双方返回大厅后可重新创建房间，且不出现「当前连接不在任何房间内」错误。
  * 用法：
  *   1. game-server 以 BOMBCAT_STORE=memory 启动（端口 7001）
@@ -346,6 +347,57 @@ try {
   await guest.waitFor(async () => await guest.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '客人看到结束页');
   log('双方均看到本局结果');
 
+  log('非房主客人点击再来一局，双方回到原房间等待');
+  await guest.waitFor(
+    async () => await guest.evaluate(
+      `Boolean([...document.querySelectorAll('button')].find(el => el.textContent.trim() === '再来一局' && !el.disabled))`
+    ),
+    8_000,
+    '非房主可见可用的再来一局'
+  );
+  if (!(await guest.clickExact('再来一局'))) throw new Error('客人无法点击再来一局');
+  await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 10_000, '客人回到原房间');
+  await host.waitFor(async () => (await host.text('.topbar__eyebrow')).includes(roomCode), 10_000, '房主同步回到原房间');
+  const rematchEyebrow = await host.text('.topbar__eyebrow');
+  if (!/第\s*2\s*局/.test(rematchEyebrow)) throw new Error(`重赛后局数不正确：${rematchEyebrow}`);
+  if (await host.evaluate(`Boolean(document.querySelector('.hand-zone'))`)) {
+    throw new Error('再来一局直接开始了下一局');
+  }
+  if ((await host.evaluate('document.querySelectorAll(".bc-pill--ready").length')) !== 0) {
+    throw new Error('重赛后准备状态未重置');
+  }
+
+  log('第二局：双方重新准备，房主开局');
+  await guest.waitEnabled('准备', 10_000, '客人重新准备按钮可用');
+  if (!(await guest.clickExact('准备'))) throw new Error('客人重新准备失败');
+  await host.waitEnabled('准备', 10_000, '房主重新准备按钮可用');
+  if (!(await host.clickExact('准备'))) throw new Error('房主重新准备失败');
+  await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card .bc-pill--ready").length')) >= 2, 8_000, '第二局双方准备');
+  await host.waitEnabled('开始游戏', 10_000, '第二局开始游戏按钮可用');
+  if (!(await host.clickText('开始游戏'))) throw new Error('第二局开始游戏按钮不可用');
+  await host.waitFor(async () => await host.evaluate('Boolean(document.querySelector(".hand-zone"))'), 12_000, '第二局房主进入牌桌');
+  await guest.waitFor(async () => await guest.evaluate('Boolean(document.querySelector(".hand-zone"))'), 12_000, '第二局客人进入牌桌');
+
+  const rematchDeadline = Date.now() + 180_000;
+  let rematchIdle = 0;
+  while (Date.now() < rematchDeadline) {
+    const [hostStep, guestStep] = [await drive(host), await drive(guest)];
+    const hostDone = await host.evaluate(`Boolean(document.querySelector('.result-hero'))`);
+    const guestDone = await guest.evaluate(`Boolean(document.querySelector('.result-hero'))`);
+    if (hostDone && guestDone) break;
+    if (hostStep === 'idle' && guestStep === 'idle') {
+      rematchIdle += 1;
+      if (rematchIdle > 200) throw new Error('第二局长时间无可用操作');
+      await sleep(150);
+    } else {
+      rematchIdle = 0;
+      await sleep(80);
+    }
+  }
+  await host.waitFor(async () => await host.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '第二局房主看到结束页');
+  await guest.waitFor(async () => await guest.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '第二局客人看到结束页');
+  log('第二局完成，双方均看到结果');
+
   log('房主点击返回大厅');
   if (!(await host.clickText('返回大厅'))) throw new Error('结束页缺少返回大厅按钮');
   await host.waitFor(async () => (await host.text('.topbar h2')).includes('创建或加入房间'), 10_000, '房主返回大厅');
@@ -369,7 +421,7 @@ try {
   const pageErrors = [...host.errors, ...guest.errors];
   if (pageErrors.length > 0) throw new Error(`页面异常：${pageErrors.join(' | ')}`);
 
-  log('通过：昵称加入、开局、完整对局、双方返回大厅、重新创建房间');
+  log('通过：昵称加入、移出与重新加入、两局对局、非房主发起再来一局、双方返回大厅、重新创建房间');
   exitCode = 0;
 } catch (error) {
   log('失败：', error.message);

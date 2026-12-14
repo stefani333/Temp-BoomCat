@@ -55,6 +55,9 @@ export async function waitUntil(
 export class RoomClient {
   room: any = null;
   removed = false;
+  view: any = null;
+  acting = false;
+  actedVersion = -1;
   socket: Socket;
 
   constructor(baseUrl: string, public guest: Guest, private prefix = 'mp') {
@@ -72,6 +75,9 @@ export class RoomClient {
     this.socket.on('room.removed', () => {
       this.removed = true;
       this.room = null;
+    });
+    this.socket.on('game.view', (payload: any) => {
+      if (payload?.data) this.view = payload.data;
     });
   }
 
@@ -100,5 +106,54 @@ export class RoomClient {
 
   close(): void {
     this.socket.close();
+  }
+
+  /** 按服务端权威视图推进一局，直到没有可执行动作（用于造出 finished 房间）。 */
+  async drive(): Promise<void> {
+    const view = this.view;
+    if (!view || view.phase !== 'playing' || this.acting) return;
+    if (this.actedVersion >= view.stateVersion) return;
+    let action: Record<string, unknown> | null = null;
+    if (view.pending) {
+      const pending = view.pending;
+      if (pending.awaiting === 'counter' && pending.counterResponderId === this.guest.guestId) {
+        action = { type: 'RESPOND_COUNTER', useNope: false };
+      } else if (
+        pending.awaiting === 'favorGive'
+        && pending.targetPlayerId === this.guest.guestId
+        && view.myHand[0]
+      ) {
+        action = { type: 'CHOOSE_FAVOR_CARD', cardId: view.myHand[0].id };
+      } else if (
+        pending.awaiting === 'seeFutureAck'
+        && pending.sourcePlayerId === this.guest.guestId
+      ) {
+        action = { type: 'ACK_SEE_FUTURE' };
+      } else if (
+        pending.awaiting === 'bombDecision'
+        && pending.sourcePlayerId === this.guest.guestId
+      ) {
+        action = {
+          type: 'RESOLVE_BOMB',
+          useDefuse: view.myHand.some((card: { type: string }) => card.type === 'defuse'),
+        };
+      } else if (
+        pending.awaiting === 'bombInsert'
+        && pending.sourcePlayerId === this.guest.guestId
+      ) {
+        action = { type: 'CHOOSE_BOMB_INSERT', index: 0 };
+      }
+    } else if (view.isMyTurn && view.canAct) {
+      action = { type: 'DRAW_CARD' };
+    }
+    if (!action) return;
+    this.acting = true;
+    this.actedVersion = view.stateVersion;
+    try {
+      const ack = await this.emit('game.action', { baseStateVersion: view.stateVersion, action });
+      if (!ack.ok) this.actedVersion = -1;
+    } finally {
+      this.acting = false;
+    }
   }
 }
