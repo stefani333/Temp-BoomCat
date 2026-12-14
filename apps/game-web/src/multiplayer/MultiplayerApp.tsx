@@ -53,6 +53,9 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const [toast, setToast] = useState('');
   const [connected, setConnected] = useState(false);
   const [serverOffset, setServerOffset] = useState(0);
+  // 通过邀请链接进入时先展示昵称确认入口，不在后台直接加入房间。
+  const [invitePrompt, setInvitePrompt] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState('');
 
   const setRoomBoth = useCallback((next: RoomView | null) => {
     roomRef.current = next;
@@ -140,24 +143,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
           const pending = pendingJoinRef.current;
           if (pending && !roomRef.current) {
             pendingJoinRef.current = null;
-            socket?.emit(
-              'room.join',
-              {
-                v: 1,
-                type: 'room.join',
-                reqId: newRequestId(),
-                payload: { roomCode: pending, nickname: nicknameRef.current || undefined },
-              },
-              (ack: SocketAck) => {
-                if (!ack.ok) {
-                  showToast(ack.message ?? '加入房间失败');
-                  setCodeInput(pending);
-                  navigate('/multiplayer', { replace: true });
-                  return;
-                }
-                applyRoomAck(ack);
-              },
-            );
+            // 邀请链接：先让玩家确认昵称，再显式加入房间。
+            setInvitePrompt(pending);
           }
         });
         socket.on('session.error', (ack: SocketAck) => {
@@ -280,6 +267,37 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       setBusy(false);
     }
   }, [applyRoomAck, codeInput, emit, handleAck, nickname, showToast]);
+
+  const confirmInviteJoin = useCallback(async () => {
+    if (!invitePrompt) return;
+    const trimmed = nickname.trim();
+    if (Array.from(trimmed).length > 24) {
+      setJoinError('昵称长度必须为 1 至 24 个字符');
+      return;
+    }
+    setJoinError('');
+    saveNickname(trimmed);
+    setBusy(true);
+    try {
+      const ack = await emit('room.join', {
+        roomCode: invitePrompt,
+        nickname: trimmed || undefined,
+      });
+      if (!handleAck(ack)) {
+        setJoinError(ack.message ?? '加入房间失败');
+        return;
+      }
+      setInvitePrompt(null);
+      applyRoomAck(ack);
+    } finally {
+      setBusy(false);
+    }
+  }, [applyRoomAck, emit, handleAck, invitePrompt, nickname]);
+
+  const cancelInvite = useCallback(() => {
+    setInvitePrompt(null);
+    setJoinError('');
+  }, []);
 
   const toggleReady = useCallback(async () => {
     if (!myMember) return;
@@ -483,7 +501,56 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         </div>
       ) : null}
 
-      {!room ? (
+      {!room && invitePrompt ? (
+        <section className="bc-page" style={{ maxWidth: 560 }}>
+          <header className="topbar">
+            <div>
+              <p className="topbar__eyebrow">邀请加入</p>
+              <h1 className="bc-title">加入房间 {invitePrompt}</h1>
+            </div>
+          </header>
+          <section className="panel">
+            <p className="hint" style={{ marginTop: 0 }}>
+              请输入你在本房间展示的昵称，确认后再加入。加入房间后昵称不可修改。
+            </p>
+            <label className="field">
+              <span>昵称（仅本局展示）</span>
+              <input
+                value={nickname}
+                maxLength={24}
+                placeholder="留空则自动生成"
+                onChange={event => {
+                  setNickname(event.target.value);
+                  nicknameRef.current = event.target.value;
+                  if (joinError) setJoinError('');
+                }}
+              />
+              <span className="hint">1 至 24 个字符；留空则自动生成。</span>
+            </label>
+            {joinError ? (
+              <Banner tone="error" role="alert">
+                {joinError}
+              </Banner>
+            ) : null}
+            <div className="modal__actions" style={{ marginTop: 'var(--bc-space-3)' }}>
+              <Button
+                variant="primary"
+                loading={busy}
+                disabled={busy || !connected}
+                onClick={() => void confirmInviteJoin()}
+              >
+                加入房间
+              </Button>
+              <Button variant="muted" onClick={cancelInvite}>
+                取消
+              </Button>
+            </div>
+            {!connected ? <p className="hint hint--warn">连接断开，暂时无法加入房间。</p> : null}
+          </section>
+        </section>
+      ) : null}
+
+      {!room && !invitePrompt ? (
         <LobbyView
           nickname={nickname}
           codeInput={codeInput}

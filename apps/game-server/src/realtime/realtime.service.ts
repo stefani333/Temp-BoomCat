@@ -390,7 +390,8 @@ export class RealtimeService implements RoomObserver, GameObserver {
   }
 
   private nicknameFor(guestId: string, provided: string | undefined): string {
-    if (provided && provided.trim()) return provided.trim().slice(0, 24);
+    // 长度与内容校验由 room-core 执行，这里不做静默截断，避免超出长度仍被接受。
+    if (provided && provided.trim()) return provided.trim();
     return `玩家${guestId.slice(-4).toUpperCase()}`;
   }
 

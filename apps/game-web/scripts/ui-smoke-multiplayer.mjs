@@ -142,6 +142,19 @@ class CdpClient {
     );
   }
 
+  async fill(selector, value) {
+    return this.evaluate(
+      `(() => {
+        const input = document.querySelector(${JSON.stringify(selector)});
+        if (!input) return false;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(input, ${JSON.stringify(value)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`
+    );
+  }
+
   async waitFor(check, timeoutMs, label) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -187,9 +200,12 @@ try {
   const roomCode = codeMatch[0];
   log('房间号', roomCode);
 
-  log('第二名游客通过邀请链接加入');
+  log('第二名游客通过邀请链接进入昵称确认页');
   await guest.navigate(`${APP_URL}?room=${roomCode}`);
-  await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 12_000, '邀请链接自动加入');
+  await guest.waitFor(async () => (await guest.text('.bc-title')).includes(roomCode), 12_000, '邀请昵称确认页');
+  if (!(await guest.fill('.panel input', '小炸弹'))) throw new Error('邀请昵称输入框不可用');
+  if (!(await guest.clickText('加入房间'))) throw new Error('昵称确认后加入房间按钮不可用');
+  await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 12_000, '邀请链接加入房间');
   await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card:not(.bc-seat-card--empty)").length')) === 2, 8_000, '房主看到两人');
 
   log('第二名游客准备');
