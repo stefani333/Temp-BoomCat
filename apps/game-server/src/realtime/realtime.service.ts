@@ -278,8 +278,28 @@ export class RealtimeService implements RoomObserver, GameObserver {
   async startGame(socket: Socket, raw: unknown): Promise<AckPayload> {
     return this.run(socket, raw, 'room.start', async (envelope, bound) => {
       const room = this.requireRoom(socket, envelope);
-      const outcome = await this.multiplayerService.games.startGame(bound.guestId, room.roomId!);
-      return { room: outcome.room, gameId: outcome.gameId, stateVersion: outcome.stateVersion };
+      try {
+        const outcome = await this.multiplayerService.games.startGame(bound.guestId, room.roomId!);
+        return { room: outcome.room, gameId: outcome.gameId, stateVersion: outcome.stateVersion };
+      } catch (error) {
+        // 开局重试幂等：客户端 ACK 丢失后重发、或多人几乎同时触发时，
+        // 第一次请求已经把房间推进到 playing。此时返回同一局的既有结果，
+        // 不重复初始化 game、不重复增加 game_no，也不把成功包装成失败。
+        if (error instanceof AppError && error.code === 'ROOM_LOCKED') {
+          const current = await this.multiplayerService.games.currentView(bound.guestId, room.roomId!);
+          const latest = current
+            ? await this.multiplayerService.rooms.getRoom(room.roomId!)
+            : null;
+          if (current && latest) {
+            return {
+              room: latest,
+              gameId: current.gameId,
+              stateVersion: current.stateVersion,
+            };
+          }
+        }
+        throw error;
+      }
     }, data => ({ roomVersion: data.room.roomVersion, stateVersion: data.stateVersion }));
   }
 

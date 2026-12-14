@@ -30,6 +30,15 @@ function newRequestId(): string {
   return `mp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * 请求超时配置集中在此处，避免多处各写一套：
+ * - ACK_TIMEOUT_MS：普通房间命令等待服务端 ACK 的上限；
+ * - SYNC_TIMEOUT_MS：超时后拉取权威房间状态的更短上限，避免二次长等待。
+ * 超时只表示本端没有收到 ACK，不代表服务端未执行，因此超时后必须同步权威状态。
+ */
+const ACK_TIMEOUT_MS = 8_000;
+const SYNC_TIMEOUT_MS = 4_000;
+
 export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const socketRef = useRef<Socket | null>(null);
   const roomRef = useRef<RoomView | null>(null);
@@ -69,19 +78,19 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   }, []);
 
   const emit = useCallback(
-    (event: string, payload: Record<string, unknown> = {}): Promise<SocketAck> =>
+    (event: string, payload: Record<string, unknown> = {}, timeoutMs = ACK_TIMEOUT_MS): Promise<SocketAck> =>
       new Promise(resolve => {
         const socket = socketRef.current;
         if (!socket || !socket.connected) {
           resolve({ ok: false, code: 'OFFLINE', message: '连接已断开，正在重连' });
           return;
         }
-        socket.timeout(8_000).emit(
+        socket.timeout(timeoutMs).emit(
           event,
           { v: 1, type: event, reqId: newRequestId(), payload },
           (err: unknown, ack: SocketAck) => {
             if (err) {
-              resolve({ ok: false, code: 'TIMEOUT', message: '请求超时，请重试' });
+              resolve({ ok: false, code: 'TIMEOUT', message: '请求超时' });
               return;
             }
             resolve(ack ?? { ok: false, code: 'EMPTY_ACK', message: '服务端未返回结果' });
@@ -91,25 +100,83 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     [],
   );
 
+  const syncGuardRef = useRef(false);
+
+  const applySync = useCallback(
+    (ack: SocketAck) => {
+      if (!ack.ok) return false;
+      const data = (ack.data ?? {}) as { room?: RoomView | null; game?: MultiplayerGameView | null };
+      if (data.room) setRoomBoth(data.room);
+      if (data.game) {
+        viewRef.current = data.game;
+        setView(data.game);
+      }
+      return true;
+    },
+    [setRoomBoth],
+  );
+
+  /** 超时后不假设失败：先拉取服务端权威房间状态，再决定提示与重试。 */
+  const recoverFromTimeout = useCallback(async () => {
+    if (syncGuardRef.current) return;
+    syncGuardRef.current = true;
+    try {
+      const ack = await emit('room.sync', {}, SYNC_TIMEOUT_MS);
+      if (ack.ok) {
+        applySync(ack);
+        return;
+      }
+      // 同步同样超时说明连接可能已半开：主动重连，由服务端重新绑定房间并推送权威状态。
+      showToast('连接异常，正在重新连接');
+      setConnected(false);
+      const socket = socketRef.current;
+      socket?.disconnect();
+      socket?.connect();
+    } finally {
+      syncGuardRef.current = false;
+    }
+  }, [applySync, emit, showToast]);
+
   const handleAck = useCallback(
     (ack: SocketAck): boolean => {
       if (ack.ok) return true;
+      if (ack.code === 'TIMEOUT') {
+        showToast('未收到服务端响应，正在同步房间状态');
+        void recoverFromTimeout();
+        return false;
+      }
       showToast(ack.message ?? '操作失败');
       if (ack.resyncRequired || ack.code === 'STALE_STATE') {
         void emit('room.sync');
       }
       return false;
     },
-    [emit, showToast],
+    [emit, recoverFromTimeout, showToast],
   );
 
   const applyRoomAck = useCallback(
     (ack: SocketAck) => {
       const next = (ack.data as { room?: RoomView } | undefined)?.room;
-      if (next) setRoomBoth(next);
+      if (!next) return;
+      const current = roomRef.current;
+      // 房间广播可能先于 ACK 到达：旧 ACK 不得覆盖版本更新的权威状态。
+      if (current && current.roomId === next.roomId && next.roomVersion < current.roomVersion) return;
+      setRoomBoth(next);
     },
     [setRoomBoth],
   );
+
+  // 同一命令在途时忽略重复触发，避免双击产生两次业务操作。
+  const pendingRef = useRef<Set<string>>(new Set());
+  const runOnce = useCallback(async (key: string, task: () => Promise<void>) => {
+    if (pendingRef.current.has(key)) return;
+    pendingRef.current.add(key);
+    try {
+      await task();
+    } finally {
+      pendingRef.current.delete(key);
+    }
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -234,7 +301,6 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   }, [room, view, emit]);
 
   const me = session?.guestId ?? '';
-  const myMember = room?.members.find(member => member.playerId === me) ?? null;
 
   const createRoom = useCallback(async () => {
     saveNickname(nickname);
@@ -301,40 +367,48 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   }, []);
 
   const toggleReady = useCallback(async () => {
-    if (!myMember) return;
-    setBusy(true);
-    try {
-      const ack = await emit('room.ready', { ready: !myMember.isReady });
-      if (handleAck(ack)) applyRoomAck(ack);
-    } finally {
-      setBusy(false);
-    }
-  }, [applyRoomAck, emit, handleAck, myMember]);
+    // 以服务端权威房间状态推导准备目标值，避免本地状态过期导致反向切换。
+    const mine = roomRef.current?.members.find(member => member.playerId === me) ?? null;
+    if (!mine) return;
+    await runOnce('room.ready', async () => {
+      setBusy(true);
+      try {
+        const ack = await emit('room.ready', { ready: !mine.isReady });
+        if (handleAck(ack)) applyRoomAck(ack);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }, [applyRoomAck, emit, handleAck, me, runOnce]);
 
   const startGame = useCallback(async () => {
-    setBusy(true);
-    try {
-      const ack = await emit('room.start');
-      if (handleAck(ack)) applyRoomAck(ack);
-    } finally {
-      setBusy(false);
-    }
-  }, [applyRoomAck, emit, handleAck]);
+    await runOnce('room.start', async () => {
+      setBusy(true);
+      try {
+        const ack = await emit('room.start');
+        if (handleAck(ack)) applyRoomAck(ack);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }, [applyRoomAck, emit, handleAck, runOnce]);
 
   const rematch = useCallback(async () => {
-    setBusy(true);
-    try {
-      const ack = await emit('room.rematch');
-      if (handleAck(ack)) {
-        applyRoomAck(ack);
-        setEnded(null);
-        setFinalView(null);
-        setView(null);
+    await runOnce('room.rematch', async () => {
+      setBusy(true);
+      try {
+        const ack = await emit('room.rematch');
+        if (handleAck(ack)) {
+          applyRoomAck(ack);
+          setEnded(null);
+          setFinalView(null);
+          setView(null);
+        }
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }, [applyRoomAck, emit, handleAck]);
+    });
+  }, [applyRoomAck, emit, handleAck, runOnce]);
 
   const leaveRoom = useCallback(async () => {
     if (leavingRef.current) return;
