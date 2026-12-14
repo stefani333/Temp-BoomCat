@@ -173,26 +173,28 @@ describe('移除玩家', () => {
     });
   });
 
-  it('在线玩家、已准备玩家、房主本人与跨局保留玩家不可移除', () => {
+  it('房主可移除在线玩家、已准备玩家与跨局保留玩家', () => {
     const online = createWaitingRoom(4);
-    expectFail(
+    const removedOnline = expectOk(
       removePlayer(online, { actorPlayerId: 'p1', targetPlayerId: 'p4', now: BASE_TIME }),
-      'TARGET_NOT_REMOVABLE',
     );
+    expect(removedOnline.players.map((player) => player.playerId)).toEqual(['p1', 'p2', 'p3']);
+
     const ready = expectOk(setReady(online, { playerId: 'p4', ready: true, now: BASE_TIME + STEP }));
-    const readyOffline = expectOk(disconnectPlayer(ready, { playerId: 'p4', now: BASE_TIME + STEP * 2 }));
-    expectFail(
-      removePlayer(readyOffline, { actorPlayerId: 'p1', targetPlayerId: 'p4', now: BASE_TIME + STEP * 3 }),
-      'TARGET_NOT_REMOVABLE',
+    const removedReady = expectOk(
+      removePlayer(ready, { actorPlayerId: 'p1', targetPlayerId: 'p4', now: BASE_TIME + STEP * 2 }),
     );
-    expectFail(
-      removePlayer(online, { actorPlayerId: 'p1', targetPlayerId: 'p1', now: BASE_TIME }),
-      'TARGET_NOT_REMOVABLE',
-    );
+    expect(removedReady.players.map((player) => player.playerId)).toEqual(['p1', 'p2', 'p3']);
+
     const offlineOld = expectOk(disconnectPlayer(online, { playerId: 'p2', now: BASE_TIME + STEP }));
     const carriedOver: RoomState = { ...offlineOld, waitingStartedAt: BASE_TIME + STEP * 5 };
-    expectFail(
+    const removedCarried = expectOk(
       removePlayer(carriedOver, { actorPlayerId: 'p1', targetPlayerId: 'p2', now: BASE_TIME + STEP * 6 }),
+    );
+    expect(removedCarried.players.map((player) => player.playerId)).toEqual(['p1', 'p3', 'p4']);
+
+    expectFail(
+      removePlayer(online, { actorPlayerId: 'p1', targetPlayerId: 'p1', now: BASE_TIME }),
       'TARGET_NOT_REMOVABLE',
     );
   });

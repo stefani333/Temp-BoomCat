@@ -336,7 +336,7 @@ export function WaitingRoomView({
             </div>
             <div className="bc-seat-grid">
               {room.members.map(member => {
-                const removable = isHost && member.playerId !== me && !member.online && !member.isReady;
+                const removable = isHost && member.playerId !== me;
                 return (
                   <article
                     key={member.playerId}
@@ -482,7 +482,7 @@ export function WaitingRoomView({
           title="移出玩家"
           onClose={() => setRemoveTarget(null)}
           narrow
-          description={`将 ${removeTarget.nickname} 移出房间？该玩家处于离线且未准备状态，移出后释放座位。`}
+          description={`将 ${removeTarget.nickname} 移出房间？被移出的玩家会立即退出，座位与人数同步释放；该玩家可以重新加入。`}
         >
           <div className="modal__actions">
             <Button

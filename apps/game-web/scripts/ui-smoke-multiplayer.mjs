@@ -224,11 +224,30 @@ try {
     8_000,
     '房主自己准备完成'
   );
-  // 规则 12.6：在线或已准备的玩家不可被移除，界面对这类成员不得显示移出入口。
-  const visibleRemove = await host.evaluate(
+  // P-22（2026-12-14）：等待期房主可移除任意其他玩家，在线且已准备也不受限。
+  const hostRemove = await host.evaluate(
     `[...document.querySelectorAll('button')].filter(el => el.textContent.includes('移出')).length`,
   );
-  if (visibleRemove !== 0) throw new Error('在线且已准备的玩家仍显示移出入口');
+  if (hostRemove !== 1) throw new Error(`房主对其他成员未显示移出入口：${hostRemove}`);
+  const guestRemove = await guest.evaluate(
+    `[...document.querySelectorAll('button')].filter(el => el.textContent.includes('移出')).length`,
+  );
+  if (guestRemove !== 0) throw new Error('非房主看到移出入口');
+  if (!(await host.clickText('移出'))) throw new Error('移出入口不可点击');
+  await sleep(300);
+  if (!(await host.evaluate(`Boolean(document.querySelector('.modal'))`))) {
+    throw new Error('移除确认浮层未出现');
+  }
+  const cancelRemove = await host.evaluate(
+    `(() => {
+      const btn = [...document.querySelectorAll('.modal button')].find(el => el.textContent.trim() === '取消');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`
+  );
+  if (!cancelRemove) throw new Error('移除确认浮层缺少取消按钮');
+  await sleep(300);
   if (!(await host.clickText('开始游戏'))) throw new Error('开始游戏按钮不可用');
   await host.waitFor(async () => (await host.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '房主进入牌桌');
   await guest.waitFor(async () => (await guest.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '客人进入牌桌');

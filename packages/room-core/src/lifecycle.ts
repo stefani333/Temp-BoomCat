@@ -320,8 +320,8 @@ function disqualifyWinnerOnLeave(
 }
 
 /**
- * 房主移除「本轮 waiting 开始后加入、断线且未准备」的新玩家（P-19、T-22）。
- * 在线未准备、已准备、跨局保留玩家与房主本人均不可移除。
+ * 房主在等待开局期间移除任意其他玩家（P-19 修订，2026-12-14）。
+ * 在线/离线、已准备/未准备、是否本轮新加入均可移除；房主不能移除自己，非房主不可操作。
  */
 export function removePlayer(state: RoomState, input: RemovePlayerInput): RoomTransitionResult {
   if (!isFiniteTime(input.now)) return fail('INVALID_INPUT', 'now 必须是毫秒时间戳');
@@ -334,13 +334,6 @@ export function removePlayer(state: RoomState, input: RemovePlayerInput): RoomTr
   if (!target) return fail('NOT_IN_ROOM', '目标玩家不在房间内');
   if (target.playerId === input.actorPlayerId) {
     return fail('TARGET_NOT_REMOVABLE', '房主不能移除自己');
-  }
-  if (target.connection !== 'offline') {
-    return fail('TARGET_NOT_REMOVABLE', '不能移除在线玩家');
-  }
-  if (target.isReady) return fail('TARGET_NOT_REMOVABLE', '不能移除已准备玩家');
-  if (state.waitingStartedAt === null || target.joinedAt < state.waitingStartedAt) {
-    return fail('TARGET_NOT_REMOVABLE', '只能移除本轮等待开始后加入的新玩家');
   }
 
   const draft = cloneRoomState(state);
