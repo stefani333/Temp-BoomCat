@@ -648,7 +648,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             view={finalView}
             roomCode={room.roomCode}
             multiplayer
-            isHost={room.ownerPlayerId === me}
+            busy={busy}
             abandoned={ended?.result.outcome === 'abandoned'}
             onRestart={() => void rematch()}
             onReturnRoom={() => void rematch()}

@@ -24,6 +24,7 @@ import { AppError, appErrorFromCode } from '../common/errors';
 import type { Clock } from '../common/clock';
 import { generateRoomCode, newId } from '../common/id';
 import type { GameRecord, RoomRecord, Store, TransactionContext } from '../persistence/types';
+import { StaleRoomVersionError } from '../persistence/types';
 import { describeStartBlock, recordToRoomState, stateToRoomRecord, toRoomView, type RoomView } from './state';
 
 const ROOM_CODE_RETRIES = 5;
@@ -330,15 +331,25 @@ export class RoomService {
 
   async rematch(guestId: string, roomId: string): Promise<RoomView> {
     const now = this.now();
-    const outcome = await this.store.transaction(async tx => {
-      const record = await this.requireRoom(tx, roomId);
-      const state = recordToRoomState(record);
-      const result = this.requireSuccess(startRematch(state, { actorPlayerId: guestId, now }));
-      if (result.changed) await this.persistTransition(tx, record, result.state, result.effects);
-      return result;
-    });
-    this.notify(outcome, now);
-    return this.view(outcome.state);
+    // 多人几乎同时点击再来一局：后到的事务可能因房间版本已被改写而冲突。
+    // 重读后房间已是 waiting，startRematch 按幂等成功返回，不会产生第二次状态转换。
+    let outcome: TransitionOutcome | null = null;
+    for (let attempt = 0; attempt < 3 && !outcome; attempt += 1) {
+      try {
+        outcome = await this.store.transaction(async tx => {
+          const record = await this.requireRoom(tx, roomId);
+          const state = recordToRoomState(record);
+          const result = this.requireSuccess(startRematch(state, { actorPlayerId: guestId, now }));
+          if (result.changed) await this.persistTransition(tx, record, result.state, result.effects);
+          return result;
+        });
+      } catch (error) {
+        if (!(error instanceof StaleRoomVersionError) || attempt === 2) throw error;
+      }
+    }
+    const settled = outcome as TransitionOutcome;
+    this.notify(settled, now);
+    return this.view(settled.state);
   }
 
   async startVote(guestId: string, roomId: string): Promise<RoomView> {

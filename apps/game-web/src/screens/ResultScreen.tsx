@@ -5,21 +5,21 @@ interface ResultScreenProps {
   view: GameView;
   roomCode?: string;
   multiplayer?: boolean;
-  isHost?: boolean;
   abandoned?: boolean;
+  busy?: boolean;
   onRestart: () => void;
   onReturnRoom?: () => void;
   onLobby?: () => void;
   onHome: () => void;
 }
 
-/** G-04 本地结算 / G-08 多人结算。多人非房主不提供再来一局。 */
+/** G-04 本地结算 / G-08 多人结算。P-23：多人对局任何在座玩家都可发起再来一局。 */
 export function ResultScreen({
   view,
   roomCode,
   multiplayer,
-  isHost,
   abandoned,
+  busy,
   onRestart,
   onReturnRoom,
   onLobby,
@@ -28,7 +28,6 @@ export function ResultScreen({
   const winner = view.players.find(p => p.id === view.winnerPlayerId);
   const alive = view.players.filter(p => p.alive).length;
   const keyEvents = view.events.filter(event => ['elimination', 'finish', 'bomb', 'counter'].includes(event.kind));
-  const canRestart = !multiplayer || Boolean(isHost);
 
   return (
     <div className="bc-page" style={{ maxWidth: 760 }}>
@@ -96,23 +95,23 @@ export function ResultScreen({
         </div>
       </section>
 
-      {!canRestart ? (
+      {multiplayer ? (
         <p className="bc-note" style={{ marginTop: 'var(--bc-space-3)' }}>
-          只有房主可以发起再来一局；你也可以直接返回首页。
+          任何在座玩家都可以发起再来一局；发起后全员回到本房间等待，重新准备后由房主开局。
         </p>
       ) : null}
 
       <div className="result-actions">
-        <Button variant="primary" onClick={onRestart} disabled={!canRestart}>
+        <Button variant="primary" onClick={onRestart} loading={busy} disabled={busy}>
           再来一局
         </Button>
         {onReturnRoom ? (
-          <Button variant="accent" onClick={onReturnRoom} disabled={!canRestart}>
+          <Button variant="accent" onClick={onReturnRoom} disabled={busy}>
             返回房间
           </Button>
         ) : null}
         {onLobby ? (
-          <Button variant="secondary" onClick={onLobby}>
+          <Button variant="secondary" onClick={onLobby} disabled={busy}>
             返回大厅
           </Button>
         ) : null}

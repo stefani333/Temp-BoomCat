@@ -249,13 +249,27 @@ describe('再来一局与先手候选', () => {
     expect(waiting.waitingStartedAt).toBe(T + STEP * 3);
   });
 
-  it('非房主、人数不足与错误状态被拒绝', () => {
+  it('任何在座在线玩家都能发起再来一局，非成员与错误状态被拒绝', () => {
     const room = createReadyRoom(2);
     const playing = startPlaying(room, { now: T });
     const finished = expectOk(
       finishGame(playing, { gameId: 'game-1', winnerPlayerId: 'p1', now: T + STEP }),
     );
-    expectFail(startRematch(finished, { actorPlayerId: 'p2', now: T + STEP * 2 }), 'NOT_HOST');
+
+    // P-23：非房主（且为上一局失败者）也能发起，回到原房间等待并保留座位与 joinSequence。
+    const waiting = expectOk(startRematch(finished, { actorPlayerId: 'p2', now: T + STEP * 2 }));
+    expect(waiting.status).toBe('waiting');
+    expect(waiting.roomId).toBe(finished.roomId);
+    expect(waiting.ownerPlayerId).toBe('p1');
+    expect(waiting.players.map((player) => player.playerId)).toEqual(['p1', 'p2']);
+    expect(waiting.players.map((player) => player.seat)).toEqual([1, 2]);
+    expect(waiting.players.map((player) => player.joinSequence)).toEqual([1, 2]);
+    expect(waiting.players.every((player) => !player.isReady)).toBe(true);
+
+    // 另一名玩家几乎同时发起时幂等成功，不改变版本，也不会直接开始下一局。
+    const repeat = startRematch(waiting, { actorPlayerId: 'p1', now: T + STEP * 3 });
+    expect(repeat.ok && repeat.changed).toBe(false);
+
     expectFail(startRematch(finished, { actorPlayerId: 'p9', now: T + STEP * 2 }), 'NOT_IN_ROOM');
     expectFail(startRematch(room, { actorPlayerId: 'p1', now: T }), 'ROOM_LOCKED');
     expectFail(startRematch(playing, { actorPlayerId: 'p1', now: T }), 'ROOM_LOCKED');

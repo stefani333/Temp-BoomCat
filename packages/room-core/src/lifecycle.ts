@@ -359,15 +359,16 @@ export function removePlayer(state: RoomState, input: RemovePlayerInput): RoomTr
  */
 export function startRematch(state: RoomState, input: StartRematchInput): RoomTransitionResult {
   if (!isFiniteTime(input.now)) return fail('INVALID_INPUT', 'now 必须是毫秒时间戳');
-  if (state.status === 'waiting' && state.lastGame) return unchanged(state);
   if (state.status === 'dissolved' || state.status === 'closed') {
     return fail('ROOM_CLOSED', '房间已解散或已关闭');
   }
-  if (state.status !== 'finished') return fail('ROOM_LOCKED', '当前房间状态不允许再来一局');
   const actor = findPlayer(state, input.actorPlayerId);
   if (!actor) return fail('NOT_IN_ROOM', '玩家不在房间内');
   if (actor.connection !== 'online') return fail('PLAYER_OFFLINE', '玩家当前不在线');
-  if (state.ownerPlayerId !== input.actorPlayerId) return fail('NOT_HOST', '只有房主可以发起再来一局');
+  // P-23（2026-12-14）：任何在座且在线玩家都可发起再来一局；
+  // 已回到等待状态时的重复发起（含多人同时点击）按幂等成功处理，不改变状态与版本。
+  if (state.status === 'waiting' && state.lastGame) return unchanged(state);
+  if (state.status !== 'finished') return fail('ROOM_LOCKED', '当前房间状态不允许再来一局');
   if (state.players.length < MIN_PLAYERS) return fail('PLAYER_COUNT_TOO_LOW', '至少需要 2 名在座玩家');
 
   const draft = cloneRoomState(state);
