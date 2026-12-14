@@ -253,18 +253,26 @@ export class RealtimeService implements RoomObserver, GameObserver {
   }
 
   async leaveRoom(socket: Socket, raw: unknown): Promise<AckPayload> {
-    return this.run(socket, raw, 'room.leave', async (envelope) => {
-      const room = this.requireRoom(socket, envelope);
-      const view = await this.multiplayerService.rooms.leave(
-        this.requireConnection(socket).guestId,
-        room.roomId!
-      );
-      if (view.status === 'dissolved' || view.status === 'closed') {
-        await socket.leave(roomChannel(room.roomId!));
+    return this.run(socket, raw, 'room.leave', async (envelope, bound) => {
+      // 幂等离房：连接已不在任何房间（房间已解散/关闭）时，离房语义已满足。
+      // 否则已归档房间的「返回大厅」会因 NOT_IN_ROOM 失败，客户端无法回到大厅。
+      if (!bound.roomId) {
+        return { room: null };
+      }
+      if (envelope.roomId && envelope.roomId !== bound.roomId) {
+        throw new AppError('NOT_IN_ROOM', '房间身份与连接绑定不一致', { httpStatus: 403 });
+      }
+      const view = await this.multiplayerService.rooms.leave(bound.guestId, bound.roomId);
+      // 已真正离开（座位已释放）时必须立即解除连接绑定并退出房间频道，
+      // 否则离开者会继续收到该房间的 room.updated / room.dissolved 广播，
+      // 被重新拉回房间视图；只有「对局中退出转为解散投票」时玩家仍留在房间内。
+      const stillMember = view.members.some(member => member.playerId === bound.guestId);
+      if (!stillMember) {
+        await socket.leave(roomChannel(bound.roomId));
         this.setRoom(socket.id, null);
       }
       return { room: view };
-    }, data => ({ roomVersion: data.room.roomVersion }));
+    }, data => ({ roomVersion: data.room?.roomVersion ?? 0 }));
   }
 
   async startGame(socket: Socket, raw: unknown): Promise<AckPayload> {

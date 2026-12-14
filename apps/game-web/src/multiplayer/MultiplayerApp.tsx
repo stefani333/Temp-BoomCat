@@ -35,6 +35,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const roomRef = useRef<RoomView | null>(null);
   const viewRef = useRef<MultiplayerGameView | null>(null);
   const nicknameRef = useRef(loadNickname());
+  const leavingRef = useRef(false);
   // 只在首次挂载时采用路由里的房间号，后续 URL 同步不会触发重复加入。
   const bootCodeRef = useRef(initialCode ?? '');
   const pendingJoinRef = useRef<string | null>(bootCodeRef.current || null);
@@ -336,14 +337,33 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   }, [applyRoomAck, emit, handleAck]);
 
   const leaveRoom = useCallback(async () => {
-    if (!room) {
+    if (leavingRef.current) return;
+    const current = roomRef.current;
+    const resetToLobby = () => {
+      setRoomBoth(null);
+      setView(null);
+      setFinalView(null);
+      setEnded(null);
       navigate('/multiplayer', { replace: true });
+    };
+    // 房间已解散/关闭或本地已无房间时，服务端已释放连接绑定，直接回到大厅。
+    if (!current || current.status === 'dissolved' || current.status === 'closed') {
+      resetToLobby();
       return;
     }
+    leavingRef.current = true;
     setBusy(true);
     try {
       const ack = await emit('room.leave');
-      if (!handleAck(ack)) return;
+      if (!ack.ok) {
+        // 服务端已视作离开（例如房间刚被解散）时按成功处理，避免卡在结束页。
+        if (ack.code === 'NOT_IN_ROOM') {
+          resetToLobby();
+          return;
+        }
+        handleAck(ack);
+        return;
+      }
       const next = (ack.data as { room?: RoomView } | undefined)?.room;
       // 规则 12.5.3：对局中主动退出转为解散投票，申请者在投票期间仍留在房间并正常参与。
       // 只有真正释放座位（等待/已结束状态退出）时才离开页面。
@@ -352,15 +372,12 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         showToast('对局中退出已转为解散投票，投票结束前你仍留在房间');
         return;
       }
-      setRoomBoth(null);
-      setView(null);
-      setFinalView(null);
-      setEnded(null);
-      navigate('/multiplayer', { replace: true });
+      resetToLobby();
     } finally {
+      leavingRef.current = false;
       setBusy(false);
     }
-  }, [emit, handleAck, room, setRoomBoth, showToast]);
+  }, [emit, handleAck, setRoomBoth, showToast]);
 
   const removeMember = useCallback(
     async (playerId: string) => {
@@ -635,6 +652,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             abandoned={ended?.result.outcome === 'abandoned'}
             onRestart={() => void rematch()}
             onReturnRoom={() => void rematch()}
+            onLobby={() => void leaveRoom()}
             onHome={backHome}
           />
         ) : (

@@ -9,6 +9,7 @@ interface ResultScreenProps {
   abandoned?: boolean;
   onRestart: () => void;
   onReturnRoom?: () => void;
+  onLobby?: () => void;
   onHome: () => void;
 }
 
@@ -21,6 +22,7 @@ export function ResultScreen({
   abandoned,
   onRestart,
   onReturnRoom,
+  onLobby,
   onHome,
 }: ResultScreenProps) {
   const winner = view.players.find(p => p.id === view.winnerPlayerId);
@@ -107,6 +109,11 @@ export function ResultScreen({
         {onReturnRoom ? (
           <Button variant="accent" onClick={onReturnRoom} disabled={!canRestart}>
             返回房间
+          </Button>
+        ) : null}
+        {onLobby ? (
+          <Button variant="secondary" onClick={onLobby}>
+            返回大厅
           </Button>
         ) : null}
         <Button variant="ghost" onClick={onHome}>
