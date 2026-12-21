@@ -34,7 +34,9 @@ function auditCsv(rows: AdminAuditRecord[]): string {
     'ip',
   ];
   const escape = (value: unknown): string => {
-    const text = value === null || value === undefined ? '' : String(value);
+    const raw = value === null || value === undefined ? '' : String(value);
+    // 防止电子表格公式注入：以公式起始字符开头的单元格前置单引号。
+    const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = rows.map(row =>
