@@ -76,6 +76,13 @@ export interface FinishGamePatch {
   endedAt: number;
 }
 
+/** 对局参与者快照：仅身份与座位，不含手牌、牌堆或隐藏状态。 */
+export interface GameParticipantRecord {
+  playerId: string;
+  seat: number;
+  nickname: string;
+}
+
 /**
  * 事务内可见的持久化操作。所有写入在同一个数据库事务中完成；
  * 房间写入必须携带期望版本，版本不一致抛出 StaleRoomVersionError。
@@ -88,6 +95,8 @@ export interface TransactionContext {
   insertRoom(record: RoomRecord): Promise<void>;
   updateRoom(record: RoomRecord, expectedVersion: number): Promise<void>;
   insertGame(game: GameRecord): Promise<void>;
+  /** 写入开局参与者快照；与对局、房间写入处于同一事务。 */
+  insertGameParticipants(gameId: string, participants: GameParticipantRecord[]): Promise<void>;
   findPlayingGameByRoom(roomId: string): Promise<GameRecord | null>;
   lockGame(gameId: string): Promise<GameRecord | null>;
   updateGameState(

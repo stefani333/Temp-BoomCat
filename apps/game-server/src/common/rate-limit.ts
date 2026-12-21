@@ -44,4 +44,5 @@ export const RATE_LIMITS = {
   roomCreatePerIp: { limit: 3, windowMs: 60_000 },
   roomJoinPerIp: { limit: 20, windowMs: 60_000 },
   actionPerPlayer: { limit: 10, windowMs: 1_000 },
+  adminLoginPerIp: { limit: 10, windowMs: 60_000 },
 } as const;

@@ -1,6 +1,7 @@
 import { Inject, Provide, Scope, ScopeEnum } from '@midwayjs/core';
 import { MultiplayerService } from '../multiplayer.service';
 import { CleanupService } from './cleanup.service';
+import { AdminRuntime } from '../admin/runtime';
 
 const VOTE_TICK_MS = 1_000;
 const CLEANUP_TICK_MS = 60_000;
@@ -15,6 +16,9 @@ const RETENTION_TICK_MS = 60 * 60_000;
 export class SchedulerService {
   @Inject()
   multiplayerService!: MultiplayerService;
+
+  @Inject()
+  adminRuntime!: AdminRuntime;
 
   private timers: NodeJS.Timeout[] = [];
 
@@ -84,7 +88,16 @@ export class SchedulerService {
   }
 
   async tickRetention(now: number = this.multiplayerService.clock.now()): Promise<number> {
-    return this.cleanup.purgeExpiredGames(now);
+    const deleted = await this.cleanup.purgeExpiredGames(now);
+    // 审计日志按 PD-22 保留 90 天；后台未就绪时跳过，不影响游戏清理。
+    if (this.adminRuntime.ready) {
+      try {
+        await this.adminRuntime.service.purgeExpiredAuditLogs(now);
+      } catch {
+        // 审计清理失败不阻断定任务，下一轮继续。
+      }
+    }
+    return deleted;
   }
 
   get cleanupService(): CleanupService {

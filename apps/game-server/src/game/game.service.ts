@@ -216,6 +216,18 @@ export class GameService {
         endedAt: null,
       };
       await tx.insertGame(gameRecord);
+      // 参与者快照与对局同事务写入：后台据此查询历史参与者，不依赖公开事件反推。
+      await tx.insertGameParticipants(
+        gameId,
+        plan.playerOrder.map(playerId => {
+          const player = roomState.players.find(item => item.playerId === playerId);
+          return {
+            playerId,
+            seat: player?.seat ?? 0,
+            nickname: player?.nickname ?? '',
+          };
+        })
+      );
       await this.rooms.persistTransition(tx, record, confirmed.state, confirmed.effects);
       return {
         engine,

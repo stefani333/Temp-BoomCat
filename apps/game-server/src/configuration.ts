@@ -5,6 +5,7 @@ import { join } from 'path';
 import { MultiplayerService } from './multiplayer.service';
 import { RealtimeService } from './realtime/realtime.service';
 import { SchedulerService } from './jobs/scheduler.service';
+import { AdminRuntime } from './admin/runtime';
 
 @Configuration({
   imports: [koa, socketio],
@@ -24,6 +25,9 @@ export class MainConfiguration {
 
   @Inject()
   schedulerService!: SchedulerService;
+
+  @Inject()
+  adminRuntime!: AdminRuntime;
 
   async onServerReady(): Promise<void> {
     // 先输出进程已监听，供部署与冒烟脚本判断启动阶段；业务就绪以 initialized 事件为准。
@@ -45,8 +49,7 @@ export class MainConfiguration {
       await this.multiplayerService.ensureReady();
       this.realtimeService.init();
       this.schedulerService.start();
-      const recovery = this.multiplayerService.recovery;
-      process.stdout.write(
+      const recovery = this.multiplayerService.recovery;      process.stdout.write(
         JSON.stringify({
           module: 'game-server',
           event: 'initialized',
@@ -57,6 +60,28 @@ export class MainConfiguration {
           recoveredGames: recovery?.recoveredGames ?? 0,
           isolatedRooms: recovery?.isolatedRooms.length ?? 0,
         }) + '\n'
+      );
+      // 后台初始化失败不阻断游戏服务，仅记录安全事件，由 /api/admin 返回 503。
+      void this.adminRuntime.ensureReady().then(
+        () => {
+          process.stdout.write(
+            JSON.stringify({
+              module: 'game-server',
+              event: 'admin_ready',
+              pid: process.pid,
+            }) + '\n'
+          );
+        },
+        () => {
+          process.stdout.write(
+            JSON.stringify({
+              module: 'game-server',
+              event: 'admin_degraded',
+              pid: process.pid,
+              reason: 'admin_initialization_failed',
+            }) + '\n'
+          );
+        }
       );
     } catch (error) {
       process.stdout.write(

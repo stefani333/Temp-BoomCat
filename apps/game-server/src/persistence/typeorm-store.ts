@@ -5,6 +5,7 @@ import {
   StaleRoomVersionError,
   type FinishGamePatch,
   type GameActionRecord,
+  type GameParticipantRecord,
   type GameRecord,
   type GuestRecord,
   type GuestSessionRecord,
@@ -181,8 +182,7 @@ class TypeOrmTransaction implements TransactionContext {
   }
 
   async insertGame(game: GameRecord): Promise<void> {
-    await this.manager.getRepository(GameEntity).insert({
-      id: game.id,
+    await this.manager.getRepository(GameEntity).insert({      id: game.id,
       roomId: game.roomId,
       gameNo: game.gameNo,
       startPlayerId: game.startPlayerId,
@@ -207,6 +207,25 @@ class TypeOrmTransaction implements TransactionContext {
       [roomId]
     );
     return rows[0] ? toGameRecord(rows[0]) : null;
+  }
+
+  async insertGameParticipants(
+    gameId: string,
+    participants: GameParticipantRecord[]
+  ): Promise<void> {
+    if (participants.length === 0) return;
+    const values: string[] = [];
+    const params: unknown[] = [gameId];
+    for (const participant of participants) {
+      params.push(participant.playerId, participant.seat, participant.nickname);
+      values.push(`($1, $${params.length - 2}, $${params.length - 1}, $${params.length})`);
+    }
+    await this.manager.query(
+      `INSERT INTO game_participants (game_id, player_id, seat, nickname)
+       VALUES ${values.join(', ')}
+       ON CONFLICT (game_id, player_id) DO NOTHING`,
+      params
+    );
   }
 
   async lockGame(gameId: string): Promise<GameRecord | null> {
@@ -355,6 +374,13 @@ export class TypeOrmStore implements Store {
 
   async insertGame(game: GameRecord): Promise<void> {
     return this.transaction(tx => tx.insertGame(game));
+  }
+
+  async insertGameParticipants(
+    gameId: string,
+    participants: GameParticipantRecord[]
+  ): Promise<void> {
+    return this.transaction(tx => tx.insertGameParticipants(gameId, participants));
   }
 
   async lockGame(gameId: string): Promise<GameRecord | null> {

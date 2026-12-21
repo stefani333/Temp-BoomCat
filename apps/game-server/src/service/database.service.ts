@@ -10,7 +10,10 @@ import { evaluateMigrationState, type MigrationStateDetails } from './migration-
  * 首期不保留 server_meta 及其两条初始化迁移，业务表在阶段 C 之后按架构文档新增，
  * 新增迁移时在此登记。
  */
-export const EXPECTED_MIGRATIONS: string[] = ['InitMultiplayer1796200000000'];
+export const EXPECTED_MIGRATIONS: string[] = [
+  'InitMultiplayer1796200000000',
+  'AdminConsole1796300000000',
+];
 
 export type MigrationCheckStatus = 'ok' | 'pending' | 'unexpected' | 'unknown';
 

@@ -69,7 +69,10 @@ describe.skipIf(!pgWriteTestsEnabled || !env)('PostgreSQL 迁移验证', () => {
 
   it('首次迁移创建全部表与关键约束', async () => {
     const applied = await first.runMigrations();
-    expect(applied.map(item => item.name)).toEqual(['InitMultiplayer1796200000000']);
+    expect(applied.map(item => item.name)).toEqual([
+      'InitMultiplayer1796200000000',
+      'AdminConsole1796300000000',
+    ]);
 
     const tables = await admin.query<{ table_name: string }>(
       'SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name',

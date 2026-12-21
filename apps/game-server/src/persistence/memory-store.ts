@@ -3,6 +3,7 @@ import {
   StaleRoomVersionError,
   type FinishGamePatch,
   type GameActionRecord,
+  type GameParticipantRecord,
   type GameRecord,
   type GuestRecord,
   type GuestSessionRecord,
@@ -10,6 +11,12 @@ import {
   type Store,
   type TransactionContext,
 } from './types';
+
+/** 参与者快照在内存中的存储形态：按对局 ID 分组。 */
+export interface StoredParticipant extends GameParticipantRecord {
+  gameId: string;
+  createdAt: number;
+}
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -78,6 +85,25 @@ class MemoryTransaction implements TransactionContext {
     return game ? clone(game) : null;
   }
 
+  async insertGameParticipants(
+    gameId: string,
+    participants: GameParticipantRecord[]
+  ): Promise<void> {
+    const existing = this.store.participants.get(gameId) ?? [];
+    const byPlayer = new Map(existing.map(item => [item.playerId, item]));
+    for (const participant of participants) {
+      if (byPlayer.has(participant.playerId)) continue;
+      byPlayer.set(participant.playerId, {
+        gameId,
+        playerId: participant.playerId,
+        seat: participant.seat,
+        nickname: participant.nickname,
+        createdAt: Date.now(),
+      });
+    }
+    this.store.participants.set(gameId, [...byPlayer.values()]);
+  }
+
   async lockGame(gameId: string): Promise<GameRecord | null> {
     const game = this.store.games.get(gameId);
     return game ? clone(game) : null;
@@ -142,6 +168,8 @@ export class MemoryStore implements Store {
 
   readonly actions = new Map<string, GameActionRecord>();
 
+  readonly participants = new Map<string, StoredParticipant[]>();
+
   readonly guests = new Map<string, GuestRecord>();
 
   readonly sessions = new Map<string, GuestSessionRecord>();
@@ -187,6 +215,13 @@ export class MemoryStore implements Store {
 
   async insertGame(game: GameRecord): Promise<void> {
     return this.transaction(tx => tx.insertGame(game));
+  }
+
+  async insertGameParticipants(
+    gameId: string,
+    participants: GameParticipantRecord[]
+  ): Promise<void> {
+    return this.transaction(tx => tx.insertGameParticipants(gameId, participants));
   }
 
   async lockGame(gameId: string): Promise<GameRecord | null> {
@@ -318,6 +353,7 @@ export class MemoryStore implements Store {
         && game.endedAt < before
       ) {
         this.games.delete(id);
+        this.participants.delete(id);
         for (const key of [...this.actions.keys()]) {
           if (key.startsWith(`${id}:`)) this.actions.delete(key);
         }

@@ -7,6 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "start": "node bootstrap.js",
+    "admin:init": "node dist/admin/cli.js",
     "dev": "tsc -p tsconfig.json && NODE_ENV=development node bootstrap.js",
     "migration:show": "NODE_ENV=development typeorm migration:show -d dist/db/data-source.cli.js",
     "migration:run": "NODE_ENV=development typeorm migration:run -d dist/db/data-source.cli.js",
