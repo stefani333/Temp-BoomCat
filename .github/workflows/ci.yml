@@ -46,6 +46,9 @@ jobs:
       - name: Run game-server tests
         run: pnpm --filter @bombcat/game-server test
 
+      - name: Run admin web tests
+        run: pnpm --filter @bombcat/admin-web test
+
   multiplayer-smoke:
     name: 多人联机冒烟
     needs: quality
