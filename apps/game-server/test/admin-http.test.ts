@@ -298,6 +298,27 @@ describe('后台 HTTP 接口安全与只读查询', () => {
     expect(items.some(item => item.requestId === traceId)).toBe(true);
   });
 
+  it('审计分页的 total 与返回条数一致', async () => {
+    const read = async (query: string) =>
+      (
+        await json(
+          await adminFetch(server.baseUrl, '/api/admin/v1/audit-logs?' + query, { session: root })
+        )
+      ).data as { items: Array<{ id: string }>; total: number; snapshot: number };
+    const first = await read('pageSize=5&page=1');
+    expect(first.total).toBeGreaterThan(0);
+    expect(first.items).toHaveLength(Math.min(5, first.total));
+
+    const lastPage = Math.ceil(first.total / 5);
+    const last = await read(`pageSize=5&page=${lastPage}&snapshot=${first.snapshot}`);
+    expect(last.total).toBe(first.total);
+    expect(last.items).toHaveLength(first.total - (lastPage - 1) * 5);
+
+    const beyond = await read(`pageSize=5&page=${lastPage + 1}&snapshot=${first.snapshot}`);
+    expect(beyond.total).toBe(first.total);
+    expect(beyond.items).toHaveLength(0);
+  });
+
   it('实时开局后参与快照准确，对局详情不返回动作载荷', async () => {
     const guestA = await createGuest(server.baseUrl);
     const guestB = await createGuest(server.baseUrl);

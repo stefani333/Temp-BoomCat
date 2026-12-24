@@ -276,20 +276,27 @@ export class TypeOrmAdminStore implements AdminStore {
 
   async listAdminAudit(query: AdminAuditQuery): Promise<PageResult<AdminAuditRecord>> {
     const { clause, params } = this.auditWhere(query);
-    const countRows = await this.rows<{ count: string }>(
-      `SELECT count(*)::text AS count FROM admin_audit_logs ${clause}`,
-      params
-    );
     const offset = (query.page - 1) * query.pageSize;
-    const rows = await this.rows(
-      `SELECT * FROM admin_audit_logs ${clause}
-       ORDER BY created_at DESC, id DESC
-       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    // count 与当页数据必须在同一条语句内完成，否则两次查询之间提交的新记录
+    // 会造成 total 与返回条数不一致（验收时出现过 total=21、items=22）。
+    // LEFT JOIN 保证越界页仍能返回 total。
+    const rows = await this.rows<Record<string, unknown>>(
+      `WITH filtered AS (
+         SELECT * FROM admin_audit_logs ${clause}
+       ),
+       total AS (SELECT count(*)::int AS total FROM filtered),
+       page AS (
+         SELECT * FROM filtered
+         ORDER BY created_at DESC, id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+       )
+       SELECT total.total, page.* FROM total LEFT JOIN page ON TRUE`,
       [...params, query.pageSize, offset]
     );
+    const total = number(rows[0]?.total);
     return {
-      items: rows.map(rowToAudit),
-      total: number(countRows[0]?.count),
+      items: rows.filter(row => row.id !== null && row.id !== undefined).map(rowToAudit),
+      total,
       page: query.page,
       pageSize: query.pageSize,
     };
