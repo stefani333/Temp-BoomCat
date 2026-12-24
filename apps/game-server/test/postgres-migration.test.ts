@@ -78,14 +78,33 @@ describe.skipIf(!pgWriteTestsEnabled || !env)('PostgreSQL 迁移验证', () => {
       'SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name',
       [firstSchema]
     );
-    expect(tables.rows.map(row => row.table_name)).toEqual([
+    const tableNames = tables.rows.map(row => row.table_name);
+    expect(tableNames).toEqual([
+      'admin_audit_logs',
+      'admin_sessions',
+      'admin_users',
       'game_actions',
+      'game_participants',
       'games',
       'guest_sessions',
       'guests',
       'migrations',
       'rooms',
     ]);
+    // 关键业务表必须存在，避免后续迁移改动误删或改名。
+    expect(tableNames).toEqual(
+      expect.arrayContaining([
+        'rooms',
+        'games',
+        'game_actions',
+        'guests',
+        'guest_sessions',
+        'game_participants',
+        'admin_users',
+        'admin_sessions',
+        'admin_audit_logs',
+      ])
+    );
 
     const constraints = await admin.query<{ conname: string }>(
       `SELECT conname FROM pg_constraint WHERE connamespace = (SELECT oid FROM pg_namespace WHERE nspname = $1)`,
@@ -120,7 +139,7 @@ describe.skipIf(!pgWriteTestsEnabled || !env)('PostgreSQL 迁移验证', () => {
     const applied = await first.runMigrations();
     expect(applied).toEqual([]);
     const rows = await first.query('SELECT count(*)::int AS total FROM migrations');
-    expect(rows[0].total).toBe(1);
+    expect(rows[0].total).toBe(2);
   }, 30_000);
 
   it('迁移失败时整体回滚，不留下部分表', async () => {
