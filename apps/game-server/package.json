@@ -12,6 +12,7 @@
     "migration:show": "NODE_ENV=development typeorm migration:show -d dist/db/data-source.cli.js",
     "migration:run": "NODE_ENV=development typeorm migration:run -d dist/db/data-source.cli.js",
     "migration:revert": "NODE_ENV=development typeorm migration:revert -d dist/db/data-source.cli.js",
+    "cleanup:acceptance": "node scripts/cleanup-acceptance-data.cjs",
     "test": "tsc -p tsconfig.json && vitest run"
   },
   "dependencies": {
