@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Inject, Param, Post } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
 import { AppError, toApiError } from '../common/errors';
+import { requestIdFromContext } from '../common/request-id';
 import { RATE_LIMITS } from '../common/rate-limit';
 import type { ResolvedGuest } from '../identity/identity.service';
 import type { PlayerGameView } from '../game/game.service';
@@ -35,8 +36,7 @@ export class MultiplayerController {
   multiplayerService!: MultiplayerService;
 
   private requestId(): string | null {
-    const value = this.ctx.get('x-request-id');
-    return value && value.length <= 64 ? value : null;
+    return requestIdFromContext(this.ctx);
   }
 
   private async guard(): Promise<void> {

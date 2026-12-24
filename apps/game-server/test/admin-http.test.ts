@@ -33,10 +33,15 @@ function parseCookies(response: Response): Session {
   };
 }
 
-async function login(baseUrl: string, username: string, password: string): Promise<Response> {
+async function login(
+  baseUrl: string,
+  username: string,
+  password: string,
+  headers: Record<string, string> = {}
+): Promise<Response> {
   const response = await fetch(`${baseUrl}/api/admin/v1/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({ username, password }),
   });
   return response;
@@ -261,6 +266,36 @@ describe('后台 HTTP 接口安全与只读查询', () => {
     const body = await json(response);
     expect(body.data.page).toBe(1);
     expect(body.data.pageSize).toBe(100);
+  });
+
+  it('请求追踪 ID 写入响应头并沉淀到审计记录', async () => {
+    const traceId = 'acceptance-trace-' + Date.now();
+    const response = await login(server.baseUrl, ROOT_USER, ROOT_PASSWORD, {
+      'x-request-id': traceId,
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-request-id')).toBe(traceId);
+
+    const generated = await adminFetch(server.baseUrl, '/api/admin/v1/auth/me', { session: root });
+    const generatedId = generated.headers.get('x-request-id');
+    expect(generatedId).toBeTruthy();
+    expect(generatedId).not.toBe(traceId);
+    expect((generatedId ?? '').length).toBeLessThanOrEqual(64);
+
+    // 超长或含非法字符的请求头必须被丢弃并重新生成，不能原样回写。
+    const invalid = await fetch(`${server.baseUrl}/api/admin/v1/auth/me`, {
+      headers: { 'x-request-id': 'x'.repeat(200) },
+    });
+    expect(invalid.headers.get('x-request-id')).not.toBe('x'.repeat(200));
+    expect((invalid.headers.get('x-request-id') ?? '').length).toBeLessThanOrEqual(64);
+
+    const audit = await adminFetch(
+      server.baseUrl,
+      '/api/admin/v1/audit-logs?eventType=auth.login.success&pageSize=50',
+      { session: root }
+    );
+    const items = (await json(audit)).data.items as Array<{ requestId: string | null }>;
+    expect(items.some(item => item.requestId === traceId)).toBe(true);
   });
 
   it('实时开局后参与快照准确，对局详情不返回动作载荷', async () => {

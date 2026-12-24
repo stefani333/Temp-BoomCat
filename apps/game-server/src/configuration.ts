@@ -6,6 +6,7 @@ import { MultiplayerService } from './multiplayer.service';
 import { RealtimeService } from './realtime/realtime.service';
 import { SchedulerService } from './jobs/scheduler.service';
 import { AdminRuntime } from './admin/runtime';
+import { requestIdMiddleware } from './common/request-id';
 
 @Configuration({
   imports: [koa, socketio],
@@ -28,6 +29,11 @@ export class MainConfiguration {
 
   @Inject()
   adminRuntime!: AdminRuntime;
+
+  async onReady(): Promise<void> {
+    // 在服务开始处理请求前注册，保证所有接口（含错误响应与 404）都带追踪 ID。
+    this.app.useMiddleware(requestIdMiddleware);
+  }
 
   async onServerReady(): Promise<void> {
     // 先输出进程已监听，供部署与冒烟脚本判断启动阶段；业务就绪以 initialized 事件为准。

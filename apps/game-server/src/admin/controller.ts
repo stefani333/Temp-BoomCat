@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
 import { AppError, toApiError } from '../common/errors';
+import { requestIdFromContext } from '../common/request-id';
 import { RATE_LIMITS } from '../common/rate-limit';
 import type { AdminPermission } from './permissions';
 import type { AdminPrincipal, AdminAuditRecord } from './store';
@@ -74,8 +75,7 @@ export class AdminController {
   adminRuntime!: AdminRuntime;
 
   private requestId(): string | null {
-    const value = this.ctx.get('x-request-id');
-    return value && value.length <= 64 ? value : null;
+    return requestIdFromContext(this.ctx);
   }
 
   private auditContext(): AuditContext {
