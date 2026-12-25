@@ -51,6 +51,7 @@ export type EffectKind =
   | 'shuffle'
   | 'favor'
   | 'pause'
+  | 'win'
   | 'burger'
   | 'iceCream'
   | 'fries'
@@ -81,6 +82,8 @@ export const FALLBACK_DURATION = 1160;
 export const TAP_DURATION = 60;
 /** 发牌在最后一张的延迟之后追加 320ms。 */
 export const DEAL_TAIL_MS = 320;
+/** V8 胜者入场演出约 950ms（winIntro 在 950ms 后切结算卡片）。 */
+export const WIN_DURATION = 950;
 
 export const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
 
@@ -141,6 +144,7 @@ export function effectDuration(
   if (options.fromPlay) return DUR.play;
   if (kind === 'deal') return (options.dealLastDelay ?? 0) + DEAL_TAIL_MS;
   if (kind === 'tap') return TAP_DURATION;
+  if (kind === 'win') return WIN_DURATION;
   if (kind in DUR) return DUR[kind as TimedEffectKind];
   return FALLBACK_DURATION;
 }

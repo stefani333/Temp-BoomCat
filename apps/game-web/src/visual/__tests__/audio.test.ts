@@ -1,0 +1,174 @@
+import { describe, expect, it, vi } from 'vitest';
+import { AudioScheduler, type AudioSchedulerOptions } from '../anim/audio';
+import { createAnimMeta, type AnimMeta } from '../anim/meta';
+
+function makeMeta(order: number, cues: AnimMeta['cues'] = [{ at: 0.5, sfx: 'tap' }, { at: 0.9, sfx: 'boom' }]): AnimMeta {
+  return createAnimMeta({
+    type: 'play',
+    gameId: 'game-1',
+    stateVersion: 1,
+    order,
+    effect: 'play',
+    duration: 1000,
+    cues,
+  });
+}
+
+function createHarness(overrides: Partial<AudioSchedulerOptions> = {}) {
+  let now = 0;
+  let timer: (() => void) | null = null;
+  let delay = -1;
+  let timerCount = 0;
+  const plays: { name: string; at: number }[] = [];
+  const scheduler = new AudioScheduler({
+    now: () => now,
+    scheduleTimer: (fn, delayMs) => {
+      timer = fn;
+      delay = delayMs;
+      timerCount += 1;
+      return timerCount;
+    },
+    clearTimer: () => {
+      timer = null;
+    },
+    createAudio: () => ({ play: () => undefined }),
+    onPlay: (name) => plays.push({ name, at: now }),
+    ...overrides,
+  });
+  return {
+    scheduler,
+    plays,
+    get delay() {
+      return delay;
+    },
+    get hasTimer() {
+      return timer !== null;
+    },
+    advance(ms: number) {
+      now += ms;
+      const fn = timer;
+      timer = null;
+      fn?.();
+    },
+  };
+}
+
+describe('音频调度器', () => {
+  it('按动画进度触发 cue，并用统一时钟而不是帧回调', () => {
+    const harness = createHarness();
+    const meta = makeMeta(0);
+    expect(harness.scheduler.startAnimation(meta, 0)).toBe(true);
+    expect(harness.delay).toBe(500);
+
+    harness.advance(499);
+    expect(harness.plays).toEqual([]);
+
+    harness.advance(1);
+    expect(harness.plays).toEqual([{ name: 'tap', at: 500 }]);
+    expect(harness.delay).toBe(400);
+
+    harness.advance(400);
+    expect(harness.plays).toEqual([
+      { name: 'tap', at: 500 },
+      { name: 'boom', at: 900 },
+    ]);
+    expect(harness.hasTimer).toBe(false);
+    expect(harness.scheduler.pendingCues).toBe(0);
+  });
+
+  it('同一事件重复登记只生效一次', () => {
+    const harness = createHarness();
+    const meta = makeMeta(0);
+    expect(harness.scheduler.startAnimation(meta, 0)).toBe(true);
+    expect(harness.scheduler.startAnimation(meta, 0)).toBe(false);
+    expect(harness.scheduler.pendingCues).toBe(2);
+  });
+
+  it('取消单个动画后不再播放后续音效', () => {
+    const harness = createHarness();
+    const meta = makeMeta(0);
+    harness.scheduler.startAnimation(meta, 0);
+    harness.advance(500);
+    expect(harness.plays).toHaveLength(1);
+
+    expect(harness.scheduler.cancelAnimation(meta.id)).toBe(true);
+    expect(harness.scheduler.pendingCues).toBe(0);
+    expect(harness.hasTimer).toBe(false);
+    harness.advance(1000);
+    expect(harness.plays).toHaveLength(1);
+  });
+
+  it('静音时不登记、不播放；切换静音会取消已排队音效', () => {
+    const harness = createHarness({ muted: true });
+    expect(harness.scheduler.startAnimation(makeMeta(0), 0)).toBe(false);
+    expect(harness.scheduler.pendingCues).toBe(0);
+
+    harness.scheduler.setMuted(false);
+    harness.scheduler.startAnimation(makeMeta(1), 0);
+    expect(harness.scheduler.pendingCues).toBe(2);
+    harness.scheduler.setMuted(true);
+    expect(harness.scheduler.pendingCues).toBe(0);
+    expect(harness.hasTimer).toBe(false);
+  });
+
+  it('lowFx 只过滤装饰性 tap，关键音效保留', () => {
+    const harness = createHarness({ lowFx: true });
+    harness.scheduler.startAnimation(makeMeta(0), 0);
+    expect(harness.scheduler.pendingCues).toBe(1);
+    harness.advance(1000);
+    expect(harness.plays.map((play) => play.name)).toEqual(['boom']);
+  });
+
+  it('音频资源不可用时静默降级，且不反复重试', () => {
+    const createAudio = vi.fn(() => null);
+    const harness = createHarness({ createAudio });
+    harness.scheduler.startAnimation(makeMeta(0, [{ at: 0.5, sfx: 'tap' }, { at: 0.8, sfx: 'tap' }]), 0);
+    expect(() => harness.advance(500)).not.toThrow();
+    expect(harness.plays).toEqual([]);
+    harness.advance(300);
+    expect(createAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('播放被浏览器拒绝时不抛错，重复 cue 不堆积任务', () => {
+    const createAudio = vi.fn(() => ({
+      play: () => Promise.reject(new Error('NotAllowedError')),
+    }));
+    const harness = createHarness({ createAudio });
+    harness.scheduler.startAnimation(makeMeta(0, [{ at: 0.1, sfx: 'tap' }, { at: 0.2, sfx: 'tap' }]), 0);
+    expect(() => harness.advance(200)).not.toThrow();
+    expect(createAudio).toHaveBeenCalledTimes(1);
+    expect(harness.scheduler.pendingCues).toBe(0);
+  });
+
+  it('播放方法同步抛错时不影响动画与游戏', () => {
+    const harness = createHarness({
+      createAudio: () => ({
+        play: () => {
+          throw new Error('device busy');
+        },
+      }),
+    });
+    harness.scheduler.startAnimation(makeMeta(0), 0);
+    expect(() => harness.advance(500)).not.toThrow();
+    expect(harness.scheduler.pendingCues).toBe(1);
+  });
+
+  it('dispose 清理全部任务与定时器', () => {
+    const harness = createHarness();
+    harness.scheduler.startAnimation(makeMeta(0), 0);
+    harness.scheduler.dispose();
+    expect(harness.scheduler.pendingCues).toBe(0);
+    expect(harness.hasTimer).toBe(false);
+    harness.advance(2000);
+    expect(harness.plays).toEqual([]);
+    expect(harness.scheduler.startAnimation(makeMeta(1), 0)).toBe(false);
+  });
+
+  it('任务数量有上限，快速连续事件不会无限堆积', () => {
+    const harness = createHarness();
+    for (let i = 0; i < 40; i += 1) {
+      harness.scheduler.startAnimation(makeMeta(i), 0);
+    }
+    expect(harness.scheduler.pendingTasks).toBeLessThanOrEqual(16);
+  });
+});

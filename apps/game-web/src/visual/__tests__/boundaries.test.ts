@@ -22,6 +22,9 @@ const FILES = sourceFiles(VISUAL_DIR).map((file) => ({
 describe('视觉基础层边界', () => {
   it('包含预期的视觉模块', () => {
     expect(FILES.map((file) => file.name).sort()).toEqual([
+      'anim/audio.ts',
+      'anim/lifecycle.ts',
+      'anim/meta.ts',
       'animation.ts',
       'assets.ts',
       'particles.ts',
