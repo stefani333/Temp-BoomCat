@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
-import { Avatar, Banner, Button, GameCard, Modal, OnlineDot, Pill } from '../design/ui';
+import { Avatar, Banner, Button, GameCard, Modal, Pill } from '../design/ui';
 import { RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
+import { TableCanvas } from '../table/TableCanvas';
+import { visualSettings } from '../visual/settings';
 
 export interface PlayExtras {
   targetPlayerId?: string;
@@ -137,6 +139,7 @@ export function TableScreen({
   const [eliminatedDismissed, setEliminatedDismissed] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [now, setNow] = useState(() => Date.now());
+  const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
 
   const logRef = useRef<HTMLDivElement | null>(null);
   const logFollowRef = useRef(true);
@@ -150,7 +153,6 @@ export function TableScreen({
     () => view.players.filter(p => p.id !== me).sort((a, b) => a.seat - b.seat),
     [view.players, me],
   );
-  const discardTop = view.discardPile[view.discardPile.length - 1];
   const selectedCards = useMemo(
     () => selectedIds.map(id => view.myHand.find(c => c.id === id)).filter((c): c is Card => Boolean(c)),
     [selectedIds, view.myHand],
@@ -323,67 +325,50 @@ export function TableScreen({
           {vote ? <Banner tone="warn">解散投票进行中：投票结束前无法退出房间，请先完成投票。</Banner> : null}
         </div>
 
-        <section className="bc-opponents" aria-label="对手区">
-          {opponents.map(player => {
-            const offline = offlineIds.includes(player.id);
-            return (
-              <article
-                key={player.id}
-                className={[
-                  'bc-opponent',
-                  player.isCurrent ? 'bc-opponent--current' : '',
-                  player.alive ? '' : 'bc-opponent--out',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <div className="bc-opponent__top">
-                  <Avatar name={player.name} seat={player.seat} size="sm" eliminated={!player.alive} />
-                  <span className="bc-opponent__name">{player.name}</span>
-                  <OnlineDot online={!offline && player.alive} />
-                </div>
-                <div className="bc-mini-hand" aria-label={`手牌 ${player.handCount} 张`}>
-                  {Array.from({ length: Math.min(player.handCount, 5) }).map((_, index) => (
-                    <span key={index} className="bc-mini-card" />
-                  ))}
-                  {player.handCount > 5 ? <span className="bc-mini-more">+{player.handCount - 5}</span> : null}
-                  {player.handCount === 0 ? <span className="bc-mini-more">无手牌</span> : null}
-                </div>
-                <div className="bc-opponent__meta">
-                  <span>
-                    {player.alive ? '存活' : '已淘汰'} · 手牌 {player.handCount}
-                  </span>
-                  {player.isCurrent ? <Pill tone="turn">行动中</Pill> : null}
-                </div>
-              </article>
-            );
-          })}
+        <div className="bc-table-stage">
+          <TableCanvas
+            view={view}
+            selectedIds={selectedIds}
+            onToggleCard={toggleCard}
+            onDraw={() => onDraw()}
+            offlinePlayerIds={offlineIds}
+          />
+        </div>
+
+        {/* Canvas 只承担视觉，牌桌信息必须同时存在于 DOM，供读屏与键盘操作 */}
+        <section className="sr-only" aria-label="牌桌信息">
+          <h3>对手信息</h3>
+          <ul>
+            {opponents.map(player => (
+              <li key={player.id}>
+                {player.name}
+                {player.id === me ? '（我）' : ''}
+                {' · '}
+                {player.alive ? '存活' : '已淘汰'}
+                {' · 手牌 '}
+                {player.handCount}
+                {' 张'}
+                {player.isCurrent ? ' · 行动中' : ''}
+                {offlineIds.includes(player.id) ? ' · 已离线' : ''}
+              </li>
+            ))}
+          </ul>
+          <p>
+            抽牌堆 {view.drawPileCount} 张，弃牌堆 {view.discardPile.length} 张。
+          </p>
+          <ul aria-label="我的手牌列表">
+            {view.myHand.map(card => (
+              <li key={card.id}>
+                <button type="button" onClick={() => toggleCard(card.id)} disabled={!view.canAct}>
+                  {cardDisplayName(card)}
+                  {selectedIds.includes(card.id) ? '（已选择）' : ''}
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
 
-        <section className="bc-board" aria-label="牌桌中区">
-          <div className="bc-board__piles">
-            <div className="bc-draw" title="抽牌堆，仅显示数量">
-              <span className="bc-draw__count">{view.drawPileCount}</span>
-              <span className="bc-draw__label">抽牌堆</span>
-            </div>
-            <div className="bc-discard">
-              <span className="bc-discard__label">弃牌堆顶</span>
-              {discardTop ? (
-                <GameCard card={discardTop} compact disabled />
-              ) : (
-                <span className="bc-discard__empty">暂无弃牌</span>
-              )}
-              <button
-                type="button"
-                className="btn btn--tiny"
-                onClick={() => setOverlay('info')}
-                aria-label="查看弃牌堆"
-              >
-                查看弃牌堆（{view.discardPile.length}）
-              </button>
-            </div>
-          </div>
-
+        <section className="bc-side" aria-label="对局进展">
           {pending ? (
             <div className="bc-pending">
               <strong>待处理：{pendingLabelText(pending.kind)}</strong>
@@ -422,18 +407,7 @@ export function TableScreen({
           </div>
 
           {myAlive ? (
-            <div className="hand">
-              {view.myHand.map(card => (
-                <GameCard
-                  key={card.id}
-                  card={card}
-                  selected={selectedIds.includes(card.id)}
-                  disabled={!view.canAct}
-                  onClick={() => toggleCard(card.id)}
-                />
-              ))}
-              {view.myHand.length === 0 ? <p className="hand__empty">暂无手牌，可直接抽牌。</p> : null}
-            </div>
+            <p className="hint">在牌桌上点选卡牌，选好后使用下方按钮出牌；也可直接点击抽牌堆。</p>
           ) : (
             <div className="bc-empty">
               <strong>已淘汰，保留观战视角</strong>
@@ -725,6 +699,23 @@ export function TableScreen({
                 <small>{meta.inviteAllowed ? '发给好友加入本房间' : '对局进行中禁止新玩家加入'}</small>
               </button>
             ) : null}
+            <p className="bc-menu__group-title">画面效果</p>
+            <button
+              type="button"
+              className="bc-menu__item"
+              onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}
+            >
+              粒子特效：{settings.lowFx ? '精简' : '完整'}
+              <small>精简模式降低粒子、阴影与光效，关键事件反馈保留</small>
+            </button>
+            <button
+              type="button"
+              className="bc-menu__item"
+              onClick={() => visualSettings.update({ flash: !settings.flash })}
+            >
+              白闪：{settings.flash ? '开' : '关'}
+              <small>关闭后不播放白闪与爆闪，其他反馈不变</small>
+            </button>
             {meta?.onRequestDissolve ? (
               <>
                 <p className="bc-menu__group-title">房间操作</p>

@@ -91,3 +91,6 @@ export function createVisualSettingsStore(initial: VisualSettings = loadVisualSe
     },
   };
 }
+
+/** 应用内共享的视觉设置实例，供牌桌与设置菜单共同订阅。 */
+export const visualSettings = createVisualSettingsStore();

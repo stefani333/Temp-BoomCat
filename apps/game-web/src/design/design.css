@@ -1193,8 +1193,8 @@
   grid-template-areas:
     'head'
     'banners'
-    'opps'
-    'board'
+    'stage'
+    'side'
     'hand';
 }
 
@@ -1403,6 +1403,56 @@
 .bc-board .hint,
 .bc-board .panel__note {
   color: #e6cfae;
+}
+
+/* Canvas 牌桌：视觉由 Canvas 承担，语义信息保留在 DOM 镜像层 */
+.bc-table-stage {
+  grid-area: stage;
+  position: relative;
+  width: 100%;
+  height: min(56vh, 520px);
+  min-height: 300px;
+  border-radius: var(--bc-radius-lg);
+  border: 2px solid #2f1c0d;
+  overflow: hidden;
+  background: #0b1024;
+  box-shadow: var(--bc-shadow-md);
+}
+
+.bc-canvas,
+.bc-canvas__surface {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bc-canvas__surface {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.bc-side {
+  grid-area: side;
+  display: grid;
+  gap: var(--bc-space-2);
+  align-content: start;
+  padding: var(--bc-space-3);
+  background: var(--bc-paper-white);
+  border: 2px solid var(--bc-outline);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--bc-shadow-sticker);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .bc-board__piles {
@@ -2563,8 +2613,8 @@
     grid-template-areas:
       'head head'
       'banners banners'
-      'opps opps'
-      'board hand';
+      'stage side'
+      'hand hand';
     align-items: start;
     gap: var(--bc-space-4);
   }
