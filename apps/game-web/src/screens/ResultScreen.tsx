@@ -8,6 +8,7 @@ interface ResultScreenProps {
   multiplayer?: boolean;
   abandoned?: boolean;
   busy?: boolean;
+  disconnected?: boolean;
   disqualified?: boolean;
   onRestart: () => void;
   onReturnRoom?: () => void;
@@ -22,6 +23,7 @@ export function ResultScreen({
   multiplayer,
   abandoned,
   busy,
+  disconnected,
   disqualified,
   onRestart,
   onReturnRoom,
@@ -48,9 +50,10 @@ export function ResultScreen({
         <Pill>第 {view.turnNumber} 回合</Pill>
       </header>
 
-      <section className="panel result-hero">
+      <section className="panel result-hero" role="status">
+        {winner && !abandoned && <Avatar name={winner.name} seat={winner.seat} size="lg" />}
         <p className="result-hero__label">{abandoned ? '对局结果' : '获胜者'}</p>
-        <h1>{abandoned ? '对局已中止' : winner?.name ?? '无'}</h1>
+        <h1>{abandoned ? '对局已中止' : winner?.name ?? '胜者信息暂不可用'}</h1>
         {disqualified && <p>胜者离线，本局不计胜利</p>}
         <p className="result-hero__meta">
           {abandoned
@@ -61,6 +64,9 @@ export function ResultScreen({
 
       <section className="panel">
         <h3>玩家结果</h3>
+        {multiplayer && !abandoned && ranks.size < players.length && (
+          <p className="hint">部分名次暂不可用，未标名次的座位仅展示玩家状态。</p>
+        )}
         <ul className={multiplayer ? "seat-list bc-results" : "seat-list"}>
           {players.map((player, index) => (
             <li
@@ -68,7 +74,7 @@ export function ResultScreen({
               style={multiplayer ? { animationDelay: index * 90 + 'ms' } : undefined}
               className={player.alive ? 'seat' : 'seat seat--out'}
             >
-              <span className="seat__index">{player.seat}</span>
+              <span className="seat__index">座位 {player.seat}</span>
               <Avatar name={player.name} seat={player.seat} size="sm" eliminated={!player.alive} />
               <span className="seat__name">
                 {ranks.has(player.id) ? '第 ' + ranks.get(player.id) + ' 名 · ' : ''}{player.name}
@@ -113,20 +119,20 @@ export function ResultScreen({
       ) : null}
 
       <div className="result-actions">
-        <Button variant="primary" onClick={onRestart} loading={busy} disabled={busy}>
+        <Button variant="primary" onClick={onRestart} loading={busy} disabled={busy || disconnected}>
           再来一局
         </Button>
         {onReturnRoom ? (
-          <Button variant="accent" onClick={onReturnRoom} disabled={busy}>
+          <Button variant="accent" onClick={onReturnRoom} disabled={busy || disconnected}>
             返回房间
           </Button>
         ) : null}
         {onLobby ? (
-          <Button variant="secondary" onClick={onLobby} disabled={busy}>
+          <Button variant="secondary" onClick={onLobby} disabled={busy || disconnected}>
             返回大厅
           </Button>
         ) : null}
-        <Button variant="ghost" onClick={onHome}>
+        <Button variant="ghost" disabled={busy} onClick={onHome}>
           返回首页
         </Button>
       </div>

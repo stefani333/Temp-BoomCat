@@ -4,12 +4,15 @@
  * 保证 /design 规范页与四个目标页面使用同一套视觉来源。
  */
 import {
-  useEffect,
+  useLayoutEffect,
+  useRef,
   useId,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { assetUrl } from '../visual/assets';
+import { AVATAR_BY_SEAT_INDEX } from '../table/canvas/atlas';
 import { createPortal } from 'react-dom';
 import { cardDisplayName, type Card, type CardType, type CatName } from '@bombcat/game-core';
 
@@ -270,7 +273,7 @@ export function Field({
     <label className={`field${error ? ' field--error' : ''}`} htmlFor={htmlFor}>
       <span>{label}</span>
       {children}
-      {error ? <span className="field__error">{error}</span> : hint ? <span className="hint">{hint}</span> : null}
+      {error ? <span className="field__error" role="alert" id={htmlFor ? htmlFor + "-error" : undefined}>{error}</span> : hint ? <span className="hint">{hint}</span> : null}
     </label>
   );
 }
@@ -310,9 +313,11 @@ export function RoomCodeInput({
         maxLength={6}
         placeholder="ABC234"
         aria-label="六位房间号"
+        aria-invalid={!!error}
+        aria-describedby={error ? id + "-error" : undefined}
         onChange={event => onChange(event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6))}
         onKeyDown={event => {
-          if (event.key === 'Enter') onEnter?.();
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) onEnter?.();
         }}
       />
     </Field>
@@ -375,7 +380,13 @@ export function OnlineDot({ online }: { online: boolean }) {
   return <span className={`bc-online-dot${online ? '' : ' bc-online-dot--off'}`} aria-label={online ? '在线' : '离线'} />;
 }
 
-const AVATAR_COLORS = ['#b07c3a', '#8a5a2b', '#6d7f3a', '#a9552c', '#7a5a86', '#3f6f8a', '#2f6b4f', '#b23a2f'];
+export function spriteStyle(index: number) {
+  return {
+    backgroundImage: 'url("' + assetUrl(index < 9 ? 'visual/art/a.jpg' : 'visual/art/b.jpg') + '")',
+    backgroundSize: '300% 300%',
+    backgroundPosition: (index % 3) * 50 + '% ' + Math.floor((index % 9) / 3) * 50 + '%',
+  };
+}
 
 export function Avatar({
   name,
@@ -388,9 +399,7 @@ export function Avatar({
   size?: 'sm' | 'md' | 'lg';
   eliminated?: boolean;
 }) {
-  const hash = Array.from(name || '猫').reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const color = AVATAR_COLORS[hash % AVATAR_COLORS.length] as string;
-  const initial = (name || '猫').trim().slice(0, 1);
+  const sprite = AVATAR_BY_SEAT_INDEX[(seat ?? 1) - 1] ?? 16;
   return (
     <span
       className={[
@@ -400,12 +409,10 @@ export function Avatar({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ background: color }}
+      style={spriteStyle(sprite)}
       title={seat ? `座位 ${seat} · ${name}` : name}
       aria-hidden="true"
-    >
-      {initial}
-    </span>
+    />
   );
 }
 
@@ -477,25 +484,54 @@ export function Modal({
   sheet?: boolean;
   narrow?: boolean;
 }) {
-  useEffect(() => {
-    if (!onClose) return;
+  const dialog = useRef<HTMLDivElement>(null);
+  const descriptionId = useId();
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; });
+
+  useLayoutEffect(() => {
+    const panel = dialog.current!;
+    const trigger = document.activeElement;
+    const top = () => Array.from(document.querySelectorAll('.bc-backdrop > .modal')).slice(-1)[0];
+    panel.focus();
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (top() !== panel || event.isComposing || event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!event.repeat) close.current?.();
+      }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+        'button:enabled, input:enabled, select:enabled, textarea:enabled, summary, a[href], [tabindex="0"]',
+      )).filter(node => (node.tabIndex >= 0 || node.tagName === 'SUMMARY') && !node.closest('[hidden], [inert]'));
+      const first = controls[0] ?? panel;
+      const last = controls[controls.length - 1] ?? panel;
+      const active = document.activeElement;
+      if (!panel.contains(active) || active === panel || active === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      if (top() === panel && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
 
   return createPortal(
     <div className={`bc-backdrop${sheet ? ' bc-backdrop--sheet' : ''}`}>
       <div
         className={`modal${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
+        aria-describedby={description ? descriptionId : undefined}
         aria-modal="true"
         aria-label={title}
       >
         <h3>{title}</h3>
-        {description ? <div className="modal__desc">{description}</div> : null}
+        {description ? <div id={descriptionId} className="modal__desc">{description}</div> : null}
         {children}
         {actions ? <div className="modal__actions">{actions}</div> : null}
       </div>

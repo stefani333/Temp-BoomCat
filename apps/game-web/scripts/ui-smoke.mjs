@@ -118,7 +118,9 @@ async function snapshot() {
         drawPile: text('.pile__value'),
         logCount: document.querySelectorAll('.event-log .event').length,
         logTail: [...document.querySelectorAll('.event-log .event')].slice(-4).map((el) => el.innerText),
-        handCount: document.querySelectorAll('.hand .card').length,
+        handCount: document.querySelector('.bc-table-stage canvas')?.getContext('2d')
+          ? document.querySelectorAll('[aria-label="我的手牌列表"] button').length
+          : 0,
         myTurn: Boolean(drawButton && !drawButton.disabled),
         modalTitle: modal ? text('.modal h3') : '',
         modalButtons: modal
@@ -434,7 +436,7 @@ try {
       if (!playedCard) {
         const played = await evaluate(
           `(() => {
-            const card = [...document.querySelectorAll('.hand .card')].find((el) =>
+            const card = [...document.querySelectorAll('[aria-label="我的手牌列表"] button')].find((el) =>
               /跳过|预见未来|洗混|攻击/.test(el.innerText) && !el.disabled);
             if (!card) return false;
             card.click();

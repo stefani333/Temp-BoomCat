@@ -25,26 +25,26 @@ import {
 } from './ui';
 import { ModeLayoutVariants } from '../screens/HomeScreen';
 
-const SWATCHES: Array<{ name: string; value: string; usage: string }> = [
-  { name: '--bc-paper', value: '#f7e7c8', usage: '页面背景、奶油纸张底' },
-  { name: '--bc-paper-white', value: '#fffaf0', usage: '面板、卡牌正面、弹窗' },
-  { name: '--bc-paper-2', value: '#eed8b3', usage: '次级底色、分隔区' },
-  { name: '--bc-paper-sunk', value: '#f2dfbd', usage: '凹陷区、只读区域' },
-  { name: '--bc-kraft', value: '#c98a4b', usage: '纸箱棕、品牌装饰、头像底色' },
-  { name: '--bc-kraft-dark', value: '#a86c34', usage: '小标题、辅助强调' },
-  { name: '--bc-orange', value: '#e2551b', usage: '主操作、品牌强调、选中态' },
-  { name: '--bc-orange-deep', value: '#b23f0e', usage: '主操作描边与硬阴影' },
-  { name: '--bc-green', value: '#2f6b4f', usage: '次操作、成功、已准备' },
-  { name: '--bc-green-deep', value: '#234f3a', usage: '次操作描边、深绿文字' },
-  { name: '--bc-amber', value: '#d99a1e', usage: '警告、提醒条、继续上局' },
-  { name: '--bc-red', value: '#b3372a', usage: '危险操作、淘汰、错误' },
-  { name: '--bc-blue', value: '#3b6a86', usage: '信息提示、演示标注' },
-  { name: '--bc-ink', value: '#2a2018', usage: '主文字、粗描边、深色底' },
-  { name: '--bc-ink-2', value: '#5b4a39', usage: '次级文字' },
-  { name: '--bc-ink-3', value: '#8b7660', usage: '辅助说明、占位' },
-  { name: '--bc-line', value: '#d8bd97', usage: '信息区分隔线' },
-  { name: '--bc-table', value: '#6b4527', usage: '牌桌木质底' },
-  { name: '--bc-disabled', value: '#c9b79d', usage: '禁用按钮与控件' },
+const SWATCHES: Array<{ name: string; usage: string }> = [
+  { name: '--bc-paper', usage: '午夜页面背景' },
+  { name: '--bc-paper-white', usage: '面板、弹窗' },
+  { name: '--bc-paper-2', usage: '次级底色、分隔区' },
+  { name: '--bc-paper-sunk', usage: '凹陷区、只读区域' },
+  { name: '--bc-kraft', usage: '面板描边、品牌装饰' },
+  { name: '--bc-kraft-dark', usage: '小标题、辅助强调' },
+  { name: '--bc-orange', usage: '主操作、品牌强调、选中态' },
+  { name: '--bc-orange-deep', usage: '选中描边与强调' },
+  { name: '--bc-green', usage: '次操作、成功、已准备' },
+  { name: '--bc-green-deep', usage: '安全状态文字' },
+  { name: '--bc-amber', usage: '警告、提醒条、继续上局' },
+  { name: '--bc-red', usage: '危险操作、淘汰、错误' },
+  { name: '--bc-blue', usage: '信息提示、演示标注' },
+  { name: '--bc-ink', usage: '主文字、反白底' },
+  { name: '--bc-ink-2', usage: '次级文字' },
+  { name: '--bc-ink-3', usage: '辅助说明、占位' },
+  { name: '--bc-line', usage: '信息区分隔线' },
+  { name: '--bc-table', usage: '牌桌底色' },
+  { name: '--bc-disabled', usage: '禁用按钮与控件' },
 ];
 
 const FONT_ROWS = [
@@ -83,8 +83,8 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
     <div className="bc-page">
       <header className="topbar">
         <div>
-          <p className="topbar__eyebrow">阶段 D-1 · 设计交付物</p>
-          <h1 className="bc-title">纸箱工坊设计规范</h1>
+          <p className="topbar__eyebrow">V8 · DOM 组件</p>
+          <h1 className="bc-title">BOMB CAT 界面规范</h1>
           <p className="bc-subtitle">本页直接引用项目中的 CSS 变量与共享组件，可随代码实时变化。</p>
         </div>
         <Button variant="ghost" size="sm" onClick={onBack}>
@@ -126,7 +126,7 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
               <div key={swatch.name} className="bc-swatch">
                 <span className="bc-swatch__chip" style={{ background: `var(${swatch.name})` }} />
                 <strong>{swatch.name}</strong>
-                <code>{swatch.value}</code>
+                <code>{getComputedStyle(document.documentElement).getPropertyValue(swatch.name).trim()}</code>
                 <span>{swatch.usage}</span>
               </div>
             ))}
@@ -221,7 +221,7 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
 
         <section className="bc-ds__section">
           <h2>按钮</h2>
-          <p>主按钮橙红、次按钮墨绿、危险按钮深红；其余操作用描边或幽灵按钮，保证同屏只有一个视觉最强操作。</p>
+          <p>金色与薄荷绿用于主要操作，深红用于危险操作。辅助操作使用描边或次级按钮。</p>
           <div className="bc-ds__row">
             <Button variant="primary">主操作</Button>
             <Button variant="accent">次操作</Button>
@@ -323,7 +323,7 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
 
         <section className="bc-ds__section">
           <h2>卡牌</h2>
-          <p>卡牌固定 3:4 比例；顶部色带区分类型，选中上浮并加橙色描边，不可操作时降低透明度并去饱和。</p>
+          <p>卡牌固定 3:4 比例；顶部色带区分类型，选中上浮并加金色描边，不可操作时降低透明度并去饱和。</p>
           <div className="bc-ds__row">
             {DEMO_CARDS.map(card => (
               <GameCard

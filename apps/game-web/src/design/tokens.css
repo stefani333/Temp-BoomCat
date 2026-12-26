@@ -1,52 +1,47 @@
-/*
- * 纸箱工坊设计 Token（阶段 D-1）
- * 依据：PD-02 正式确认结果 — 奶油底、橙红与墨绿撞色、粗描边贴纸感。
- * 约束：本文件只声明变量与基础层，不写具体页面结构；组件样式见 design.css。
- */
-
+/* 基础颜色由 main.tsx 从 V8 注入，保留现有组件变量接口。 */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* 纸张与纸箱 */
-  --bc-paper: #f7e7c8;
-  --bc-paper-2: #eed8b3;
-  --bc-paper-white: #fffaf0;
-  --bc-paper-sunk: #f2dfbd;
-  --bc-kraft: #c98a4b;
-  --bc-kraft-dark: #a86c34;
-  --bc-tape: #e8c88f;
+  /* 页面、面板与控件 */
+  --bc-paper: var(--v8-night);
+  --bc-paper-2: var(--v8-buttonFill);
+  --bc-paper-white: var(--v8-panelFill);
+  --bc-paper-sunk: var(--v8-pileLabelFill);
+  --bc-kraft: var(--v8-panelBorder);
+  --bc-kraft-dark: var(--v8-goldSoft);
+  --bc-tape: var(--v8-buttonBorderActive);
 
   /* 品牌主辅色 */
-  --bc-orange: #e2551b;
-  --bc-orange-deep: #b23f0e;
-  --bc-orange-soft: #f6d4bd;
-  --bc-green: #2f6b4f;
-  --bc-green-deep: #234f3a;
-  --bc-green-soft: #cfe0d2;
-  --bc-amber: #d99a1e;
-  --bc-amber-soft: #f7e2b3;
-  --bc-red: #b3372a;
-  --bc-red-soft: #f1c9c1;
-  --bc-blue: #3b6a86;
-  --bc-blue-soft: #cfe0e8;
+  --bc-orange: var(--v8-gold);
+  --bc-orange-deep: var(--v8-goldSoft);
+  --bc-orange-soft: #493727;
+  --bc-green: var(--v8-safeBorder);
+  --bc-green-deep: var(--v8-safeBorder);
+  --bc-green-soft: var(--v8-safeFill);
+  --bc-amber: var(--v8-gold);
+  --bc-amber-soft: #483822;
+  --bc-red: var(--v8-dangerBorder);
+  --bc-red-soft: #541f39;
+  --bc-blue: #284976;
+  --bc-blue-soft: #18395a;
 
   /* 文字与描边 */
-  --bc-ink: #2a2018;
-  --bc-ink-2: #5b4a39;
-  --bc-ink-3: #8b7660;
-  --bc-ink-invert: #fffaf0;
-  --bc-line: #d8bd97;
-  --bc-line-strong: #b99a70;
-  --bc-outline: #2a2018;
+  --bc-ink: var(--v8-white);
+  --bc-ink-2: #c6d6e9;
+  --bc-ink-3: #a0b6cf;
+  --bc-ink-invert: var(--v8-ink);
+  --bc-line: var(--v8-buttonBorderDisabled);
+  --bc-line-strong: #66819b;
+  --bc-outline: #37516a;
 
   /* 牌桌 */
-  --bc-table: #6b4527;
-  --bc-table-2: #54341c;
-  --bc-table-line: #8a5c34;
-  --bc-table-text: #f8e9cd;
+  --bc-table: var(--v8-pileFill);
+  --bc-table-2: var(--v8-panelFill);
+  --bc-table-line: var(--v8-pileBorder);
+  --bc-table-text: var(--v8-white);
 
   /* 卡牌 */
-  --bc-card: #fffaf0;
+  --bc-card: var(--v8-white);
   --bc-card-bomb: #cf3a25;
   --bc-card-defuse: #2f6b4f;
   --bc-card-nope: #7a3f78;
@@ -58,11 +53,11 @@
   --bc-card-cat: #b07c3a;
 
   /* 状态语义 */
-  --bc-success: #2f6b4f;
-  --bc-warning: #a86c34;
-  --bc-danger: #b3372a;
-  --bc-disabled: #c9b79d;
-  --bc-focus: rgba(226, 85, 27, 0.42);
+  --bc-success: var(--v8-safeBorder);
+  --bc-warning: var(--v8-goldSoft);
+  --bc-danger: var(--v8-dangerBorder);
+  --bc-disabled: var(--v8-buttonFaceDisabled);
+  --bc-focus: var(--v8-gold);
 
   /* 字体 */
   --bc-font-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
@@ -102,13 +97,13 @@
   --bc-radius-xl: 28px;
   --bc-radius-pill: 999px;
 
-  /* 阴影：贴纸感的硬阴影 + 纸张柔阴影 */
-  --bc-shadow-xs: 0 1px 0 rgba(42, 32, 24, 0.16);
-  --bc-shadow-sm: 0 2px 0 rgba(42, 32, 24, 0.18);
-  --bc-shadow-md: 0 8px 18px rgba(74, 48, 22, 0.16);
-  --bc-shadow-lg: 0 18px 40px rgba(74, 48, 22, 0.22);
+  /* 阴影 */
+  --bc-shadow-xs: 0 1px 0 rgba(1, 5, 18, 0.16);
+  --bc-shadow-sm: 0 2px 0 rgba(1, 5, 18, 0.18);
+  --bc-shadow-md: 0 8px 18px rgba(1, 5, 18, 0.16);
+  --bc-shadow-lg: 0 18px 40px rgba(1, 5, 18, 0.22);
   --bc-shadow-sticker: 0 3px 0 var(--bc-outline);
-  --bc-shadow-inset: inset 0 2px 6px rgba(74, 48, 22, 0.14);
+  --bc-shadow-inset: inset 0 2px 6px rgba(1, 5, 18, 0.14);
 
   /* 动效 */
   --bc-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
@@ -142,17 +137,11 @@ body {
   line-height: 1.6;
   color: var(--bc-ink);
   background-color: var(--bc-paper);
-  /* 瓦楞纸纹理：极低对比的横向条纹，避免干扰正文可读性 */
   background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(168, 108, 52, 0.05) 0px,
-      rgba(168, 108, 52, 0.05) 1px,
-      transparent 1px,
-      transparent 7px
-    ),
-    radial-gradient(900px 520px at 88% -8%, rgba(226, 85, 27, 0.12), transparent 62%),
-    radial-gradient(760px 460px at -6% 4%, rgba(47, 107, 79, 0.1), transparent 60%);
+    radial-gradient(ellipse at 12% 0%, var(--v8-twilight), transparent 56%),
+    radial-gradient(ellipse at 95% 40%, var(--v8-pileFill), transparent 55%),
+    linear-gradient(var(--v8-sky), var(--bc-paper));
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

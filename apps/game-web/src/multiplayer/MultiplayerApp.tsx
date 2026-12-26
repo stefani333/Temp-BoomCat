@@ -74,6 +74,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const [serverOffset, setServerOffset] = useState(0);
   // 通过邀请链接进入时先展示昵称确认入口，不在后台直接加入房间。
   const [invitePrompt, setInvitePrompt] = useState<string | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<'create' | 'join'>();
+  const [entryError, setEntryError] = useState('');
   const [joinError, setJoinError] = useState('');
 
   const resetTable = useCallback(() => {
@@ -193,14 +195,14 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   }, [applySync, emit, showToast]);
 
   const handleAck = useCallback(
-    (ack: SocketAck): boolean => {
+    (ack: SocketAck, inline = false): boolean => {
       if (ack.ok) return true;
       if (ack.code === 'TIMEOUT') {
         showToast('未收到服务端响应，正在同步房间状态');
         void recoverFromTimeout();
         return false;
       }
-      showToast(ack.message ?? '操作失败');
+      if (!inline) showToast(ack.message ?? '操作失败');
       if (ack.resyncRequired || ack.code === 'STALE_STATE') {
         void recoverFromTimeout();
       }
@@ -377,6 +379,19 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
 
   const me = session?.guestId ?? '';
 
+  const submitEntry = (kind: 'create' | 'join', task: () => Promise<void>) => {
+    if (busy || !connected) return;
+    void runOnce('room.entry', async () => {
+      setEntryError('');
+      setPendingEntry(kind);
+      try {
+        await task();
+      } finally {
+        setPendingEntry(undefined);
+      }
+    });
+  };
+
   const createRoom = useCallback(async () => {
     saveNickname(nickname);
     setBusy(true);
@@ -385,7 +400,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         targetPlayerCount: target,
         nickname: nickname.trim() || undefined,
       });
-      if (handleAck(ack)) {
+      if (!ack.ok && ack.code !== 'TIMEOUT') setEntryError(ack.message ?? '创建房间失败');
+      if (handleAck(ack, true)) {
         applyRoomAck(ack);
         showToast('房间已创建，可复制邀请链接邀请好友');
       }
@@ -404,7 +420,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     setBusy(true);
     try {
       const ack = await emit('room.join', { roomCode: code, nickname: nickname.trim() || undefined });
-      if (handleAck(ack)) applyRoomAck(ack);
+      if (!ack.ok && ack.code !== 'TIMEOUT') setEntryError(ack.message ?? '加入房间失败');
+      if (handleAck(ack, true)) applyRoomAck(ack);
     } finally {
       setBusy(false);
     }
@@ -425,8 +442,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         roomCode: invitePrompt,
         nickname: trimmed || undefined,
       });
-      if (!handleAck(ack)) {
-        setJoinError(ack.message ?? '加入房间失败');
+      if (!handleAck(ack, true)) {
+        if (ack.code !== 'TIMEOUT') setJoinError(ack.message ?? '加入房间失败');
         return;
       }
       setInvitePrompt(null);
@@ -614,7 +631,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       <div className="bc-page" style={{ maxWidth: 560 }}>
         <section className="panel">
           <h1 className="bc-title">联机不可用</h1>
-          <p className="hint" style={{ margin: '12px 0' }}>
+          <p role="alert" className="hint" style={{ margin: '12px 0' }}>
             {error || '无法连接联机服务'}
           </p>
           <div className="modal__actions">
@@ -667,7 +684,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
 
   return (
     <>
-      {!connected && room ? (
+      {!connected && room && (room.status === 'finished' || (!view && (room.status === 'playing' || room.status === 'voting'))) ? (
         <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
           <Banner tone="error" role="alert">
             与联机服务的连接已断开，正在自动重连。
@@ -690,6 +707,13 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             <label className="field">
               <span>昵称（仅本局展示）</span>
               <input
+                disabled={busy}
+                aria-invalid={!!joinError}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) {
+                    submitEntry('join', confirmInviteJoin);
+                  }
+                }}
                 value={nickname}
                 maxLength={24}
                 placeholder="留空则自动生成"
@@ -711,11 +735,11 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
                 variant="primary"
                 loading={busy}
                 disabled={busy || !connected}
-                onClick={() => void confirmInviteJoin()}
+                onClick={() => submitEntry('join', confirmInviteJoin)}
               >
                 加入房间
               </Button>
-              <Button variant="muted" onClick={cancelInvite}>
+              <Button variant="muted" disabled={busy} onClick={cancelInvite}>
                 取消
               </Button>
             </div>
@@ -733,14 +757,17 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
           connected={connected}
           connecting={connection === 'connecting'}
           error={error}
+          pendingEntry={pendingEntry}
+          entryError={entryError}
           onNickname={value => {
+            setEntryError('');
             setNickname(value);
             nicknameRef.current = value;
           }}
-          onCode={setCodeInput}
-          onTarget={setTarget}
-          onCreate={() => void createRoom()}
-          onJoin={() => void joinRoom()}
+          onCode={value => { setEntryError(''); setCodeInput(value); }}
+          onTarget={value => { setEntryError(''); setTarget(value); }}
+          onCreate={() => submitEntry('create', createRoom)}
+          onJoin={() => submitEntry('join', joinRoom)}
           onRetry={retrySession}
           onBack={backHome}
         />
@@ -828,6 +855,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             roomCode={room.roomCode}
             multiplayer
             busy={busy}
+            disconnected={!connected}
             disqualified={result?.winnerDisqualified}
             abandoned={result?.outcome === 'abandoned'}
             onRestart={() => void rematch()}
@@ -840,12 +868,13 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             <section className="panel">
               <h1 className="bc-title">{result?.outcome === 'abandoned' ? '对局中止' : '对局结束'}</h1>
               {result?.winnerDisqualified && <p>胜者离线，本局不计胜利</p>}
+              <p role="status" className="hint">暂未收到完整结算，以下仅展示房间结果。</p>
               <p className="hint" style={{ margin: '8px 0 16px' }}>
                 获胜者：
-                {room.members.find(member => member.playerId === result?.winnerPlayerId)?.nickname ?? '无'}
+                {room.members.find(member => member.playerId === result?.winnerPlayerId)?.nickname ?? (result?.outcome === 'abandoned' ? '无' : '胜者信息暂不可用')}
               </p>
               <div className="modal__actions">
-                <Button variant="primary" onClick={() => void rematch()}>
+                <Button variant="primary" loading={busy} disabled={!connected} onClick={() => void rematch()}>
                   再来一局
                 </Button>
                 <Button onClick={() => void leaveRoom()} disabled={busy}>返回大厅</Button>

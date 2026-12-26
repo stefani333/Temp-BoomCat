@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { cardDisplayName, type Card } from '@bombcat/game-core';
+import { CARD_SPRITE_INDEX } from '../table/canvas/atlas';
 import {
   Avatar,
   BrandMark,
   Button,
-  CardArt,
+  spriteStyle,
   Field,
   Modal,
   Pill,
@@ -39,19 +39,7 @@ const COUNTS: Array<{ value: 2 | 3 | 4 | 5; label: string }> = [
   { value: 5, label: '5 人' },
 ];
 
-const SHOWCASE: Card[] = [
-  { id: 'showcase-bomb', type: 'bomb' },
-  { id: 'showcase-defuse', type: 'defuse' },
-  { id: 'showcase-nope', type: 'nope' },
-  { id: 'showcase-cat', type: 'cat', cat: 'iceCream' },
-];
-
-const CARD_CODE: Record<string, string> = {
-  bomb: 'BOMB',
-  defuse: 'DEFUSE',
-  nope: 'NOPE',
-  cat: 'CAT',
-};
+const SHOWCASE = ['defuse', 'bomb', 'nope', 'iceCream'] as const;
 
 function formatSavedAt(iso: string): string {
   const date = new Date(iso);
@@ -135,14 +123,8 @@ export function HomeScreen({
               </Button>
             </div>
             <div className="bc-hero__cards" aria-hidden="true">
-              {SHOWCASE.map(card => (
-                <span key={card.id} className={`card card--${card.type}`}>
-                  <span className="card__code">{CARD_CODE[card.type] ?? 'CARD'}</span>
-                  <span className="card__art">
-                    <CardArt card={card} />
-                  </span>
-                  <span className="card__name">{cardDisplayName(card)}</span>
-                </span>
+              {SHOWCASE.map(type => (
+                <span key={type} className="bc-showcase" style={spriteStyle(CARD_SPRITE_INDEX[type])} />
               ))}
             </div>
           </section>
@@ -200,7 +182,7 @@ export function HomeScreen({
             <section className="bc-mode-card bc-mode-card--multi">
               <div className="bc-mode-card__head">
                 <h2>多人模式</h2>
-                <Avatar name="队" size="sm" />
+                <Avatar seat={2} name="队" size="sm" />
               </div>
               <p>创建房间邀请好友，或输入房间号加入对局。</p>
               <div className="bc-hero__facts">
@@ -230,8 +212,6 @@ export function HomeScreen({
               加入房间
             </Button>
           </section>
-
-          <p className="bc-note">单机与多人均为完整可玩模式；首页暂按并列呈现，入口主次仍待产品确认（PD-09）。</p>
         </div>
       </div>
 
@@ -248,7 +228,7 @@ export function HomeScreen({
         <button type="button" onClick={onPrototype}>
           交互原型（本地演示）
         </button>
-        <span>BOMB CAT · 纸箱工坊视觉方向</span>
+        <span>BOMB CAT</span>
       </footer>
 
       {moreOpen ? (

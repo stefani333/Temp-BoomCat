@@ -277,7 +277,7 @@ export function TableScreen({
     <div className="bc-page">
       <div className={meta?.finishing ? "bc-game bc-game--finishing" : "bc-game"}>
         <header className="bc-game__head">
-          <div className="bc-game__titleline">
+          <div className="bc-game__titleline" aria-live="polite">
             <div>
               <p className="topbar__eyebrow">
                 房间 {roomLabel} · 第 {view.turnNumber} 回合
@@ -646,7 +646,14 @@ export function TableScreen({
             <span>
               指定位置：第 1 张为顶部，第 {view.drawPileCount + 1} 张为底部
             </span>
-            <input value={insertValue} inputMode="numeric" onChange={event => setInsertValue(event.target.value)} />
+            <input
+              value={insertValue}
+              inputMode="numeric"
+              aria-invalid={!insertValid}
+              disabled={actionBusy}
+              onChange={event => setInsertValue(event.target.value)}
+            />
+            {!insertValid && <span className="field__error" role="alert">请输入 1 到 {view.drawPileCount + 1} 之间的整数</span>}
           </label>
           <div className="modal__actions">
             <Button variant="primary" disabled={!insertValid || actionBusy} onClick={() => onInsertBomb(insertPosition - 1)}>

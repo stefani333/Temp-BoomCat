@@ -16,6 +16,8 @@ const COUNT_OPTIONS: Array<{ value: PlayerCount; label: string }> = [
 ];
 
 export interface LobbyViewProps {
+  entryError?: string;
+  pendingEntry?: 'create' | 'join';
   nickname: string;
   codeInput: string;
   target: PlayerCount;
@@ -35,6 +37,8 @@ export interface LobbyViewProps {
 
 /** G-05 联机大厅：创建与加入是两个等权主操作，各自只有一个主按钮。 */
 export function LobbyView({
+  entryError,
+  pendingEntry,
   nickname,
   codeInput,
   target,
@@ -77,7 +81,7 @@ export function LobbyView({
           <h2 className="bc-title">创建或加入房间</h2>
           <p className="bc-subtitle">无需注册，昵称仅在本局展示。</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onBack}>
           返回首页
         </Button>
       </header>
@@ -117,6 +121,7 @@ export function LobbyView({
         <label className="field" style={{ marginBottom: 0 }}>
           <span>昵称（仅本局展示）</span>
           <input
+            disabled={busy}
             value={nickname}
             maxLength={24}
             placeholder="留空则自动生成"
@@ -126,6 +131,7 @@ export function LobbyView({
         </label>
       </section>
 
+      {entryError && <Banner tone="error" role="alert">{entryError}</Banner>}
       <div className="bc-lobby__grid">
         <section className="bc-lobby__card">
           <h2>
@@ -147,7 +153,7 @@ export function LobbyView({
           <Button
             variant="primary"
             block
-            loading={busy}
+            loading={busy && pendingEntry === 'create'}
             disabled={busy || !connected}
             onClick={onCreate}
           >
@@ -169,7 +175,7 @@ export function LobbyView({
             onEnter={submitJoin}
             error={codeError}
           />
-          <Button variant="accent" block loading={busy} disabled={busy || !connected} onClick={submitJoin}>
+          <Button variant="accent" block loading={busy && pendingEntry === 'join'} disabled={busy || !connected} onClick={submitJoin}>
             加入房间
           </Button>
         </section>
@@ -235,7 +241,13 @@ export function WaitingRoomView({
   demo,
   demoNote,
 }: WaitingRoomViewProps) {
-  const [copied, setCopied] = useState(false);
+  const [copyMessage, setCopyMessage] = useState('');
+  const [copying, setCopying] = useState(false);
+  useEffect(() => {
+    if (!copyMessage) return;
+    const timer = window.setTimeout(() => setCopyMessage(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [copyMessage]);
   const [removeTarget, setRemoveTarget] = useState<{ playerId: string; nickname: string } | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
@@ -250,13 +262,16 @@ export function WaitingRoomView({
   const closed = room.status === 'dissolved' || room.status === 'closed';
   const emptySeats = Math.max(0, room.targetPlayerCount - room.members.length);
 
-  const copyInvite = async () => {
+  const copy = async (value: string, label: string) => {
+    setCopying(true);
+    setCopyMessage('');
     try {
-      await navigator.clipboard.writeText(invite);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(value);
+      setCopyMessage(label + '已复制');
     } catch {
-      setCopied(false);
+      setCopyMessage('复制失败，请手动选择' + label + '并复制');
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -323,10 +338,14 @@ export function WaitingRoomView({
 
             <div className="bc-invite" style={{ marginTop: 'var(--bc-space-3)' }}>
               <span className="bc-invite__url">{invite}</span>
-              <Button size="sm" variant={copied ? 'accent' : 'secondary'} onClick={() => void copyInvite()}>
-                {copied ? '已复制' : '复制邀请链接'}
+              <Button size="sm" disabled={copying} onClick={() => void copy(room.roomCode, '房间号')}>
+                复制房间号
+              </Button>
+              <Button size="sm" disabled={copying} onClick={() => void copy(invite, '邀请链接')}>
+                复制邀请链接
               </Button>
             </div>
+            <p role="status" className="hint">{copyMessage}</p>
           </section>
 
           <section className="panel">
@@ -334,7 +353,7 @@ export function WaitingRoomView({
               <h3 style={{ margin: 0 }}>玩家座位</h3>
               <span className="bc-note">座位顺序与加入顺序一致</span>
             </div>
-            <div className="bc-seat-grid">
+            <div className="bc-seat-grid" aria-live="polite" aria-relevant="all">
               {room.members.map(member => {
                 const removable = isHost && member.playerId !== me;
                 return (
@@ -376,6 +395,7 @@ export function WaitingRoomView({
                     {removable ? (
                       <Button
                         size="tiny"
+                        disabled={busy || !connected}
                         variant="ghost"
                         onClick={() => setRemoveTarget({ playerId: member.playerId, nickname: member.nickname })}
                       >
@@ -428,7 +448,7 @@ export function WaitingRoomView({
             <div className="bc-room__actions" style={{ marginTop: 'var(--bc-space-3)' }}>
               <Button
                 variant={mine?.isReady ? 'muted' : 'primary'}
-                disabled={busy || !connected}
+                disabled={!mine || busy || !connected}
                 onClick={onToggleReady}
               >
                 {mine?.isReady ? '取消准备' : '准备'}

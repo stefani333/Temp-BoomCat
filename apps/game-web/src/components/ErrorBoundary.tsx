@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="shell shell--narrow">
           <section className="panel error-panel" role="alert">
             <h2>界面出现异常</h2>
-            <p className="hint hint--warn">若对局已开始，进度已保存在本地，重新加载后可继续上局。</p>
+            <p className="hint hint--warn">请重新加载页面。联机对局将尝试重新连接，单机进度以已有存档为准。</p>
             <pre className="error-detail">{error.message}</pre>
             <div className="result-actions">
               <button
