@@ -23,6 +23,12 @@ export interface TableMeta {
   demo?: boolean;
   reconnecting?: boolean;
   busy?: boolean;
+  actionPending?: boolean;
+  spectator?: boolean;
+  ownerPlayerId?: string | null;
+  snapshot?: number;
+  finishing?: boolean;
+  onIntroDone?: () => void;
   serverOffset?: number;
   vote?: VoteSnapshot | null;
   offlinePlayerIds?: string[];
@@ -147,7 +153,7 @@ export function TableScreen({
   const pending = view.pending;
   const me = view.myPlayerId;
   const myPlayer = view.players.find(p => p.id === me);
-  const myAlive = myPlayer?.alive ?? true;
+  const myAlive = Boolean(myPlayer?.alive && !meta?.spectator);
   const latestSeq = view.events.length > 0 ? view.events[view.events.length - 1]!.seq : 0;
   const opponents = useMemo(
     () => view.players.filter(p => p.id !== me).sort((a, b) => a.seat - b.seat),
@@ -161,22 +167,23 @@ export function TableScreen({
   const myDefuseCount = view.myHand.filter(c => c.type === 'defuse').length;
   const roomLabel = meta?.roomCode ?? view.roomId;
   const busy = Boolean(meta?.busy);
-  const offlineIds = meta?.offlinePlayerIds ?? [];
+  const actionBusy = busy || Boolean(meta?.actionPending || meta?.vote || !myAlive);
+  const canAct = view.canAct && !actionBusy;
+  const offlineIds = meta?.offlinePlayerIds;
   const vote = meta?.vote ?? null;
   const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
   const voteRemaining = vote ? Math.max(0, vote.deadlineAt - (now + (meta?.serverOffset ?? 0))) : 0;
-
-  useEffect(() => {
-    setSelectedIds(prev => prev.filter(id => view.myHand.some(c => c.id === id)));
-  }, [view.myHand]);
 
   useEffect(() => {
     setSelectedIds([]);
     setPlayStep(null);
     setNote('');
     setConfirmAbandon(false);
+  }, [view.gameId, view.stateVersion]);
+
+  useEffect(() => {
     setOverlay('none');
-  }, [view.currentPlayerId, view.turnNumber, pending?.id]);
+  }, [view.currentPlayerId, view.turnNumber, pending?.id, meta?.finishing]);
 
   useEffect(() => {
     if (pending?.awaiting === 'bombInsert') {
@@ -189,9 +196,10 @@ export function TableScreen({
   }, [myAlive]);
 
   useEffect(() => {
+    if (!vote) return;
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [vote?.deadlineAt]);
 
   useEffect(() => {
     const element = logRef.current;
@@ -200,7 +208,7 @@ export function TableScreen({
   }, [latestSeq]);
 
   const toggleCard = (cardId: string) => {
-    if (!view.canAct) return;
+    if (!canAct) return;
     setSelectedIds(prev => {
       if (prev.includes(cardId)) return prev.filter(id => id !== cardId);
       if (prev.length >= 5) {
@@ -212,8 +220,9 @@ export function TableScreen({
   };
 
   const commit = (extras: PlayExtras) => {
+    if (!canAct) return;
     const ok = onPlay(selectedIds, extras);
-    if (ok) {
+    if (ok && !meta?.roomCode) {
       setSelectedIds([]);
       setPlayStep(null);
       setNote('');
@@ -221,7 +230,7 @@ export function TableScreen({
   };
 
   const handlePlayClick = () => {
-    if (!view.canAct) return;
+    if (!canAct) return;
     const cards = selectedCards;
     if ('error' in classification) {
       setNote(classification.error);
@@ -258,7 +267,7 @@ export function TableScreen({
   const insertPosition = Number(insertValue);
   const insertValid =
     Number.isInteger(insertPosition) && insertPosition >= 1 && insertPosition <= view.drawPileCount + 1;
-  const stateHint = view.canAct
+  const stateHint = meta?.actionPending ? '正在等待服务端确认…' : canAct
     ? '选择手牌出牌，或直接抽牌结束本回合。'
     : !myAlive
       ? '你已被淘汰，正在观战。'
@@ -266,7 +275,7 @@ export function TableScreen({
 
   return (
     <div className="bc-page">
-      <div className="bc-game">
+      <div className={meta?.finishing ? "bc-game bc-game--finishing" : "bc-game"}>
         <header className="bc-game__head">
           <div className="bc-game__titleline">
             <div>
@@ -314,7 +323,7 @@ export function TableScreen({
           {meta?.reconnecting ? (
             <Banner tone="error">与联机服务的连接已断开，正在自动重连。重连成功前操作不可用。</Banner>
           ) : null}
-          {offlineIds.length > 0 ? (
+          {offlineIds && offlineIds.length > 0 ? (
             <Banner tone="warn">
               {offlineIds
                 .map(id => view.players.find(p => p.id === id)?.name ?? '玩家')
@@ -327,7 +336,12 @@ export function TableScreen({
 
         <div className="bc-table-stage">
           <TableCanvas
+            key={meta?.snapshot}
             view={view}
+            disabled={!canAct}
+            isSpectator={!myAlive}
+            onIntroDone={meta?.onIntroDone}
+            onDiscard={() => setOverlay('info')}
             selectedIds={selectedIds}
             onToggleCard={toggleCard}
             onDraw={() => onDraw()}
@@ -342,14 +356,14 @@ export function TableScreen({
             {opponents.map(player => (
               <li key={player.id}>
                 {player.name}
-                {player.id === me ? '（我）' : ''}
+                {' · 座位 '}{player.seat}{player.id === (meta?.ownerPlayerId ?? view.hostId) ? ' · 房主' : ''}
                 {' · '}
                 {player.alive ? '存活' : '已淘汰'}
                 {' · 手牌 '}
                 {player.handCount}
                 {' 张'}
                 {player.isCurrent ? ' · 行动中' : ''}
-                {offlineIds.includes(player.id) ? ' · 已离线' : ''}
+                {offlineIds?.includes(player.id) ? ' · 已离线' : ''}
               </li>
             ))}
           </ul>
@@ -359,7 +373,7 @@ export function TableScreen({
           <ul aria-label="我的手牌列表">
             {view.myHand.map(card => (
               <li key={card.id}>
-                <button type="button" onClick={() => toggleCard(card.id)} disabled={!view.canAct}>
+                <button type="button" onClick={() => toggleCard(card.id)} aria-pressed={selectedIds.includes(card.id)} disabled={!canAct}>
                   {cardDisplayName(card)}
                   {selectedIds.includes(card.id) ? '（已选择）' : ''}
                 </button>
@@ -401,8 +415,8 @@ export function TableScreen({
         <section className="bc-hand hand-zone" aria-label="我的手牌">
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>
-            <span className={`bc-pill ${view.canAct ? 'bc-pill--ready' : 'bc-pill--wait'}`}>
-              {view.canAct ? '可行动' : !myAlive ? '观战' : '等待中'}
+            <span className={`bc-pill ${canAct ? 'bc-pill--ready' : 'bc-pill--wait'}`}>
+              {canAct ? '可行动' : !myAlive ? '观战' : '等待中'}
             </span>
           </div>
 
@@ -433,14 +447,14 @@ export function TableScreen({
               <Button
                 variant="primary"
                 onClick={handlePlayClick}
-                disabled={!view.canAct || selectedCards.length === 0 || busy}
+                disabled={!canAct || selectedCards.length === 0 || busy}
               >
                 出牌
               </Button>
               <Button
                 variant="accent"
                 onClick={() => onDraw()}
-                disabled={!view.canAct || view.drawPileCount === 0 || busy}
+                disabled={!canAct || view.drawPileCount === 0 || busy}
               >
                 抽牌并结束回合
               </Button>
@@ -483,7 +497,7 @@ export function TableScreen({
                   key={player.id}
                   type="button"
                   className="target"
-                  disabled={player.handCount === 0}
+                  disabled={actionBusy || player.handCount === 0}
                   onClick={() => handleTarget(player.id)}
                 >
                   <strong>{player.name}</strong>
@@ -510,7 +524,7 @@ export function TableScreen({
                 key={option.key}
                 size="tiny"
                 variant="ghost"
-                disabled={option.key === 'bomb'}
+                disabled={actionBusy || option.key === 'bomb'}
                 onClick={() => commit({ targetPlayerId: playStep.targetPlayerId, namedCardName: option.key })}
               >
                 {option.label}
@@ -532,7 +546,7 @@ export function TableScreen({
           ) : (
             <div className="discard-picker">
               {[...view.discardPile].reverse().map(card => (
-                <Button key={card.id} size="tiny" variant="ghost" onClick={() => commit({ discardCardId: card.id })}>
+                <Button key={card.id} size="tiny" variant="ghost" disabled={actionBusy} onClick={() => commit({ discardCardId: card.id })}>
                   {cardDisplayName(card)}
                 </Button>
               ))}
@@ -546,7 +560,7 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {pending?.awaiting === 'counter' && pending.counterResponderId === me ? (
+      {myAlive && pending?.awaiting === 'counter' && pending.counterResponderId === me ? (
         <Modal title="是否使用休想">
           <p className="modal__desc">
             {pending.sourceName} 打出 {pending.playedCardLabels.join('、') || '卡牌效果'}，当前反制层数{' '}
@@ -558,31 +572,31 @@ export function TableScreen({
           <div className="modal__actions">
             <Button
               variant="primary"
-              disabled={!view.myHand.some(c => c.type === 'nope') || busy}
+              disabled={!view.myHand.some(c => c.type === 'nope') || actionBusy}
               onClick={() => onCounter(true)}
             >
               使用休想
             </Button>
-            <Button variant="muted" onClick={() => onCounter(false)} disabled={busy}>
+            <Button variant="muted" onClick={() => onCounter(false)} disabled={actionBusy}>
               放弃
             </Button>
           </div>
         </Modal>
       ) : null}
 
-      {pending?.awaiting === 'favorGive' && pending.targetPlayerId === me ? (
+      {myAlive && pending?.awaiting === 'favorGive' && pending.targetPlayerId === me ? (
         <Modal title="选择交给对方的手牌" sheet>
           <p className="modal__desc">{pending.sourceName} 对你使用恩惠，请选择一张手牌交出。</p>
           <div className="favor-picker">
             {view.myHand.map(card => (
-              <GameCard key={card.id} card={card} compact onClick={() => onFavorGive(card.id)} />
+              <GameCard key={card.id} card={card} compact disabled={actionBusy} onClick={() => onFavorGive(card.id)} />
             ))}
           </div>
           {view.myHand.length === 0 ? <p className="hint hint--warn">你没有手牌，无法交出。</p> : null}
         </Modal>
       ) : null}
 
-      {pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
+      {myAlive && pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
         <Modal title="你抽到了炸弹猫">
           <p className="modal__desc">
             使用一张拆除（消火）可避免淘汰，并秘密把炸弹猫放回抽牌堆。拆除处理不受休想影响。
@@ -594,7 +608,7 @@ export function TableScreen({
             <>
               <p className="hint hint--warn">确认放弃拆除将立即被淘汰，全部手牌与炸弹移出本局，操作不可撤销。</p>
               <div className="modal__actions">
-                <Button variant="danger" onClick={() => onResolveBomb(false)} disabled={busy}>
+                <Button variant="danger" onClick={() => onResolveBomb(false)} disabled={actionBusy}>
                   确认淘汰
                 </Button>
                 <Button variant="muted" onClick={() => setConfirmAbandon(false)}>
@@ -604,10 +618,10 @@ export function TableScreen({
             </>
           ) : (
             <div className="modal__actions">
-              <Button variant="primary" disabled={myDefuseCount === 0 || busy} onClick={() => onResolveBomb(true)}>
+              <Button variant="primary" disabled={myDefuseCount === 0 || actionBusy} onClick={() => onResolveBomb(true)}>
                 使用拆除
               </Button>
-              <Button variant="danger" onClick={() => setConfirmAbandon(true)} disabled={busy}>
+              <Button variant="danger" onClick={() => setConfirmAbandon(true)} disabled={actionBusy}>
                 放弃并淘汰
               </Button>
             </div>
@@ -615,16 +629,16 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
+      {myAlive && pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
         <Modal title="放回炸弹猫">
           <p className="modal__desc">
             选择炸弹猫在抽牌堆中的位置，该位置对其他玩家保密。当前抽牌堆 {view.drawPileCount} 张。
           </p>
           <div className="bc-btn-row">
-            <Button size="sm" onClick={() => onInsertBomb(0)} disabled={busy}>
+            <Button size="sm" onClick={() => onInsertBomb(0)} disabled={actionBusy}>
               牌堆顶部
             </Button>
-            <Button size="sm" onClick={() => onInsertBomb(view.drawPileCount)} disabled={busy}>
+            <Button size="sm" onClick={() => onInsertBomb(view.drawPileCount)} disabled={actionBusy}>
               牌堆底部
             </Button>
           </div>
@@ -635,7 +649,7 @@ export function TableScreen({
             <input value={insertValue} inputMode="numeric" onChange={event => setInsertValue(event.target.value)} />
           </label>
           <div className="modal__actions">
-            <Button variant="primary" disabled={!insertValid || busy} onClick={() => onInsertBomb(insertPosition - 1)}>
+            <Button variant="primary" disabled={!insertValid || actionBusy} onClick={() => onInsertBomb(insertPosition - 1)}>
               确认放回
             </Button>
           </div>
@@ -656,7 +670,7 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {pending?.awaiting === 'seeFutureAck' && pending.sourcePlayerId === me ? (
+      {myAlive && pending?.awaiting === 'seeFutureAck' && pending.sourcePlayerId === me ? (
         <Modal title="预见未来：抽牌堆顶部三张">
           <p className="modal__desc">只有你可以看到这三张牌，确认后按原顺序放回牌堆顶部。</p>
           <ol className="future-list">
@@ -666,7 +680,7 @@ export function TableScreen({
             {(pending.seenCards ?? []).length === 0 ? <li>抽牌堆为空</li> : null}
           </ol>
           <div className="modal__actions">
-            <Button variant="primary" onClick={onAckFuture} disabled={busy}>
+            <Button variant="primary" onClick={onAckFuture} disabled={actionBusy}>
               知道了
             </Button>
           </div>
@@ -758,7 +772,7 @@ export function TableScreen({
           <ul className="plain-list">
             <li>房间号：{roomLabel}</li>
             <li>
-              座位：{myPlayer?.seat ?? '-'} / 目标人数 {view.targetPlayerCount}
+              座位：{myPlayer?.seat ?? '-'}{me === (meta?.ownerPlayerId ?? view.hostId) ? ' · 房主' : ''} / 目标人数 {view.targetPlayerCount}
             </li>
             <li>当前回合：第 {view.turnNumber} 回合，剩余 {view.turnsRemaining} 回合</li>
             <li>

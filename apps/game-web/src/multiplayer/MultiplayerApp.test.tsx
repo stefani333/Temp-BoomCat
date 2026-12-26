@@ -308,3 +308,63 @@ describe('旧 ACK 保护', () => {
     expect(screen.getAllByText('已准备')).toHaveLength(2);
   });
 });
+
+describe('多人牌桌的权威视图与操作', () => {
+  async function mountTable() {
+    const room = makeRoom({ status: 'playing', roomVersion: 6 });
+    const socket = await mountInRoom(room);
+    const view = makeGameView();
+    act(() => socket.serverEmit('game.view', { data: view }));
+    const draw = screen.getByRole('button', { name: '抽牌并结束回合' }) as HTMLButtonElement;
+    return { socket, view, draw, room };
+  }
+
+  it('同版本双击只发一次，拒绝后恢复操作并提示，ACK 本身不推进牌桌', async () => {
+    const { socket, view, draw, room } = await mountTable();
+    act(() => {
+      draw.click();
+      draw.click();
+    });
+    expect(socket.count('game.action')).toBe(1);
+    expect(socket.last('game.action').envelope.payload).toEqual({
+      baseStateVersion: view.stateVersion, action: { type: 'DRAW_CARD' },
+    });
+    expect(draw.disabled).toBe(true);
+    await act(async () => socket.last('game.action').respond({ ok: false, message: '动作不合法' }));
+    expect(screen.getByText('动作不合法')).toBeTruthy();
+    expect(draw.disabled).toBe(false);
+    fireEvent.click(draw);
+    await act(async () => socket.last('game.action').respond({ ok: true, stateVersion: view.stateVersion + 1 }));
+    expectTableHand(5);
+    expect(draw.disabled).toBe(true);
+    const game = makeGameView({ progressed: true });
+    await act(async () => socket.last('room.sync').respond({ ok: true, data: { room, game } }));
+    expectTableHand(6);
+    act(() => {
+      socket.serverEmit('game.view', { data: game });
+      socket.serverEmit('game.view', { data: view });
+      socket.serverEmit('game.view', { data: { ...view, myPlayerId: 'other', stateVersion: 100 } });
+      socket.serverEmit('game.view', { data: { ...view, roomId: 'other', stateVersion: 100 } });
+    });
+    expectTableHand(6);
+  });
+
+  it('游戏动作超时后同步，断线清空牌桌，忽略上条连接的回执', async () => {
+    const { socket, view, draw, room } = await mountTable();
+    fireEvent.click(draw);
+    await advance(8001);
+    const sync = socket.last('room.sync');
+    expect(sync.timeoutMs).toBe(4000);
+    expect(draw.disabled).toBe(true);
+    act(() => socket.disconnect());
+    expect(document.querySelector('canvas')).toBeNull();
+    act(() => {
+      socket.connect();
+      socket.serverEmit('session.ready');
+      socket.serverEmit('game.view', { data: view });
+    });
+    await act(async () => sync.respond({ ok: true, data: { room, game: makeGameView({ progressed: true }) } }));
+    expectTableHand(5);
+    expect(socket.count('game.action')).toBe(1);
+  });
+});

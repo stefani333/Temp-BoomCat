@@ -5,6 +5,7 @@
  * 弃牌堆（公开）与待处理效果的公开字段。对手手牌身份不会出现在 TableScene 中。
  */
 
+import { AVATAR_BY_SEAT_INDEX } from './atlas';
 import { cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 
 export interface SceneHandGroup {
@@ -80,7 +81,9 @@ export function groupHand(hand: readonly Card[]): Card[][] {
   return [...map.values()].sort((a, b) => Number(!!a[0]?.cat) - Number(!!b[0]?.cat));
 }
 
-const AVATAR_BY_SEAT = [6, 7, 8, 17, 16] as const;
+export function avatarForSeat(seat: number): number {
+  return AVATAR_BY_SEAT_INDEX[seat - 1] ?? 16;
+}
 
 export function buildScene(
   view: GameView,
@@ -94,10 +97,13 @@ export function buildScene(
   const offline = options.offlinePlayerIds ?? [];
   const meId = view.myPlayerId;
   const me = view.players.find((player) => player.id === meId);
+  const spectator = options.isSpectator || !me?.alive;
+  const hand = spectator ? [] : view.myHand;
+  const seatOffset = (seat: number) => seat > (me?.seat ?? 0) ? seat : seat + view.targetPlayerCount;
   const opponents = view.players
     .filter((player) => player.id !== meId)
-    .sort((a, b) => a.seat - b.seat)
-    .map((player, index) => ({
+    .sort((a, b) => seatOffset(a.seat) - seatOffset(b.seat))
+    .map((player) => ({
       id: player.id,
       name: player.name,
       seat: player.seat,
@@ -105,10 +111,10 @@ export function buildScene(
       current: player.isCurrent,
       offline: offline.includes(player.id),
       handCount: player.handCount,
-      avatarIndex: AVATAR_BY_SEAT[index % AVATAR_BY_SEAT.length] ?? 6,
+      avatarIndex: avatarForSeat(player.seat),
     }));
 
-  const groups = groupHand(view.myHand).map((cards) => ({
+  const groups = groupHand(hand).map((cards) => ({
     key: cardKey(cards[0] as Card),
     cards,
     // 保留 main 的完整卡牌名称；画布上按 V8 的字号限制自行截短显示
@@ -126,16 +132,16 @@ export function buildScene(
       remaining: view.turnsRemaining,
       currentName: view.currentPlayerName,
       mine: view.isMyTurn,
-      canAct: view.canAct,
+      canAct: view.canAct && !spectator,
     },
     me: {
       id: meId,
       name: me?.name ?? '我',
       seat: me?.seat ?? 0,
       alive: me?.alive ?? false,
-      handCount: view.myHand.length,
-      defuseCount: view.myHand.filter((card) => card.type === 'defuse').length,
-      spectator: options.isSpectator ?? false,
+      handCount: hand.length,
+      defuseCount: hand.filter((card) => card.type === 'defuse').length,
+      spectator,
     },
     opponents,
     groups,
@@ -154,6 +160,6 @@ export function buildScene(
         }
       : null,
     winnerName: view.winnerName,
-    selectedIds: [...selected],
+    selectedIds: hand.filter(card => selected.includes(card.id)).map(card => card.id),
   };
 }

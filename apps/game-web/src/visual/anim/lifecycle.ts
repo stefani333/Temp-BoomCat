@@ -175,6 +175,13 @@ export class AnimationQueue {
   }
 
   /** 取消全部动画并清空队列。 */
+  /** 已失效的普通反馈无需在新的回合或授权窗口结束后补播。 */
+  discardStale(keep: (meta: AnimMeta) => boolean): void {
+    for (const entry of [...this.queued, this.active]) {
+      if (entry && !entry.meta.keySequence && !keep(entry.meta)) this.cancel(entry.meta.id);
+    }
+  }
+
   cancelAll(): void {
     if (this.active) {
       const entry = this.active;

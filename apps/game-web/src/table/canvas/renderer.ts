@@ -13,7 +13,7 @@ import { spriteIndexOf } from './atlas';
 import { paintEffect, type EffectEnv } from './effects';
 import { computeLayout, handSlots, stageScale, type Point, type TableLayout } from './layout';
 import { box, drawCardBack, drawSprite, drawTile, text, withLocal } from './primitives';
-import type { SceneHandGroup, TableScene } from './scene';
+import { avatarForSeat, type SceneHandGroup, type TableScene } from './scene';
 
 export interface HitRegion {
   kind: 'card' | 'draw' | 'discard';
@@ -75,11 +75,13 @@ export class TableRenderer {
   setTheme(themeId: number): void {
     const next = getTheme(themeId);
     if (next.id === this.theme.id) return;
+    this.background = null;
     this.theme = next;
     this.dirty = true;
   }
 
   setSettings(settings: RendererSettings): void {
+    if (this.settings.lowFx !== settings.lowFx) this.background = null;
     this.settings = settings;
     this.dirty = true;
   }
@@ -102,6 +104,7 @@ export class TableRenderer {
   }
 
   resize(cssWidth: number, cssHeight: number): void {
+    this.background = null;
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
     this.layout = computeLayout(this.cssWidth, this.cssHeight, this.scene.opponents.length);
@@ -118,18 +121,20 @@ export class TableRenderer {
   /** 立即绘制一帧，用于首屏与测试。 */
   renderNow(): void {
     this.dirty = false;
-    this.draw();
+    if (!this.disposed) this.draw();
   }
 
-  start(): void {    if (this.frame !== null || this.disposed) return;
-    const loop = (): void => {
+  start(): void {
+    if (this.frame !== null || this.disposed) return;
+    let lastFrame = -Infinity;
+    const loop = (now: number): void => {
       if (this.disposed) return;
-      this.frameHook?.(typeof performance === 'undefined' ? 0 : performance.now());
-      if (this.dirty || this.effect) {
-        this.dirty = false;
-        this.draw();
+      if (now - lastFrame >= (this.settings.lowFx ? 32 : 16)) {
+        lastFrame = now;
+        this.frameHook?.(performance.now());
+        if (this.dirty) this.renderNow();
       }
-      this.frame = requestAnimationFrame(loop);
+      if (!this.disposed) this.frame = requestAnimationFrame(loop);
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -141,6 +146,7 @@ export class TableRenderer {
 
   dispose(): void {
     this.stop();
+    this.background = null;
     this.disposed = true;
     this.effect = null;
     this.regions = [];
@@ -178,8 +184,7 @@ export class TableRenderer {
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * originX, dpr * originY);
 
     this.regions = [];
-    this.drawBackdrop();
-    this.drawTable();
+    this.drawBackground();
     this.drawOpponents();
     this.drawPiles();
     this.drawSelf();
@@ -209,8 +214,35 @@ export class TableRenderer {
     return this.layout.seats[index] ?? this.layout.center;
   }
 
-  private drawBackdrop(): void {
-    const { ctx, layout } = this;
+  private background: HTMLCanvasElement | null = null;
+
+  // 缓存静态天空、山脊和毡面，动画帧只更新座位、手牌与前景。
+  private drawBackground(): void {
+    if (!this.background && this.canvas.ownerDocument) {
+      const layer = this.canvas.ownerDocument.createElement('canvas');
+      layer.width = this.canvas.width;
+      layer.height = this.canvas.height;
+      const context = layer.getContext('2d');
+      if (context) {
+        context.setTransform(this.ctx.getTransform());
+        this.drawBackdrop(context);
+        this.drawTable(context);
+        this.background = layer;
+      }
+    }
+    if (!this.background) {
+      this.drawBackdrop(this.ctx);
+      this.drawTable(this.ctx);
+      return;
+    }
+    this.ctx.save();
+    this.ctx.resetTransform();
+    this.ctx.drawImage(this.background, 0, 0);
+    this.ctx.restore();
+  }
+
+  private drawBackdrop(ctx: CanvasRenderingContext2D): void {
+    const { layout } = this;
     const gradient = ctx.createLinearGradient(0, 0, 0, layout.logicalHeight * 0.45);
     this.theme.skyGradient.forEach((color, index) => {
       gradient.addColorStop(index / (this.theme.skyGradient.length - 1), color);
@@ -253,7 +285,7 @@ export class TableRenderer {
       ctx.beginPath();
       ctx.moveTo(0, layout.logicalHeight);
       const base = layout.logicalHeight * 0.42 + layer * 26;
-      for (let x = 0; x <= layout.logicalWidth; x += 40) {
+      for (let x = 0; x < layout.logicalWidth + 40; x += 40) {
         const y = base + Math.sin(x / 90 + layer * 2) * 18 + Math.sin(x / 37 + layer) * 8;
         ctx.lineTo(x, y);
       }
@@ -264,8 +296,8 @@ export class TableRenderer {
     }
   }
 
-  private drawTable(): void {
-    const { ctx, layout } = this;
+  private drawTable(ctx: CanvasRenderingContext2D): void {
+    const { layout } = this;
     const cx = layout.logicalWidth / 2;
     const cy = layout.portrait ? 430 : 405;
     const rx = layout.portrait ? 268 : 392;
@@ -360,11 +392,11 @@ export class TableRenderer {
     const { ctx, layout, scene } = this;
     const portrait = layout.portrait;
     const x = portrait ? 60 : 53;
-    const y = portrait ? layout.handRowY.single - 128 : 301;
+    const y = portrait ? layout.handRowY.single - 128 : 322;
     ctx.globalAlpha = scene.me.alive ? 1 : 0.55;
-    drawSprite(ctx, this.atlas, 16, x, y, 43, 21, scene.me.alive ? PALETTE.white : PALETTE.plateDeadText);
+    drawSprite(ctx, this.atlas, avatarForSeat(scene.me.seat), x, y, 43, 21, scene.me.alive ? PALETTE.white : PALETTE.plateDeadText);
     ctx.globalAlpha = 1;
-    text(ctx, scene.me.name, x + 58, y + 1, 17, PALETTE.white, 126);
+    text(ctx, scene.me.name, x + 90, y + 1, 17, PALETTE.white, 126);
     if (scene.me.alive) {
       const safe = scene.me.defuseCount > 0;
       box(ctx, portrait ? 20 : 700, portrait ? 34 : 22, 124, 40, 18, safe ? PALETTE.safeFill : PALETTE.dangerFill, safe ? PALETTE.safeBorder : PALETTE.dangerBorder, 2);
@@ -374,7 +406,7 @@ export class TableRenderer {
 
   private drawHand(): void {
     const { ctx, layout, scene } = this;
-    if (!scene.me.alive && !scene.me.spectator) {
+    if (!scene.me.alive || scene.me.spectator) {
       text(ctx, '你已被淘汰，正在观战', layout.logicalWidth / 2, layout.handRowY.single - 40, 20, PALETTE.white, 360);
       return;
     }
@@ -417,8 +449,9 @@ export class TableRenderer {
 
   private drawTurnBanner(): void {
     const { ctx, layout, scene } = this;
+    if (scene.phase === 'finished') return;
     const label = `第 ${scene.turn.number} 回合 · ${scene.turn.mine ? '轮到你了' : `${scene.turn.currentName} 行动中`}${scene.turn.remaining > 1 ? ` ×${scene.turn.remaining}` : ''}`;
-    const y = layout.portrait ? 610 : 303;
+    const y = layout.portrait ? 610 : 311;
     box(ctx, layout.logicalWidth / 2 - 230, y - 17, 460, 34, 17, 'rgba(17,32,54,0.55)');
     text(ctx, label, layout.logicalWidth / 2, y, 18, PALETTE.gold, 430, 3);
   }

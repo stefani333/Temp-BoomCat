@@ -38,7 +38,7 @@ export interface AudioSchedulerOptions {
   muted?: boolean;
   lowFx?: boolean;
   /** 测试与埋点用：每次实际播放时回调。 */
-  onPlay?: (name: SfxName, meta: AnimMeta) => void;
+  onPlay?: (name: SfxName, animationId: string) => void;
 }
 
 /** 同时存在的动画任务上限，防止快速连续事件堆积。 */
@@ -63,7 +63,6 @@ function defaultCreateAudio(src: string): AudioLike | null {
 }
 
 interface AudioTask {
-  meta: AnimMeta;
   cues: AnimMeta['cues'];
   times: number[];
   index: number;
@@ -104,7 +103,13 @@ export class AudioScheduler {
   startAnimation(meta: AnimMeta, startedAt = this.now()): boolean {
     if (this.disposed || this.muted) return false;
     if (this.tasks.has(meta.id)) return false;
-    const cues = meta.cues.filter((cue) => !(this.lowFx && LOW_FX_SKIPPED_SFX.includes(cue.sfx)));
+    const cues = meta.cues.filter(cue => !(this.lowFx && LOW_FX_SKIPPED_SFX.includes(cue.sfx)));
+    // 按键名播放动作起音。含同名进度 cue 的洗牌和猫咪只按原 cue 播放。
+    const effect = meta.effect;
+    if (effect === 'draw' || effect === 'attack' || effect === 'skip' || effect === 'favor'
+      || effect === 'seeFuture' || effect === 'nope' || effect === 'defuse') {
+      cues.unshift({ at: 0, sfx: effect });
+    }
     if (!cues.length) return false;
     while (this.tasks.size >= AUDIO_TASK_LIMIT) {
       const oldest = this.tasks.keys().next().value;
@@ -112,7 +117,6 @@ export class AudioScheduler {
       this.tasks.delete(oldest);
     }
     this.tasks.set(meta.id, {
-      meta,
       cues,
       times: cues.map((cue) => startedAt + Math.max(0, cue.at) * Math.max(0, meta.duration)),
       index: 0,
@@ -131,6 +135,13 @@ export class AudioScheduler {
   /** 取消全部待播放音效，并清空定时器。 */
   cancelAll(): void {
     this.tasks.clear();
+    for (const player of this.players.values()) {
+      try {
+        player.pause?.();
+      } catch {
+        // 播放器已被浏览器释放
+      }
+    }
     if (this.timer !== null) {
       this.clearTimer(this.timer);
       this.timer = null;
@@ -155,6 +166,11 @@ export class AudioScheduler {
     return this.lowFx;
   }
 
+  /** 本地选牌反馈不代表服务端接受了动作。 */
+  selectionFeedback(): void {
+    if (!this.disposed && !this.lowFx) this.play('tap', 'selection');
+  }
+
   /** 当前待播放的 cue 数量，用于测试与调试。 */
   get pendingCues(): number {
     let total = 0;
@@ -168,13 +184,6 @@ export class AudioScheduler {
 
   dispose(): void {
     this.cancelAll();
-    for (const player of this.players.values()) {
-      try {
-        player.pause?.();
-      } catch {
-        // 释放失败不影响退出流程
-      }
-    }
     this.players.clear();
     this.disposed = true;
   }
@@ -208,14 +217,14 @@ export class AudioScheduler {
         if (time === undefined || time > now) break;
         const cue = task.cues[task.index];
         task.index += 1;
-        if (cue) this.play(cue.sfx, task.meta);
+        if (cue) this.play(cue.sfx, id);
       }
       if (task.index >= task.times.length) this.tasks.delete(id);
     }
     this.arm();
   }
 
-  private play(name: SfxName, meta: AnimMeta): void {
+  private play(name: SfxName, animationId: string): void {
     if (this.muted || this.failed.has(name)) return;
     let player = this.players.get(name);
     if (!player) {
@@ -240,7 +249,7 @@ export class AudioScheduler {
           this.failed.add(name);
         });
       }
-      this.options.onPlay?.(name, meta);
+      this.options.onPlay?.(name, animationId);
     } catch {
       this.failed.add(name);
     }

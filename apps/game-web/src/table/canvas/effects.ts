@@ -26,7 +26,7 @@ import type { AtlasImages } from './atlas';
 import { spriteIndexOf } from './atlas';
 import type { Point, TableLayout } from './layout';
 import { box, drawCardBack, drawSprite, drawTile, line, text, withLocal } from './primitives';
-import type { TableScene } from './scene';
+import { avatarForSeat, type TableScene } from './scene';
 
 export interface EffectEnv {
   ctx: CanvasRenderingContext2D;
@@ -99,6 +99,13 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
       case 'shuffle':
         paintShuffle(p, env);
         break;
+      case 'give': {
+        const from = env.seatOf(meta.sourcePlayerId);
+        const to = env.seatOf(meta.targetPlayerId);
+        const point = bezier(from, env.layout.center, to, EASE.inOutCubic(progress));
+        drawFlyingCard(env, meta, point.x, point.y, 66);
+        break;
+      }
       case 'favor':
         paintFavor(p, env, meta);
         break;
@@ -309,10 +316,6 @@ function paintFavor(p: number, env: EffectEnv, meta: AnimMeta): void {
       });
     }
   }
-  const back = seg(p, 0.78, 1);
-  if (back > 0) {
-    drawCardBack(env.ctx, to.x + (from.x - to.x) * EASE.outCubic(back), to.y + (from.y - to.y) * EASE.outCubic(back), 52, 50);
-  }
 }
 
 function paintSeeFuture(p: number, env: EffectEnv, meta: AnimMeta): void {
@@ -330,7 +333,7 @@ function paintSeeFuture(p: number, env: EffectEnv, meta: AnimMeta): void {
     const card = meta.cards[i];
     const d = 92;
     if (card) {
-      drawTile(env.ctx, env.atlas, spriteIndexOf(card.key ?? ''), card.label ?? '', x, y, d, PALETTE.gold);
+      drawTile(env.ctx, env.atlas, spriteIndexOf(card.key?.replace('cat:', '') ?? ''), card.label ?? '', x, y, d, PALETTE.gold);
     } else {
       drawCardBack(env.ctx, x, y, d, d * 0.96);
     }
@@ -422,6 +425,17 @@ function paintBoom(p: number, env: EffectEnv, meta: AnimMeta): void {
     alpha: 1 - burst,
   });
   if (isEliminate) {
+    const origin = env.seatOf(meta.sourcePlayerId);
+    const count = Math.min(env.lowFx ? 3 : 8, meta.count);
+    for (let i = 0; i < count; i++) {
+      const t = seg(p, 0.36 + i * 0.035, 0.74 + i * 0.035);
+      if (t <= 0 || t >= 1) continue;
+      const pos = bezier(origin, c, env.layout.discardPile, EASE.inOutCubic(t));
+      withLocal(env.ctx, pos.x, pos.y, t * Math.PI, () => {
+        env.ctx.globalAlpha = 1 - seg(t, 0.7, 1);
+        drawCardBack(env.ctx, 0, 0, 40, 44);
+      });
+    }
     const stamp = EASE.outBack(seg(p, 0.18, 0.42));
     if (stamp > 0) {
       const target = env.seatOf(meta.sourcePlayerId);
@@ -492,7 +506,7 @@ function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
   const x = from.x + (cx - from.x) * ease;
   const y = from.y + (cy - from.y) * ease;
   const d = 74 + 76 * ease;
-  const avatarId = env.scene.opponents.find((op) => op.id === meta.sourcePlayerId)?.avatarIndex ?? 16;
+  const avatarId = env.scene.opponents.find((op) => op.id === meta.sourcePlayerId)?.avatarIndex ?? avatarForSeat(env.scene.me.seat);
   drawHalo(env.ctx, { x, y, radius: d * 0.9, color: PALETTE.goldGlow, alpha: 0.55 * ease });
   drawSprite(env.ctx, env.atlas, avatarId, x, y, d, d * 0.5, PALETTE.gold);
   box(env.ctx, cx - 96, cy + 58, 192, 34, 17, 'rgba(255,216,107,0.16)');

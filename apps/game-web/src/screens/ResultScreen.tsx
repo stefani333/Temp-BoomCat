@@ -1,4 +1,5 @@
 import type { GameView } from '@bombcat/game-core';
+import { resultRanks } from '../table/settlement';
 import { Avatar, Button, Pill } from '../design/ui';
 
 interface ResultScreenProps {
@@ -7,6 +8,7 @@ interface ResultScreenProps {
   multiplayer?: boolean;
   abandoned?: boolean;
   busy?: boolean;
+  disqualified?: boolean;
   onRestart: () => void;
   onReturnRoom?: () => void;
   onLobby?: () => void;
@@ -20,12 +22,16 @@ export function ResultScreen({
   multiplayer,
   abandoned,
   busy,
+  disqualified,
   onRestart,
   onReturnRoom,
   onLobby,
   onHome,
 }: ResultScreenProps) {
   const winner = view.players.find(p => p.id === view.winnerPlayerId);
+  const ranks = multiplayer && !abandoned ? resultRanks(view) : new Map<string, number>();
+  const unranked = view.players.length + 1;
+  const players = [...view.players].sort((a, b) => (ranks.get(a.id) ?? unranked) - (ranks.get(b.id) ?? unranked));
   const alive = view.players.filter(p => p.alive).length;
   const keyEvents = view.events.filter(event => ['elimination', 'finish', 'bomb', 'counter'].includes(event.kind));
 
@@ -45,6 +51,7 @@ export function ResultScreen({
       <section className="panel result-hero">
         <p className="result-hero__label">{abandoned ? '对局结果' : '获胜者'}</p>
         <h1>{abandoned ? '对局已中止' : winner?.name ?? '无'}</h1>
+        {disqualified && <p>胜者离线，本局不计胜利</p>}
         <p className="result-hero__meta">
           {abandoned
             ? '本局按对局中止处理，不记录胜利；房间已解散或本局结束。'
@@ -54,13 +61,17 @@ export function ResultScreen({
 
       <section className="panel">
         <h3>玩家结果</h3>
-        <ul className="seat-list">
-          {view.players.map(player => (
-            <li key={player.id} className={player.alive ? 'seat' : 'seat seat--out'}>
+        <ul className={multiplayer ? "seat-list bc-results" : "seat-list"}>
+          {players.map((player, index) => (
+            <li
+              key={player.id}
+              style={multiplayer ? { animationDelay: index * 90 + 'ms' } : undefined}
+              className={player.alive ? 'seat' : 'seat seat--out'}
+            >
               <span className="seat__index">{player.seat}</span>
               <Avatar name={player.name} seat={player.seat} size="sm" eliminated={!player.alive} />
               <span className="seat__name">
-                {player.name}
+                {ranks.has(player.id) ? '第 ' + ranks.get(player.id) + ' 名 · ' : ''}{player.name}
                 {player.id === view.winnerPlayerId && !abandoned ? <Pill tone="host">获胜</Pill> : null}
                 {player.isBot ? <Pill tone="wait">模拟</Pill> : null}
                 {player.id === view.myPlayerId ? <Pill tone="me">我</Pill> : null}

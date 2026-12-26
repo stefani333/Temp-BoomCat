@@ -35,7 +35,7 @@ export interface AtlasImages {
 /**
  * 创建图集加载器。加载失败时返回 null 图集，绘制方退回纯色占位，不影响对局。
  */
-export function loadAtlas(): AtlasImages {
+export function loadAtlas(onLoad?: () => void): AtlasImages {
   const images: AtlasImages = { a: null, b: null };
   if (typeof Image === 'undefined') return images;
   for (const key of ['a', 'b'] as const) {
@@ -44,6 +44,7 @@ export function loadAtlas(): AtlasImages {
       image.src = assetUrl(`visual/art/${key}.jpg`);
       image.onload = () => {
         images[key] = image;
+        onLoad?.();
       };
       image.onerror = () => {
         images[key] = null;

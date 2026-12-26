@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { io, type Socket } from 'socket.io-client';
 import { TableScreen, type PlayExtras, type VoteSnapshot } from '../screens/TableScreen';
 import { ResultScreen } from '../screens/ResultScreen';
@@ -43,6 +44,14 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const socketRef = useRef<Socket | null>(null);
   const roomRef = useRef<RoomView | null>(null);
   const viewRef = useRef<MultiplayerGameView | null>(null);
+  const epoch = useRef(0);
+  const actionRef = useRef<MultiplayerGameView | null>(null);
+  const [sending, setSending] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [snapshot, setSnapshot] = useState(0);
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
+  const identityRef = useRef('');
   const nicknameRef = useRef(loadNickname());
   const leavingRef = useRef(false);
   // 只在首次挂载时采用路由里的房间号，后续 URL 同步不会触发重复加入。
@@ -67,14 +76,52 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const [invitePrompt, setInvitePrompt] = useState<string | null>(null);
   const [joinError, setJoinError] = useState('');
 
-  const setRoomBoth = useCallback((next: RoomView | null) => {
-    roomRef.current = next;
-    setRoom(next);
+  const resetTable = useCallback(() => {
+    epoch.current++;
+    actionRef.current = null;
+    viewRef.current = null;
+    setSending(false);
+    setSyncing(false);
+    setView(null);
+    setEnded(null);
+    setFinalView(null);
+    setIntroDone(false);
   }, []);
 
+  const setRoomBoth = useCallback((next: RoomView | null) => {
+    const current = roomRef.current;
+    if (current && next) {
+      if (current.roomId !== next.roomId || next.roomVersion < current.roomVersion) return;
+    }
+    if (!next || next.status === 'closed' || next.status === 'dissolved'
+      || (next.status === 'waiting' && current?.status !== 'waiting')) resetTable();
+    roomRef.current = next;
+    setRoom(next);
+  }, [resetTable]);
+
+  const acceptView = useCallback((next: MultiplayerGameView, snapshot = false) => {
+    const room = roomRef.current;
+    const prev = viewRef.current;
+    if (!room || room.roomId !== next.roomId || next.myPlayerId !== identityRef.current) return;
+    if (!room.members.some(member => member.playerId === next.myPlayerId)) return;
+    if (!prev && next.roomVersion < room.roomVersion && next.phase !== 'finished') return;
+    if (next.phase === 'finished' && room.status === 'finished' && room.lastGame?.gameId !== next.gameId) return;
+    if (room.status !== 'playing' && room.status !== 'voting' && room.status !== 'finished') return;
+    if (room.status === 'finished' && next.phase !== 'finished') return;
+    if (next.gameId === room.lastGame?.gameId && room.status !== 'finished') return;
+    if (prev && (prev.gameId !== next.gameId || prev.stateVersion > next.stateVersion)) return;
+    if (prev && prev.stateVersion === next.stateVersion && !snapshot) return;
+    if (snapshot) setSnapshot(value => value + 1);
+    viewRef.current = next;
+    if (next.phase === 'finished') setFinalView(next);
+    setView(next);
+  }, []);
+
+  const toastTimer = useRef<number | undefined>(undefined);
   const showToast = useCallback((message: string) => {
+    window.clearTimeout(toastTimer.current);
     setToast(message);
-    window.setTimeout(() => setToast(current => (current === message ? '' : current)), 3200);
+    toastTimer.current = window.setTimeout(() => setToast(current => (current === message ? '' : current)), 3200);
   }, []);
 
   const emit = useCallback(
@@ -100,28 +147,33 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     [],
   );
 
-  const syncGuardRef = useRef(false);
+  const syncGuardRef = useRef<number | null>(null);
 
   const applySync = useCallback(
     (ack: SocketAck) => {
       if (!ack.ok) return false;
       const data = (ack.data ?? {}) as { room?: RoomView | null; game?: MultiplayerGameView | null };
-      if (data.room) setRoomBoth(data.room);
-      if (data.game) {
-        viewRef.current = data.game;
-        setView(data.game);
+      if (data.room === null) {
+        setRoomBoth(null);
+        navigate('/multiplayer', { replace: true });
+        return true;
       }
+      if (data.room) setRoomBoth(data.room);
+      if (data.game) acceptView(data.game, true);
       return true;
     },
-    [setRoomBoth],
+    [acceptView, setRoomBoth],
   );
 
   /** 超时后不假设失败：先拉取服务端权威房间状态，再决定提示与重试。 */
   const recoverFromTimeout = useCallback(async () => {
-    if (syncGuardRef.current) return;
-    syncGuardRef.current = true;
+    const generation = epoch.current;
+    if (syncGuardRef.current === generation) return;
+    syncGuardRef.current = generation;
+    setSyncing(true);
     try {
       const ack = await emit('room.sync', {}, SYNC_TIMEOUT_MS);
+      if (generation !== epoch.current) return;
       if (ack.ok) {
         applySync(ack);
         return;
@@ -133,7 +185,10 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       socket?.disconnect();
       socket?.connect();
     } finally {
-      syncGuardRef.current = false;
+      if (generation === epoch.current) {
+        syncGuardRef.current = null;
+        setSyncing(false);
+      }
     }
   }, [applySync, emit, showToast]);
 
@@ -147,11 +202,11 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       }
       showToast(ack.message ?? '操作失败');
       if (ack.resyncRequired || ack.code === 'STALE_STATE') {
-        void emit('room.sync');
+        void recoverFromTimeout();
       }
       return false;
     },
-    [emit, recoverFromTimeout, showToast],
+    [recoverFromTimeout, showToast],
   );
 
   const applyRoomAck = useCallback(
@@ -187,6 +242,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       try {
         const current = loadSession() ?? (await ensureGuest());
         if (disposed) return;
+        identityRef.current = current.guestId;
         saveSession(current);
         setSession(current);
         nicknameRef.current = loadNickname();
@@ -199,13 +255,22 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         });
         socketRef.current = socket;
 
-        socket.on('connect', () => setConnected(true));
-        socket.on('disconnect', () => setConnected(false));
+        let restored = false;
+        socket.on('disconnect', () => {
+          restored = false;
+          setConnected(false);
+          resetTable();
+        });
         socket.on('connect_error', () => {
           setConnection(state => (state === 'ready' ? state : 'error'));
           setError('无法连接联机服务，请确认服务端已启动');
         });
         socket.on('session.ready', () => {
+          setConnected(true);
+          // 重连时服务端先恢复绑定，再发 session.ready。离线期间房间可能已被解散。
+          if (roomRef.current && !restored) {
+            void recoverFromTimeout();
+          }
           setConnection('ready');
           setError('');
           const pending = pendingJoinRef.current;
@@ -223,43 +288,42 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
           }
         });
         socket.on('session.revoked', () => {
+          setRoomBoth(null);
           showToast('该游客已在其他页面连接，本页面已失去控制权');
         });
         socket.on('room.updated', (payload: { data?: { room?: RoomView } }) => {
-          if (payload?.data?.room) setRoomBoth(payload.data.room);
+          const next = payload?.data?.room;
+          if (!next || !next.members.some(member => member.playerId === current.guestId)) return;
+          restored = true;
+          setRoomBoth(next);
         });
         socket.on('room.dissolved', (payload: { data?: { room?: RoomView } }) => {
           if (payload?.data?.room) setRoomBoth(payload.data.room);
-          setView(null);
           showToast('房间已解散');
         });
         socket.on('room.closed', (payload: { data?: { room?: RoomView } }) => {
           if (payload?.data?.room) setRoomBoth(payload.data.room);
-          setView(null);
         });
         socket.on('room.removed', () => {
           setRoomBoth(null);
-          setView(null);
           showToast('你已被移出房间');
           navigate('/multiplayer', { replace: true });
         });
-        socket.on('vote.updated', (payload: { data?: { vote?: RoomView['vote'] } }) => {
-          setRoom(currentRoom =>
-            currentRoom ? { ...currentRoom, vote: payload?.data?.vote ?? null } : currentRoom,
-          );
-        });
-        socket.on('game.view', (payload: { data?: MultiplayerGameView }) => {
-          if (!payload?.data) return;
-          viewRef.current = payload.data;
-          setView(payload.data);
-          setFinalView(null);
-          setEnded(null);
-        });
-        socket.on('game.final_view', (payload: { data?: MultiplayerGameView }) => {
-          if (payload?.data) setFinalView(payload.data);
-        });
+        // room.updated 已包含同一版本的投票，单独的 vote.updated 不可覆盖更新的房间。
+        const receive = (payload: { data?: MultiplayerGameView }) => {
+          const next = payload?.data;
+          if (!next || disposed) return;
+          // 同一个 Socket 批次可含多次连续动作，逐版本提交给牌桌的布局副作用。
+          flushSync(() => acceptView(next));
+        };
+        socket.on('game.view', receive);
+        socket.on('game.final_view', receive);
         socket.on('game.ended', (payload: { data?: GameEndedPayload }) => {
-          if (payload?.data) setEnded(payload.data);
+          const end = payload?.data;
+          if (!end || end.room.roomId !== roomRef.current?.roomId
+            || end.gameId !== viewRef.current?.gameId) return;
+          setRoomBoth(end.room);
+          setEnded(end);
         });
         socket.on('server.time', (payload: { now?: number }) => {
           if (typeof payload?.now === 'number') setServerOffset(payload.now - Date.now());
@@ -274,10 +338,12 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     void boot();
     return () => {
       disposed = true;
+      epoch.current++;
+      window.clearTimeout(toastTimer.current);
       socket?.close();
       socketRef.current = null;
     };
-  }, [applyRoomAck, setRoomBoth, showToast]);
+  }, [acceptView, recoverFromTimeout, resetTable, setRoomBoth, showToast]);
 
   // URL 与真实房间状态保持一致：房间存在时地址始终是 /room/:code，刷新可恢复。
   useEffect(() => {
@@ -291,14 +357,23 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   // 对局已开始但本地暂无视图（例如刚刷新）时主动同步一次，避免空白牌桌。
   const syncedForRef = useRef('');
   useEffect(() => {
-    if (!room) return;
-    if (room.status !== 'playing' && room.status !== 'voting') return;
-    if (view) return;
-    const key = `${room.roomId}:${room.roomVersion}`;
+    if (!connected || !room || room.status !== 'playing' || view || syncing) return;
+    const generation = epoch.current;
+    const key = [generation, room.roomId, room.roomVersion].join(':');
     if (syncedForRef.current === key) return;
     syncedForRef.current = key;
-    void emit('room.sync');
-  }, [room, view, emit]);
+    void emit('room.sync').then(ack => {
+      if (generation !== epoch.current || viewRef.current) return;
+      if (!applySync(ack)) void recoverFromTimeout();
+    });
+  }, [connected, room, view, emit, syncing, applySync, recoverFromTimeout]);
+
+  // 终局通知与个人终局视图分开发送。断包时允许显示房间的权威摘要。
+  useEffect(() => {
+    if (room?.status !== 'finished' || finalView || !view) return;
+    const timer = window.setTimeout(finishIntro, SYNC_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [room?.status, finalView, view, finishIntro]);
 
   const me = session?.guestId ?? '';
 
@@ -398,12 +473,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       setBusy(true);
       try {
         const ack = await emit('room.rematch');
-        if (handleAck(ack)) {
-          applyRoomAck(ack);
-          setEnded(null);
-          setFinalView(null);
-          setView(null);
-        }
+        if (handleAck(ack)) applyRoomAck(ack);
       } finally {
         setBusy(false);
       }
@@ -415,9 +485,6 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     const current = roomRef.current;
     const resetToLobby = () => {
       setRoomBoth(null);
-      setView(null);
-      setFinalView(null);
-      setEnded(null);
       navigate('/multiplayer', { replace: true });
     };
     // 房间已解散/关闭或本地已无房间时，服务端已释放连接绑定，直接回到大厅。
@@ -443,6 +510,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       // 只有真正释放座位（等待/已结束状态退出）时才离开页面。
       if (next?.vote || next?.status === 'voting') {
         setRoomBoth(next);
+        if (roomRef.current?.status !== 'voting') return;
         showToast('对局中退出已转为解散投票，投票结束前你仍留在房间');
         return;
       }
@@ -505,16 +573,29 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const sendAction = useCallback(
     (action: Record<string, unknown>): boolean => {
       const current = viewRef.current;
-      if (!current || current.phase !== 'playing') return false;
+      if (!current || current !== view || current.phase !== 'playing' || current.isSpectator
+        || current.eliminated || roomRef.current?.status !== 'playing'
+        || !connected || busy || syncing || actionRef.current) return false;
+      if ((action.type === 'PLAY_CARD' || action.type === 'DRAW_CARD') && !current.canAct) return false;
+      actionRef.current = current;
+      setSending(true);
       void emit('game.action', {
         baseStateVersion: current.stateVersion,
         action,
-      }).then(ack => {
-        handleAck(ack);
+      }).then(async ack => {
+        if (actionRef.current !== current) return;
+        if (handleAck(ack) && viewRef.current?.stateVersion === current.stateVersion) {
+          // ACK 本身不解锁旧版本，也不产生动画。广播缺失时主动读回权威视图。
+          await recoverFromTimeout();
+        }
+        if (actionRef.current === current) {
+          actionRef.current = null;
+          setSending(false);
+        }
       });
       return true;
     },
-    [emit, handleAck],
+    [view, connected, busy, syncing, emit, handleAck, recoverFromTimeout],
   );
 
   const retrySession = () => {
@@ -568,6 +649,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     );
   }
 
+  const finishing = room?.status === 'finished' && view && !introDone && (!ended || finalView);
+  const result = room?.lastGame ?? ended?.result;
   const offlineMembers = room?.members.filter(member => !member.online && member.playerId !== me) ?? [];
   const vote: VoteSnapshot | null = room?.vote
     ? {
@@ -676,13 +759,20 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         />
       ) : null}
 
-      {room && (room.status === 'playing' || room.status === 'voting') ? (
+      {room && (room.status === 'playing' || room.status === 'voting' || finishing) ? (
         view ? (
           <TableScreen
+            key={view.gameId}
             view={view}
             meta={{
               roomCode: room.roomCode,
-              busy,
+              busy: busy || syncing || !connected || room.status === 'finished',
+              actionPending: sending,
+              snapshot,
+              finishing: Boolean(finishing),
+              onIntroDone: finishIntro,
+              spectator: view.isSpectator || view.eliminated,
+              ownerPlayerId: room.ownerPlayerId,
               reconnecting: !connected,
               serverOffset,
               vote,
@@ -703,6 +793,21 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             onInsertBomb={(index: number) => sendAction({ type: 'CHOOSE_BOMB_INSERT', index })}
             onAckFuture={() => sendAction({ type: 'ACK_SEE_FUTURE' })}
           />
+        ) : vote ? (
+          <section className="bc-page">
+            <h1 className="bc-title">解散投票进行中</h1>
+            {vote.entries.map(entry => (
+              <p key={entry.playerId}>{room.members.find(member => member.playerId === entry.playerId)?.nickname}
+                {entry.choice === 'pending' ? ' 等待投票' : entry.choice === 'approve' ? ' 同意' : ' 拒绝'}
+              </p>
+            ))}
+            {vote.entries.some(entry => entry.playerId === me && entry.choice === 'pending') && (
+              <div className="modal__actions">
+                <Button disabled={busy || !connected} onClick={() => void castVote('approve')}>同意解散</Button>
+                <Button disabled={busy || !connected} onClick={() => void castVote('reject')}>拒绝解散</Button>
+              </div>
+            )}
+          </section>
         ) : (
           <div className="bc-page" style={{ maxWidth: 560 }}>
             <section className="panel">
@@ -716,14 +821,15 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         )
       ) : null}
 
-      {room?.status === 'finished' ? (
+      {room?.status === 'finished' && !finishing ? (
         finalView ? (
           <ResultScreen
             view={finalView}
             roomCode={room.roomCode}
             multiplayer
             busy={busy}
-            abandoned={ended?.result.outcome === 'abandoned'}
+            disqualified={result?.winnerDisqualified}
+            abandoned={result?.outcome === 'abandoned'}
             onRestart={() => void rematch()}
             onReturnRoom={() => void rematch()}
             onLobby={() => void leaveRoom()}
@@ -732,15 +838,17 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         ) : (
           <div className="bc-page" style={{ maxWidth: 560 }}>
             <section className="panel">
-              <h1 className="bc-title">对局结束</h1>
+              <h1 className="bc-title">{result?.outcome === 'abandoned' ? '对局中止' : '对局结束'}</h1>
+              {result?.winnerDisqualified && <p>胜者离线，本局不计胜利</p>}
               <p className="hint" style={{ margin: '8px 0 16px' }}>
                 获胜者：
-                {room.members.find(member => member.playerId === ended?.result?.winnerPlayerId)?.nickname ?? '无'}
+                {room.members.find(member => member.playerId === result?.winnerPlayerId)?.nickname ?? '无'}
               </p>
               <div className="modal__actions">
                 <Button variant="primary" onClick={() => void rematch()}>
                   再来一局
                 </Button>
+                <Button onClick={() => void leaveRoom()} disabled={busy}>返回大厅</Button>
                 <Button variant="ghost" onClick={backHome}>
                   返回首页
                 </Button>
@@ -750,7 +858,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         )
       ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {toast ? <div className="toast" role="status">{toast}</div> : null}
     </>
   );
 }

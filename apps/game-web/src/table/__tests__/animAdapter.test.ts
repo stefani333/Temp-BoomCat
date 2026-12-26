@@ -1,6 +1,8 @@
 import { GameEngine, getGameView, type GameView } from '@bombcat/game-core';
 import { describe, expect, it } from 'vitest';
 import { AnimationQueue } from '../../visual/anim/lifecycle';
+import { buildScene } from '../canvas/scene';
+import { resultRanks } from '../settlement';
 import { planAnimations } from '../animAdapter';
 
 const HOST = 'player-a';
@@ -189,7 +191,9 @@ describe('AnimMeta 适配层', () => {
     const play = planOther.events.find((event) => event.type === 'play');
     expect(play).toBeTruthy();
     expect(play!.count).toBe(2);
-    expect(play!.cards).toHaveLength(0);
+    expect(play!.cards.map(card => card.cardId)).toEqual(pair.map(card => card.id));
+    expect(play!.cards.every(card => card.visibility === 'public')).toBe(true);
+    expect(planOther.events.filter(event => event.type === 'give').every(event => !event.cards.length)).toBe(true);
     const serialized = JSON.stringify(planOther);
     for (const id of hiddenIds) expect(serialized).not.toContain(id);
   });
@@ -229,8 +233,54 @@ describe('AnimMeta 适配层', () => {
     }
   });
 
-  it('淘汰按座位顺序、胜者来自服务端结果', () => {
-    const engine = createGame(4, 5);
+  it.each(['favor', 'comboTwo'])('%s 结算时仅接收方的动画持有新增手牌', kind => {
+    const engine = findGame(3, candidate => {
+      const hand = currentPlayer(candidate)!.hand;
+      return kind === 'favor' ? hand.some(c => c.type === 'favor')
+        : hand.some(c => c.cat && hand.filter(other => other.cat === c.cat).length >= 2);
+    });
+    const actor = currentPlayer(engine)!;
+    const [giver, observer] = engine.snapshot().players.filter(p => p.id !== actor.id);
+    const pair = actor.hand.find(c => c.cat && actor.hand.filter(other => other.cat === c.cat).length >= 2);
+    const cardIds = kind === 'favor'
+      ? [actor.hand.find(c => c.type === 'favor')!.id]
+      : actor.hand.filter(c => c.cat === pair!.cat).slice(0, 2).map(c => c.id);
+    const viewers = [actor.id, giver!.id, observer!.id];
+    const views = () => viewers.map(id => getGameView(engine, id));
+    let before = views();
+    expect(engine.apply({ type: 'PLAY_CARD', playerId: actor.id, cardIds, targetPlayerId: giver!.id }).ok).toBe(true);
+    while (engine.snapshot().pending) {
+      before = views();
+      const pending = before[0]!.pending!;
+      if (pending.awaiting === 'counter') {
+        expect(engine.apply({
+          type: 'RESPOND_COUNTER', playerId: pending.counterResponderId!, useNope: false,
+        }).ok).toBe(true);
+      } else {
+        expect(pending.awaiting).toBe('favorGive');
+        expect(engine.apply({
+          type: 'CHOOSE_FAVOR_CARD', playerId: giver!.id, cardId: giver!.hand[0]!.id,
+        }).ok).toBe(true);
+      }
+    }
+    const after = views();
+    const moved = after[0]!.myHand.find(card => giver!.hand.some(c => c.id === card.id))!;
+    expect(moved).toBeDefined();
+    after.forEach((view, i) => {
+      const plan = planAnimations(before[i]!, view);
+      const transfer = plan.events.find(event => event.type === 'give');
+      expect(transfer).toMatchObject({ sourcePlayerId: giver!.id, targetPlayerId: actor.id });
+      if (view.myPlayerId === actor.id) {
+        expect(transfer!.cards).toMatchObject([{ cardId: moved.id, visibility: 'self' }]);
+      } else {
+        expect(transfer!.cards).toEqual([]);
+        expect(JSON.stringify([view, plan, buildScene(view)])).not.toContain(JSON.stringify(moved.id));
+      }
+    });
+  });
+
+  it('淘汰按事件序号、胜者来自服务端结果', () => {
+    const engine = createGame(3, 5);
     const before = readonlyView(engine, HOST);
     const next = JSON.parse(JSON.stringify(before)) as GameView;
     next.stateVersion = before.stateVersion + 1;
@@ -240,14 +290,22 @@ describe('AnimMeta 适配层', () => {
     next.phase = 'finished';
     next.winnerPlayerId = next.players[0]?.id ?? null;
     next.winnerName = next.players[0]?.name ?? null;
+    expect(resultRanks(next).size).toBe(1);
+    for (const id of [IDS[2], IDS[1]]) {
+      const player = before.players.find(p => p.id === id)!;
+      next.events.push({
+        kind: 'elimination', seq: next.events.length + 1,
+        message: player.name + ' 没有拆除卡，被炸弹猫淘汰，全部卡牌移出本局',
+      });
+    }
+    expect([...resultRanks(next)]).toEqual([[HOST, 1], [IDS[2], 3], [IDS[1], 2]]);
 
     const plan = planAnimations(before, next);
     expect(plan.mode).toBe('incremental');
     const eliminated = plan.events.filter((event) => event.type === 'eliminate');
     expect(eliminated).toHaveLength(2);
     expect(eliminated.map((event) => event.sourcePlayerId)).toEqual([
-      before.players[1]?.id,
-      before.players[2]?.id,
+      IDS[2], IDS[1],
     ]);
     expect(eliminated.every((event) => event.keySequence && !event.skippable)).toBe(true);
     expect(eliminated.every((event) => event.cards.length === 0)).toBe(true);

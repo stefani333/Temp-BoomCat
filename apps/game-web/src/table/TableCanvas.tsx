@@ -8,7 +8,7 @@
  * 不订阅 socket、不读取引擎、不修改任何游戏状态。
  */
 
-import { useCallback, useEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { AudioScheduler } from '../visual/anim/audio';
 import { AnimationQueue } from '../visual/anim/lifecycle';
@@ -24,6 +24,9 @@ export interface TableCanvasProps {
   onToggleCard: (cardId: string) => void;
   onDraw: () => void;
   themeId?: number;
+  disabled?: boolean;
+  onDiscard?: () => void;
+  onIntroDone?: () => void;
   isSpectator?: boolean;
   offlinePlayerIds?: readonly string[];
 }
@@ -33,6 +36,9 @@ export function TableCanvas({
   selectedIds,
   onToggleCard,
   onDraw,
+  disabled = false,
+  onDiscard,
+  onIntroDone,
   themeId = 0,
   isSpectator = false,
   offlinePlayerIds = [],
@@ -46,19 +52,22 @@ export function TableCanvas({
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
 
   // 初始化渲染器、动画队列与音频调度器；卸载时统一清理 RAF、队列与音频
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let renderer: TableRenderer;
     try {
-      renderer = new TableRenderer(canvas, loadAtlas());
+      renderer = new TableRenderer(canvas, loadAtlas(() => renderer.renderNow()));
     } catch {
       return;
     }
     const audio = new AudioScheduler({ muted: false, lowFx: settings.lowFx });
     const queue = new AnimationQueue({
       onStart: (meta) => audio.startAnimation(meta),
-      onComplete: (meta) => audio.cancelAnimation(meta.id),
+      onComplete: (meta) => {
+        audio.cancelAnimation(meta.id);
+        if (meta.type === 'win') onIntroDone?.();
+      },
       onCancel: (meta) => audio.cancelAnimation(meta.id),
     });
     renderer.setSettings({ lowFx: settings.lowFx, flash: settings.flash });
@@ -81,20 +90,36 @@ export function TableCanvas({
     const resize = () => {
       const rect = host.getBoundingClientRect();
       renderer.resize(rect.width, rect.height);
+      if (!document.hidden) renderer.renderNow();
     };
-    resize();
-    renderer.start();
-    // 首帧同步绘制：即使页面在后台、rAF 被节流，也不留空白画布
-    renderer.renderNow();
+    const hide = () => {
+      renderer.stop();
+      queue.cancelAll();
+      audio.cancelAll();
+      renderer.setEffect(null);
+      lastEffectKey.current = null;
+      if (prevViewRef.current?.phase === 'finished') onIntroDone?.();
+    };
+    const resume = () => {
+      if (document.hidden) return hide();
+      resize();
+      renderer.start();
+    };
+    resume();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('resize', resize);
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(resize);
       observer.observe(host);
-    } else if (typeof window !== 'undefined') {
-      window.addEventListener('resize', resize);
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', resume);
       observer?.disconnect();
       if (typeof window !== 'undefined') window.removeEventListener('resize', resize);
       renderer.setFrameHook(null);
@@ -109,9 +134,9 @@ export function TableCanvas({
     };
     // 只在挂载时初始化；themeId 与设置变化通过下面的 effect 应用
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onIntroDone]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const renderer = rendererRef.current;
     const audio = audioRef.current;
     if (!renderer) return;
@@ -122,25 +147,39 @@ export function TableCanvas({
   }, [themeId, settings.lowFx, settings.flash]);
 
   // 视图切换：只有 stateVersion 恰好 +1 才播放动画；重连与版本跳跃直接建立新基线
-  useEffect(() => {
+  useLayoutEffect(() => {
     const queue = queueRef.current;
     const audio = audioRef.current;
-    if (!queue || !audio) return;
     const plan = planAnimations(prevViewRef.current, view);
     prevViewRef.current = view;
+    if (!queue || !audio || document.hidden) {
+      if (view.phase === 'finished') onIntroDone?.();
+      return;
+    }
+    if (plan.mode === 'duplicate') return;
     if (plan.mode === 'incremental') {
-      if (plan.events.length > 0) queue.enqueue(plan.events);
-    } else if (plan.mode === 'initial' || plan.mode === 'resync') {
+      queue.discardStale(meta => {
+        if (view.phase === 'finished') return false;
+        if (meta.type === 'turn') return meta.sourcePlayerId === view.currentPlayerId;
+        if (meta.type === 'seeFuture') return view.pending?.awaiting === 'seeFutureAck';
+        if (meta.visibility === 'self') return meta.cards.every(card => view.myHand.some(c => c.id === card.cardId));
+        return view.stateVersion - meta.stateVersion <= 3;
+      });
+      queue.enqueue(plan.events);
+    } else {
       queue.cancelAll();
       audio.cancelAll();
     }
-  }, [view]);
+    rendererRef.current?.setEffect(null);
+    lastEffectKey.current = null;
+    if (view.phase === 'finished' && !queue.isAnimating) onIntroDone?.();
+  }, [view, onIntroDone]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
     renderer.setScene(buildScene(view, { selectedIds, offlinePlayerIds, isSpectator }));
-    renderer.renderNow();
+    if (!document.hidden) renderer.renderNow();
   }, [view, selectedIds, offlinePlayerIds, isSpectator]);
 
   const handleClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
@@ -148,17 +187,23 @@ export function TableCanvas({
     if (!renderer) return;
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
     if (!hit) return;
+    if (hit.kind === 'discard') {
+      if (view.phase === 'playing') onDiscard?.();
+      return;
+    }
+    if (disabled || isSpectator || !view.canAct) return;
     if (hit.kind === 'draw') {
-      if (view.canAct) onDraw();
+      if (view.drawPileCount > 0) onDraw();
       return;
     }
     if (hit.kind !== 'card') return;
     const group = view.myHand.filter((card) => cardKey(card) === hit.id);
     if (group.length === 0) return;
     const next = group.find((card) => !selectedIds.includes(card.id));
+    audioRef.current?.selectionFeedback();
     if (next) onToggleCard(next.id);
     else group.forEach((card) => onToggleCard(card.id));
-  }, [view, selectedIds, onDraw, onToggleCard]);
+  }, [view, selectedIds, onDraw, onToggleCard, disabled, isSpectator, onDiscard]);
 
   const handleMove = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const renderer = rendererRef.current;
@@ -174,8 +219,11 @@ export function TableCanvas({
         className="bc-canvas__surface"
         aria-hidden="true"
         onClick={handleClick}
-        onMouseMove={handleMove}
-        onMouseLeave={() => rendererRef.current?.setHover(null)}
+        onPointerDown={handleMove}
+        onPointerMove={event => { if (event.pointerType === 'mouse') handleMove(event); }}
+        onPointerUp={() => rendererRef.current?.setHover(null)}
+        onPointerCancel={() => rendererRef.current?.setHover(null)}
+        onPointerLeave={() => rendererRef.current?.setHover(null)}
       />
     </div>
   );

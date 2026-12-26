@@ -252,9 +252,15 @@ try {
   await host.waitFor(async () => (await host.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '房主进入牌桌');
   await guest.waitFor(async () => (await guest.evaluate('Boolean(document.querySelector(".hand-zone"))')), 12_000, '客人进入牌桌');
 
-  const hostHand = await host.evaluate('document.querySelectorAll(".hand .card").length');
-  const guestHand = await guest.evaluate('document.querySelectorAll(".hand .card").length');
-  if (hostHand < 1 || guestHand < 1) throw new Error(`手牌渲染异常：host=${hostHand} guest=${guestHand}`);
+  // V8 由画布绘制，逐张手牌保留在可访问的 React 镜像列表。
+  const handCount = `(() => {
+    const canvas = document.querySelector('.bc-table-stage canvas');
+    if (!canvas?.width || !canvas.height || !canvas.getContext('2d')) return 0;
+    return document.querySelectorAll('[aria-label="我的手牌列表"] button').length;
+  })()`;
+  const hostHand = await host.evaluate(handCount);
+  const guestHand = await guest.evaluate(handCount);
+  if (hostHand !== 5 || guestHand !== 5) throw new Error(`手牌渲染异常：host=${hostHand} guest=${guestHand}`);
   log('双方手牌数量', hostHand, guestHand);
 
   log('房主离开触发解散投票');

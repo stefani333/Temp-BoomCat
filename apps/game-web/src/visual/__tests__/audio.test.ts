@@ -54,6 +54,22 @@ function createHarness(overrides: Partial<AudioSchedulerOptions> = {}) {
 }
 
 describe('音频调度器', () => {
+  it('起音与进度音效分开调度，播放回调只有音效名和动画 ID', () => {
+    const onPlay = vi.fn();
+    const harness = createHarness({ onPlay });
+    const meta: AnimMeta = {
+      ...makeMeta(0, [{ at: 0.9, sfx: 'tap' }]),
+      effect: 'draw',
+      cards: [{ cardId: 'private', key: 'attack', label: '攻击', visibility: 'self' }],
+    };
+    harness.scheduler.startAnimation(meta);
+    harness.advance(0);
+    expect(onPlay).toHaveBeenCalledWith('draw', meta.id);
+    harness.advance(900);
+    expect(onPlay).toHaveBeenCalledWith('tap', meta.id);
+    expect(JSON.stringify(onPlay.mock.calls)).not.toContain('private');
+  });
+
   it('按动画进度触发 cue，并用统一时钟而不是帧回调', () => {
     const harness = createHarness();
     const meta = makeMeta(0);

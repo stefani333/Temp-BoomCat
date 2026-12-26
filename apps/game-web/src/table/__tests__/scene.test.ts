@@ -67,6 +67,20 @@ describe('牌桌画面数据', () => {
     expect(scene.me.handCount).toBe(view.myHand.length);
   });
 
+  it('乱序和空座按自己的真实座号环排，同席头像跨视角一致', () => {
+    const engine = createGame(3);
+    const view = getGameView(engine, GUEST);
+    view.players.reverse();
+    const scene = buildScene(view);
+    expect(scene.me.id).toBe(GUEST);
+    expect(scene.opponents.map(p => p.seat)).toEqual([3, 1]);
+    const other = buildScene(getGameView(engine, HOST));
+    expect(other.opponents.find(p => p.id === THIRD)?.avatarIndex).toBe(scene.opponents[0]?.avatarIndex);
+    view.players = view.players.filter(p => p.id !== HOST);
+    expect(buildScene(view).opponents.map(p => p.seat)).toEqual([3]);
+    expect(buildScene(view, { isSpectator: true }).groups).toEqual([]);
+  });
+
   it('观战者没有手牌，所有玩家都进入对手列表', () => {
     const engine = createGame(3);
     const view = getGameView(engine, 'player-x');

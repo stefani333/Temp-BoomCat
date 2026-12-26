@@ -16,6 +16,8 @@ export type AnimEventType =
   | 'draw'
   | 'play'
   | 'counter'
+  | 'give'
+  | 'defuse'
   | 'favor'
   | 'seeFuture'
   | 'bomb'

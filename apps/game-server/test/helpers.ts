@@ -19,7 +19,13 @@ export interface SocketProbe {
 
 export function startServer(extraEnv: Record<string, string>): Promise<RunningServer> {
   let buffer = '';
-  const child = spawn(process.execPath, ['bootstrap.js'], {
+  // Windows 的 child.kill('SIGTERM') 会强制终止进程，无法运行 Midway 的退出钩子。
+  // 仅在测试子进程中桥接信号，仍由实际的退出处理器决定退出码。
+  const windows = process.platform === 'win32';
+  const args = windows
+    ? ['-e', "process.once('message', signal => process.emit(signal)); require('./bootstrap.js')"]
+    : ['bootstrap.js'];
+  const child = spawn(process.execPath, args, {
     cwd: serverDir,
     env: {
       ...process.env,
@@ -27,7 +33,7 @@ export function startServer(extraEnv: Record<string, string>): Promise<RunningSe
       BOMBCAT_SERVER_PORT: '0',
       ...extraEnv,
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: windows ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
   });
 
   return new Promise((resolve, reject) => {
@@ -75,7 +81,8 @@ export async function stopServer(
   if (server.child.exitCode !== null) {
     return server.child.exitCode;
   }
-  server.child.kill(signal);
+  if (server.child.connected && signal === 'SIGTERM') server.child.send(signal);
+  else server.child.kill(signal);
   return Promise.race([
     waitForExit(server.child),
     new Promise<number>(resolve => setTimeout(() => resolve(-1), 15_000)),

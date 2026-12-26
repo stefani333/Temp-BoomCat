@@ -8,7 +8,7 @@ import { TableRenderer } from '../canvas/renderer';
 import { buildScene } from '../canvas/scene';
 
 const KINDS = [
-  'deal', 'draw', 'play', 'turn', 'attack', 'skip', 'shuffle', 'favor', 'seeFuture',
+  'deal', 'draw', 'play', 'turn', 'attack', 'skip', 'shuffle', 'favor', 'give', 'seeFuture',
   'bomb', 'boom', 'nope', 'defuse', 'insert', 'win', 'clear', 'tap',
 ] as const;
 
