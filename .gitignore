@@ -8,3 +8,5 @@ logs/
 .env.local
 .env.*.local
 .tmp/
+.pnpm-store/
+.trae/
