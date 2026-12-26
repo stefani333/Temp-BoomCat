@@ -234,6 +234,15 @@ describe('炸弹猫与淘汰', () => {
     expect(eventText(stateOf(engine))).toContain('秘密放回');
   });
 
+  it('主动放弃拆除时准确记录淘汰原因', () => {
+    const engine = startGame(3);
+    setDrawPile(stateOf(engine), [makeCard('bomb'), makeCard('skip')]);
+    engine.apply({ type: 'DRAW_CARD', playerId: 'p1' });
+    expect(engine.apply({ type: 'RESOLVE_BOMB', playerId: 'p1', useDefuse: false }).ok).toBe(true);
+    expect(eventText(stateOf(engine))).toContain('放弃拆除');
+    expect(eventText(stateOf(engine))).not.toContain('没有拆除卡');
+  });
+
   it('没有拆除卡的玩家抽到炸弹猫即淘汰，手牌移出本局', () => {
     const engine = startGame(3);
     clearNopes(stateOf(engine));
@@ -245,6 +254,7 @@ describe('炸弹猫与淘汰', () => {
     engine.apply({ type: 'DRAW_CARD', playerId: 'p1' });
     expect(player(stateOf(engine), 'p1').alive).toBe(false);
     expect(player(stateOf(engine), 'p1').hand).toHaveLength(0);
+    expect(eventText(stateOf(engine))).toContain('没有拆除卡');
     expect(stateOf(engine).removedPile.some((c) => c.id === bomb.id)).toBe(true);
     expect(stateOf(engine).removedPile).toHaveLength(removedBefore + handSize + 1);
     expect(stateOf(engine).phase).toBe('playing');

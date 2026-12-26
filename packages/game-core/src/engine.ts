@@ -679,7 +679,7 @@ export class GameEngine {
       counterStack: [],
     };
     if (!hasDefuse) {
-      this.eliminateByBomb();
+      this.eliminateByBomb('没有拆除卡');
     }
     return { ok: true };
   }
@@ -693,7 +693,7 @@ export class GameEngine {
     const player = this.player(action.playerId);
     if (!player) return this.fail('玩家不存在');
     if (!action.useDefuse) {
-      this.eliminateByBomb();
+      this.eliminateByBomb('放弃拆除');
       return { ok: true };
     }
     const defuse = player.hand.find((c) => c.type === 'defuse');
@@ -705,7 +705,7 @@ export class GameEngine {
     return { ok: true };
   }
 
-  private eliminateByBomb(): void {
+  private eliminateByBomb(reason: '没有拆除卡' | '放弃拆除'): void {
     const pending = this.#state.pending;
     if (!pending || pending.kind !== 'bomb' || !pending.drawnBomb) return;
     const player = this.player(pending.sourcePlayerId);
@@ -714,7 +714,7 @@ export class GameEngine {
     player.hand = [];
     player.alive = false;
     this.#state.pending = null;
-    this.logEvent('elimination', `${player.name} 没有拆除卡，被炸弹猫淘汰，全部卡牌移出本局`);
+    this.logEvent('elimination', `${player.name} ${reason}，被炸弹猫淘汰，全部卡牌移出本局`);
     const alive = this.alivePlayers();
     if (alive.length <= 1) {
       this.finishGame(alive[0]?.id ?? null);
