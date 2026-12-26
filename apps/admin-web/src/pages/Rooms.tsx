@@ -1,6 +1,8 @@
+import { useDetail, Trace, CopyId } from '../components/Trace';
+import { param, useSavedFilters } from '../filters';
 import { useState } from 'react';
-import { api, type RoomDetail } from '../api';
-import { formatDateTime, ROOM_STATUS_LABELS, statusTone } from '../format';
+import { api } from '../api';
+import { GAME_STATUS_LABELS, formatDateTime, ROOM_STATUS_LABELS, statusTone } from '../format';
 import { useAsync } from '../hooks';
 import {
   Badge,
@@ -19,65 +21,45 @@ import {
   TextInput,
 } from '../components/ui';
 
-function initialParam(name: string): string {
-  if (typeof window === 'undefined') return '';
-  return new URLSearchParams(window.location.search).get(name) ?? '';
-}
-
-function toMs(value: string, endOfDay = false): number | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.getTime();
-}
-
 export function RoomsPage() {
-  const [code, setCode] = useState(initialParam('code'));
-  const [status, setStatus] = useState(initialParam('status'));
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [applied, setApplied] = useState({ code: initialParam('code'), status: initialParam('status'), from: '', to: '' });
-  const [selected, setSelected] = useState<RoomDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
-
+  const [code, setCode] = useState(param('code'));
+  const [status, setStatus] = useState(param('status'));
+  const [from, setFrom] = useState(param('from'));
+  const [to, setTo] = useState(param('to'));
+  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(param('page')) || 1));
+  const [applied, setApplied] = useState({ code, status, from, to });
+  useSavedFilters(applied, page);
+  const clearCutoff = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('cutoff');
+    history.replaceState(null, '', url);
+  };
+  const { selected, detailLoading, detailError, openDetail, closeDetail } = useDetail(api.room);
   const state = useAsync(
     () =>
       api.rooms({
         code: applied.code || undefined,
         status: applied.status || undefined,
-        from: toMs(applied.from),
-        to: toMs(applied.to, true),
+        from: applied.from || undefined,
+        to: (applied.to === param('to') && param('cutoff')) || applied.to || undefined,
         page,
         pageSize: 20,
       }),
     [applied, page]
   );
 
-  const openDetail = async (roomId: string) => {
-    setDetailLoading(true);
-    setDetailError('');
-    setSelected(null);
-    try {
-      setSelected(await api.room(roomId));
-    } catch (cause) {
-      setDetailError(cause instanceof Error ? cause.message : '加载房间详情失败');
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
   return (
     <>
       <PageHeader title="房间管理" description="只读查看房间状态、成员与投票；不提供解散、踢人或修改房主能力。" />
       <Panel>
+        {param('cutoff') && <SectionNote>概览快照截至 {formatDateTime(Number(param('cutoff')))}，重新查询可更新至所选日末。</SectionNote>}
         <FilterBar
           actions={
             <>
-              <Button variant="primary" onClick={() => { setPage(1); setApplied({ code: code.trim().toUpperCase(), status, from, to }); }}>
+              <Button variant="primary" onClick={() => { clearCutoff(); setPage(1); setApplied({ code: code.trim().toUpperCase(), status, from, to }); }}>
                 查询
               </Button>
-              <Button onClick={() => { setCode(''); setStatus(''); setFrom(''); setTo(''); setPage(1); setApplied({ code: '', status: '', from: '', to: '' }); }}>
+              <Button onClick={() => { setCode(''); setStatus(''); setFrom(''); setTo(''); clearCutoff(); setPage(1); setApplied({ code: '', status: '', from: '', to: '' }); }}>
                 重置
               </Button>
             </>
@@ -93,6 +75,7 @@ export function RoomsPage() {
               onChange={setStatus}
               options={[
                 { value: '', label: '全部状态' },
+                { value: 'active_game', label: '对局中（含投票）' },
                 ...Object.entries(ROOM_STATUS_LABELS).map(([value, label]) => ({ value, label })),
               ]}
             />
@@ -143,7 +126,7 @@ export function RoomsPage() {
         )}
       </Panel>
 
-      <Drawer title="房间详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={() => { setSelected(null); setDetailError(''); }}>
+      <Drawer title="房间详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={closeDetail}>
         {detailLoading ? <Loading label="加载详情" /> : null}
         {detailError ? <ErrorState message={detailError} /> : null}
         {selected ? (
@@ -151,7 +134,7 @@ export function RoomsPage() {
             <section className="detail-block">
               <h3>基本信息</h3>
               <ul className="kv-list">
-                <li><span>房间号</span><strong>{selected.code}</strong></li>
+                <li><span>房间号</span><strong><CopyId id={selected.code} /></strong></li>
                 <li><span>状态</span><strong>{ROOM_STATUS_LABELS[selected.status] ?? selected.status}</strong></li>
                 <li><span>房主</span><strong>{selected.hostNickname ?? '—'}</strong></li>
                 <li><span>人数</span><strong>{selected.playerCount}/{selected.targetPlayerCount}</strong></li>
@@ -175,7 +158,7 @@ export function RoomsPage() {
                     {selected.members.map(member => (
                       <tr key={member.playerId}>
                         <td>{member.seat}</td>
-                        <td>{member.nickname || '—'}</td>
+                        <td><Trace target="players" id={member.playerId}>{member.nickname || '—'}</Trace></td>
                         <td>{member.isReady ? '已准备' : '未准备'}</td>
                         <td>{member.online ? '在线' : '离线'}</td>
                         <td>{member.eliminated ? '已淘汰' : member.isSpectator ? '观战' : '在座'}</td>
@@ -223,8 +206,8 @@ export function RoomsPage() {
                   <tbody>
                     {selected.games.map(game => (
                       <tr key={game.gameId}>
-                        <td>{game.gameNo}</td>
-                        <td>{game.status}</td>
+                        <td><Trace target="games" id={game.gameId}>{game.gameNo}</Trace></td>
+                        <td>{GAME_STATUS_LABELS[game.status] ?? game.status}</td>
                         <td>{game.winnerNickname ?? '—'}</td>
                         <td>{game.participantCount}</td>
                         <td>{formatDateTime(game.createdAt)}</td>

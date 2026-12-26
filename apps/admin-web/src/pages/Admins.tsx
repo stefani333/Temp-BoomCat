@@ -64,6 +64,9 @@ export function AdminsPage() {
 
   const updateRole = (target: AdminUser) => {
     const role = roleDraft[target.adminId] ?? target.role;
+    if (role === target.role || !window.confirm(
+      '确认将 ' + target.username + ' 从「' + ROLE_LABELS[target.role] + '」改为「' + ROLE_LABELS[role] + '」？'
+    )) return;
     void run(`role-${target.adminId}`, async () => {
       await api.updateAdmin(target.adminId, { role });
       setMessage(`已更新 ${target.username} 的角色`);
@@ -72,6 +75,8 @@ export function AdminsPage() {
 
   const toggleStatus = (target: AdminUser) => {
     const status = target.status === 'active' ? 'disabled' : 'active';
+    const action = status === 'disabled' ? '停用' : '启用';
+    if (!window.confirm('确认' + action + '管理员 ' + target.username + '？')) return;
     void run(`status-${target.adminId}`, async () => {
       await api.updateAdmin(target.adminId, { status });
       setMessage(`已${status === 'active' ? '启用' : '停用'} ${target.username}`);
@@ -118,7 +123,7 @@ export function AdminsPage() {
             </Field>
           </div>
           <div className="form-actions">
-            <Button variant="primary" loading={busy === 'create'} onClick={() => void create()}>
+            <Button variant="primary" disabled={Boolean(busy)} loading={busy === 'create'} onClick={() => void create()}>
               创建
             </Button>
           </div>
@@ -184,6 +189,7 @@ export function AdminsPage() {
                     ) : (
                       <div className="row-actions">
                         <Button
+                          disabled={Boolean(busy) || (roleDraft[row.adminId] ?? row.role) === row.role}
                           loading={busy === `role-${row.adminId}`}
                           onClick={() => updateRole(row)}
                         >
@@ -191,6 +197,7 @@ export function AdminsPage() {
                         </Button>
                         <Button
                           variant={row.status === 'active' ? 'danger' : 'secondary'}
+                          disabled={Boolean(busy)}
                           loading={busy === `status-${row.adminId}`}
                           onClick={() => toggleStatus(row)}
                         >

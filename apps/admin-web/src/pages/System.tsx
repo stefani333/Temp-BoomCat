@@ -31,7 +31,7 @@ export function SystemPage() {
         </div>
         <div className="stat-card stat-card--static">
           <span className="stat-card__label">数据库</span>
-          <strong>{system.database}</strong>
+          <strong>{system.storageMode === 'memory' ? '内存模式，未使用数据库' : system.database}</strong>
           <span className="stat-card__hint">存储模式：{system.storageMode}</span>
         </div>
         <div className="stat-card stat-card--static">

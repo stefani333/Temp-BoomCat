@@ -1,3 +1,4 @@
+import { setAdminZone } from './format';
 import {
   createContext,
   useCallback,
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const result = await api.me();
+      setAdminZone(result.admin.timeZone);
       setAdmin(result.admin);
       setStatus('authenticated');
     } catch (error) {
@@ -58,17 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const result = await api.login(username, password);
+    setAdminZone(result.admin.timeZone);
     setAdmin(result.admin);
     setStatus('authenticated');
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await api.logout();
-    } finally {
-      setAdmin(null);
-      setStatus('anonymous');
-    }
+    await api.logout();
+    setAdmin(null);
+    setStatus('anonymous');
   }, []);
 
   const has = useCallback(

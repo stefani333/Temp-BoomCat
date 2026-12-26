@@ -1,7 +1,17 @@
+let dateFormatter: Intl.DateTimeFormat | undefined;
+
+export function setAdminZone(timeZone = 'Asia/Shanghai') {
+  dateFormatter = new Intl.DateTimeFormat('sv-SE', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+}
+
 export function formatDateTime(value: number | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
+  if (dateFormatter) return dateFormatter.format(date);
   const pad = (input: number) => String(input).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -64,6 +74,7 @@ export function statusTone(status: string): 'ok' | 'warn' | 'danger' | 'muted' {
 }
 
 export function toDateInput(date: Date): string {
+  if (dateFormatter) return dateFormatter.format(date);
   const pad = (input: number) => String(input).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

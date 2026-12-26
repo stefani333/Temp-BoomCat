@@ -18,11 +18,11 @@ function subscribe(handler: () => void): () => void {
 }
 
 function pathname(): string {
-  return window.location.pathname.replace(/\/+$/, '') || '/';
+  return (window.location.pathname.replace(/\/+$/, '') || '/') + window.location.search;
 }
 
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, pathname, () => '/');
+  return useSyncExternalStore(subscribe, pathname, () => '/').split('?')[0] || '/';
 }
 
 export function isActive(path: string, target: string): boolean {

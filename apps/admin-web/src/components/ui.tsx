@@ -132,6 +132,7 @@ export function FilterBar({ children, actions }: { children: ReactNode; actions?
       className="filter-bar"
       onSubmit={event => {
         event.preventDefault();
+        event.currentTarget.querySelector<HTMLButtonElement>('.filter-bar__actions .btn--primary')?.click();
       }}
     >
       <div className="filter-bar__fields">{children}</div>
@@ -185,6 +186,7 @@ export function DataTable<T>({
                 {column.title}
               </th>
             ))}
+            {onRowClick && <th>操作</th>}
           </tr>
         </thead>
         <tbody>
@@ -199,6 +201,10 @@ export function DataTable<T>({
                   {column.render(row)}
                 </td>
               ))}
+              {onRowClick && <td><button type="button" className="trace" onClick={e => {
+                e.stopPropagation();
+                onRowClick(row);
+              }}>查看详情</button></td>}
             </tr>
           ))}
         </tbody>

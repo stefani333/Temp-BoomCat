@@ -1,5 +1,7 @@
+import { param, useSavedFilters } from '../filters';
+import { useDetail, CopyId } from '../components/Trace';
 import { useState } from 'react';
-import { api, downloadAuditCsv, type AuditLog } from '../api';
+import { api, downloadAuditCsv } from '../api';
 import { useAuth } from '../auth';
 import { formatDateTime, RESULT_LABELS, statusTone } from '../format';
 import { useAsync } from '../hooks';
@@ -20,22 +22,18 @@ import {
   TextInput,
 } from '../components/ui';
 
-function toMs(value: string, endOfDay = false): number | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.getTime();
-}
-
 export function AuditLogsPage() {
   const { has } = useAuth();
-  const [eventType, setEventType] = useState('');
-  const [result, setResult] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [applied, setApplied] = useState({ eventType: '', result: '', from: '', to: '' });
-  const [selected, setSelected] = useState<AuditLog | null>(null);
-  const [detailError, setDetailError] = useState('');
+  const [eventType, setEventType] = useState(param('eventType'));
+  const [result, setResult] = useState(param('result'));
+  const [from, setFrom] = useState(param('from'));
+  const [to, setTo] = useState(param('to'));
+  const [adminId, setAdminId] = useState(param('adminId'));
+  const [snapshot, setSnapshot] = useState<number>();
+  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(param('page')) || 1));
+  const [applied, setApplied] = useState({ adminId, eventType, result, from, to });
+  useSavedFilters(applied, page);
+  const { selected, detailLoading, detailError, openDetail, closeDetail } = useDetail(api.auditLog);
   const [exportMessage, setExportMessage] = useState('');
   const [exporting, setExporting] = useState(false);
 
@@ -44,33 +42,29 @@ export function AuditLogsPage() {
       api.auditLogs({
         eventType: applied.eventType || undefined,
         result: applied.result || undefined,
-        from: toMs(applied.from),
-        to: toMs(applied.to, true),
+        snapshot,
+        adminId: applied.adminId || undefined,
+        from: applied.from || undefined,
+        to: applied.to || undefined,
         page,
         pageSize: 20,
       }),
-    [applied, page]
+    [applied, page, snapshot]
   );
 
-  const openDetail = async (id: string) => {
-    setDetailError('');
-    try {
-      setSelected(await api.auditLog(id));
-    } catch (cause) {
-      setSelected(null);
-      setDetailError(cause instanceof Error ? cause.message : '加载审计详情失败');
-    }
-  };
-
   const exportCsv = async () => {
+    if (!from || !to || from > to || Date.parse(to) - Date.parse(from) >= 31 * 86400000) {
+      setExportMessage('请选择完整的起止日期，最多 31 个自然日。');
+      return;
+    }
+    if (!window.confirm(['确认导出审计日志？', from + ' 至 ' + to, adminId.trim() || '全部管理员',
+      eventType.trim() || '全部事件', result || '全部结果', '最多导出前 5000 条，导出操作会被记录。'].join('\n'))) return;
     setExporting(true);
     setExportMessage('');
     try {
       await downloadAuditCsv({
-        eventType: applied.eventType || undefined,
-        result: applied.result || undefined,
-        from: applied.from ? new Date(`${applied.from}T00:00:00`).toISOString() : undefined,
-        to: applied.to ? new Date(`${applied.to}T23:59:59`).toISOString() : undefined,
+        adminId: adminId.trim() || undefined, eventType: eventType.trim() || undefined,
+        result: result || undefined, from, to,
       });
       setExportMessage('审计日志已导出，导出行为已写入审计记录。');
     } catch (cause) {
@@ -84,7 +78,7 @@ export function AuditLogsPage() {
     <>
       <PageHeader
         title="审计日志"
-        description="保留 90 天；仅记录安全事件与敏感查询，不记录密码、令牌或 Cookie。"
+        description="保留 90 天。翻页固定查询快照，重新查询获取最新记录。导出按表单条件，须选择日期，最多 31 天、5000 条。"
         actions={
           has('audit.export') ? (
             <Button variant="primary" loading={exporting} onClick={() => void exportCsv()}>
@@ -100,17 +94,23 @@ export function AuditLogsPage() {
         <FilterBar
           actions={
             <>
-              <Button variant="primary" onClick={() => { setPage(1); setApplied({ eventType: eventType.trim(), result, from, to }); }}>
+              <Button variant="primary" onClick={() => { setSnapshot(undefined); setExportMessage(''); setPage(1); setApplied({ adminId: adminId.trim(), eventType: eventType.trim(), result, from, to }); }}>
                 查询
               </Button>
-              <Button onClick={() => { setEventType(''); setResult(''); setFrom(''); setTo(''); setPage(1); setApplied({ eventType: '', result: '', from: '', to: '' }); }}>
+              <Button onClick={() => { setEventType(''); setResult(''); setFrom(''); setTo(''); setAdminId(''); setSnapshot(undefined); setExportMessage(''); setPage(1); setApplied({ adminId: '', eventType: '', result: '', from: '', to: '' }); }}>
                 重置
               </Button>
             </>
           }
         >
+          <Field label="管理员 ID">
+            <TextInput value={adminId} onChange={e => setAdminId(e.target.value)} placeholder="完整管理员 ID" />
+          </Field>
           <Field label="事件类型">
-            <TextInput value={eventType} onChange={event => setEventType(event.target.value)} placeholder="例如 auth.login.success" />
+            <input className="input" list="events" value={eventType} onChange={e => setEventType(e.target.value)} placeholder="选择或输入事件" />
+            <datalist id="events">
+              {Object.entries({'auth.login.success':'登录成功','auth.login.failure':'登录失败','auth.login.locked':'登录锁定','auth.logout':'退出','admin.created':'新建管理员','admin.role.changed':'角色变更','admin.status.changed':'状态变更','access.denied':'访问被拒','data.read.sensitive':'敏感查询','audit.export':'导出日志'}).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+            </datalist>
           </Field>
           <Field label="结果">
             <Select
@@ -162,19 +162,21 @@ export function AuditLogsPage() {
               page={state.data?.page ?? 1}
               pageSize={state.data?.pageSize ?? 20}
               total={state.data?.total ?? 0}
-              onChange={setPage}
+              onChange={next => { setSnapshot(state.data?.snapshot); setPage(next); }}
             />
           </>
         )}
       </Panel>
 
-      <Drawer title="审计详情" open={Boolean(selected) || Boolean(detailError)} onClose={() => { setSelected(null); setDetailError(''); }}>
+      <Drawer title="审计详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={closeDetail}>
+        {detailLoading && <Loading label="加载审计详情" />}
         {detailError ? <ErrorState message={detailError} /> : null}
         {selected ? (
           <>
             <ul className="kv-list">
               <li><span>日志 ID</span><strong>{selected.id}</strong></li>
               <li><span>时间</span><strong>{formatDateTime(selected.createdAt)}</strong></li>
+              <li><span>管理员 ID</span><strong>{selected.adminId ? <CopyId id={selected.adminId} /> : '—'}</strong></li>
               <li><span>操作者</span><strong>{selected.actorUsername ?? '系统'}</strong></li>
               <li><span>事件类型</span><strong><code>{selected.eventType}</code></strong></li>
               <li><span>目标</span><strong>{selected.targetType ?? '—'}{selected.targetId ? ` / ${selected.targetId}` : ''}</strong></li>

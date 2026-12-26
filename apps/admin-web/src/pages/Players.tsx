@@ -1,6 +1,8 @@
+import { useDetail, Trace, CopyId } from '../components/Trace';
+import { param, useSavedFilters } from '../filters';
 import { useState } from 'react';
-import { api, type PlayerDetail } from '../api';
-import { formatDateTime, formatNumber, ROOM_STATUS_LABELS } from '../format';
+import { api } from '../api';
+import { GAME_STATUS_LABELS, formatDateTime, formatNumber, ROOM_STATUS_LABELS } from '../format';
 import { useAsync } from '../hooks';
 import {
   Badge,
@@ -18,46 +20,25 @@ import {
   TextInput,
 } from '../components/ui';
 
-function toMs(value: string, endOfDay = false): number | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.getTime();
-}
-
 export function PlayersPage() {
-  const [keyword, setKeyword] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [applied, setApplied] = useState({ keyword: '', from: '', to: '' });
-  const [selected, setSelected] = useState<PlayerDetail | null>(null);
-  const [detailError, setDetailError] = useState('');
-  const [detailLoading, setDetailLoading] = useState(false);
-
+  const [keyword, setKeyword] = useState(param('keyword'));
+  const [from, setFrom] = useState(param('from'));
+  const [to, setTo] = useState(param('to'));
+  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(param('page')) || 1));
+  const [applied, setApplied] = useState({ keyword, from, to });
+  useSavedFilters(applied, page);
+  const { selected, detailLoading, detailError, openDetail, closeDetail } = useDetail(api.player);
   const state = useAsync(
     () =>
       api.players({
         keyword: applied.keyword || undefined,
-        from: toMs(applied.from),
-        to: toMs(applied.to, true),
+        from: applied.from || undefined,
+        to: applied.to || undefined,
         page,
         pageSize: 20,
       }),
     [applied, page]
   );
-
-  const openDetail = async (playerId: string) => {
-    setDetailLoading(true);
-    setDetailError('');
-    setSelected(null);
-    try {
-      setSelected(await api.player(playerId));
-    } catch (cause) {
-      setDetailError(cause instanceof Error ? cause.message : '加载玩家详情失败');
-    } finally {
-      setDetailLoading(false);
-    }
-  };
 
   return (
     <>
@@ -131,7 +112,7 @@ export function PlayersPage() {
         )}
       </Panel>
 
-      <Drawer title="玩家详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={() => { setSelected(null); setDetailError(''); }}>
+      <Drawer title="玩家详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={closeDetail}>
         {detailLoading ? <Loading label="加载详情" /> : null}
         {detailError ? <ErrorState message={detailError} /> : null}
         {selected ? (
@@ -139,7 +120,7 @@ export function PlayersPage() {
             <section className="detail-block">
               <h3>基本身份</h3>
               <ul className="kv-list">
-                <li><span>玩家标识</span><strong><code>{selected.playerId}</code></strong></li>
+                <li><span>玩家标识</span><strong><CopyId id={selected.playerId} /></strong></li>
                 <li>
                   <span>最近昵称</span>
                   <strong>{selected.nickname ?? '暂无昵称记录'}</strong>
@@ -183,7 +164,7 @@ export function PlayersPage() {
                   <tbody>
                     {selected.rooms.map(room => (
                       <tr key={room.roomId}>
-                        <td>{room.code}</td>
+                        <td><Trace target="rooms" id={room.roomId}>{room.code}</Trace></td>
                         <td>{ROOM_STATUS_LABELS[room.status] ?? room.status}</td>
                         <td>{room.seat}</td>
                         <td>{room.nickname || '—'}</td>
@@ -205,9 +186,9 @@ export function PlayersPage() {
                   <tbody>
                     {selected.games.map(game => (
                       <tr key={game.gameId}>
-                        <td>{game.roomCode}</td>
-                        <td>{game.gameNo}</td>
-                        <td>{game.status}</td>
+                        <td><Trace target="rooms" id={game.roomId}>{game.roomCode}</Trace></td>
+                        <td><Trace target="games" id={game.gameId}>{game.gameNo}</Trace></td>
+                        <td>{GAME_STATUS_LABELS[game.status] ?? game.status}</td>
                         <td>{game.seat}</td>
                         <td>{game.winner ? '获胜' : '—'}</td>
                         <td>{formatDateTime(game.endedAt)}</td>

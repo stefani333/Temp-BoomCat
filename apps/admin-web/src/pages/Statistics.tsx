@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { param } from '../filters';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { formatDuration, GAME_STATUS_LABELS, ROOM_STATUS_LABELS } from '../format';
 import { useAsync } from '../hooks';
@@ -15,11 +16,18 @@ import {
 } from '../components/ui';
 
 export function StatisticsPage() {
-  const [range, setRange] = useState('30d');
-  const state = useAsync(() => api.statistics({ range }), [range]);
+  const [range, setRange] = useState(param('range') || '30d');
+  const [from, setFrom] = useState(param('from'));
+  const [to, setTo] = useState(param('to'));
+  const [custom, setCustom] = useState<{ from: string; to: string } | undefined>(range === 'custom' && from && to ? { from, to } : undefined);
+  useEffect(() => {
+    const params = new URLSearchParams({ range, ...custom });
+    history.replaceState(null, '', '/statistics?' + params);
+  }, [custom, range]);
+  const state = useAsync(() => api.statistics(custom ?? { range }), [range, custom]);
 
-  if (state.loading) return <Loading label="加载统计数据" />;
-  if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />;
+  if (state.loading && !state.data) return <Loading label="加载统计数据" />;
+  if (state.error) return <ErrorState message={state.error} onRetry={() => { setCustom(undefined); setRange('30d'); state.reload(); }} />;
   if (!state.data) return null;
   const { daily, roomSizeDistribution, gameStatusDistribution, range: meta } = state.data;
 
@@ -27,20 +35,24 @@ export function StatisticsPage() {
     <>
       <PageHeader
         title="数据统计"
-        description={`统计口径：仅使用数据库现有业务数据；时区 ${meta.timeZone}`}
+        description={`统计口径：最多查询 366 天，对局保留 90 天；时区 ${meta.timeZone}`}
         actions={
           <div className="toolbar">
             <Select
               ariaLabel="统计时间范围"
               value={range}
-              onChange={setRange}
+              onChange={value => { setFrom(''); setTo(''); setCustom(undefined); setRange(value); }}
               options={[
+                ...(custom ? [{ value: 'custom', label: '自定义' }] : []),
                 { value: '7d', label: '最近 7 天' },
                 { value: '30d', label: '最近 30 天' },
                 { value: '90d', label: '最近 90 天' },
               ]}
             />
-            <Button onClick={state.reload}>刷新</Button>
+            <input type="date" className="input" aria-label="统计起日" value={from} onChange={e => setFrom(e.target.value)} />
+            <input type="date" className="input" aria-label="统计止日" min={from} value={to} onChange={e => setTo(e.target.value)} />
+            <Button disabled={!from || !to || from > to || Date.parse(to) - Date.parse(from) >= 366 * 86400000} onClick={() => { setRange('custom'); setCustom({ from, to }); }}>按日期查询</Button>
+            <Button loading={state.loading} onClick={state.reload}>刷新</Button>
           </div>
         }
       />
@@ -90,7 +102,7 @@ export function StatisticsPage() {
       <div className="grid-2">
         <Panel title="房间人数分布">
           <BarChart
-            title="按开局时在座人数"
+            title="按房间快照中的玩家人数"
             items={roomSizeDistribution.map(bucket => ({
               label: `${bucket.key} 人`,
               value: bucket.count,
@@ -116,6 +128,7 @@ export function StatisticsPage() {
               <th>新建房间</th>
               <th>开局数</th>
               <th>完成数</th>
+              <th>中止数</th>
               <th>完成率</th>
               <th>平均时长</th>
             </tr>
@@ -127,6 +140,7 @@ export function StatisticsPage() {
                 <td>{point.roomsCreated}</td>
                 <td>{point.gamesStarted}</td>
                 <td>{point.gamesFinished}</td>
+                <td>{point.gamesAbandoned}</td>
                 <td>{point.completionRate === null ? '—' : `${(point.completionRate * 100).toFixed(1)}%`}</td>
                 <td>{formatDuration(point.averageDurationMs)}</td>
               </tr>

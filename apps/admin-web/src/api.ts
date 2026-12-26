@@ -4,6 +4,7 @@ export const API_BASE = '/api/admin/v1';
 export type AdminRole = 'super_admin' | 'operator' | 'viewer';
 
 export interface AdminProfile {
+  timeZone?: string;
   adminId: string;
   username: string;
   displayName: string;
@@ -41,6 +42,7 @@ export interface DailyPoint {
   roomsCreated: number;
   gamesStarted: number;
   gamesFinished: number;
+  gamesAbandoned: number;
   completionRate: number | null;
   averageDurationMs: number | null;
 }
@@ -275,7 +277,7 @@ export const api = {
   game: (id: string) => request<GameDetail>(`/games/${encodeURIComponent(id)}`),
 
   auditLogs: (params: Record<string, string | number | undefined>) =>
-    request<PageResult<AuditLog>>(`/audit-logs${query(params)}`),
+    request<PageResult<AuditLog> & { snapshot: number }>(`/audit-logs${query(params)}`),
   auditLog: (id: string) => request<AuditLog>(`/audit-logs/${encodeURIComponent(id)}`),
 
   system: () => request<SystemInfo>('/system'),
@@ -292,7 +294,7 @@ export const api = {
 };
 
 /** 审计日志导出：带会话请求，失败时抛出可读错误，不把内容写入页面。 */
-export async function downloadAuditCsv(params: { from?: string; to?: string; eventType?: string; result?: string }): Promise<void> {
+export async function downloadAuditCsv(params: { adminId?: string; from?: string; to?: string; eventType?: string; result?: string }): Promise<void> {
   const response = await fetch(`${API_BASE}/audit-logs/export${query(params)}`, {
     credentials: 'include',
   });

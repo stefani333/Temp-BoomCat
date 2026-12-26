@@ -1,3 +1,7 @@
+import { Fragment, useState } from 'react';
+import { Search } from './Trace';
+import { studio } from '../studio';
+import { Brand, NavIcon } from '../studio/Brand';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth';
 import { isActive, navigate } from '../router';
@@ -32,38 +36,53 @@ function BrandMark() {
 
 export function Layout({ path, children }: { path: string; children: ReactNode }) {
   const { admin, logout, has } = useAuth();
+  const [compact, setCompact] = useState(false);
+  const group = (path: string) => {
+    if (['/admins', '/roles'].includes(path)) return '账号与权限';
+    if (['/audit-logs', '/system'].includes(path)) return '安全与系统';
+    if (path === '/statistics') return '数据分析';
+    return '日常运营';
+  };
   const visible = NAV_ITEMS.filter(item => has(item.permission));
   return (
-    <div className="shell">
+    <div className={compact ? 'shell compact' : 'shell'}>
       <aside className="sidebar">
         <div className="sidebar__brand">
-          <BrandMark />
+          {studio ? <Brand /> : <BrandMark />}
           <div>
             <strong>BOMB CAT</strong>
             <span>管理后台</span>
           </div>
         </div>
         <nav aria-label="后台导航">
-          {visible.map(item => (
+          {visible.map((item, index) => (
+            <Fragment key={item.path}>
+            {studio && (!index || group(visible[index - 1]!.path) !== group(item.path)) &&
+              <span className="nav-group">{group(item.path)}</span>}
             <button
-              key={item.path}
+              title={item.label} aria-label={item.label}
               type="button"
               className={`nav-item${isActive(path, item.path) ? ' is-active' : ''}`}
               aria-current={isActive(path, item.path) ? 'page' : undefined}
               onClick={() => navigate(item.path)}
             >
-              {item.label}
+              {studio && <NavIcon path={item.path} />}<span>{item.label}</span>
             </button>
+            </Fragment>
           ))}
         </nav>
         <div className="sidebar__foot">
-          <span>只读优先 · 操作留痕</span>
+          {studio && <button className="nav-toggle" type="button" aria-expanded={!compact}
+            onClick={() => setCompact(!compact)}>{compact ? '展开' : '收起导航'}</button>}
+          <span>时间按 {admin?.timeZone ?? 'Asia/Shanghai'} 显示</span>
         </div>
       </aside>
       <div className="main">
         <header className="topbar">
-          <span className="topbar__title">炸弹猫咪后台管理系统</span>
+          <span className="topbar__title">{studio ? <>炸弹猫咪　/　<b>{path === '/dashboard' ? '运营概览' : visible.find(item => isActive(path, item.path))?.label ?? '管理后台'}</b></> : '炸弹猫咪后台管理系统'}</span>
+          {studio && <Search />}
           <div className="topbar__account">
+            {studio && <span className="avatar" aria-hidden="true">{(admin?.displayName || admin?.username)?.slice(0,1).toUpperCase()}</span>}
             <span>
               {admin?.displayName ?? admin?.username}
               <em>{admin ? ROLE_LABELS[admin.role] ?? admin.role : ''}</em>
@@ -71,7 +90,9 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
             <Button
               variant="ghost"
               onClick={() => {
-                void logout().then(() => navigate('/login', { replace: true }));
+                void logout().then(() => navigate('/login', { replace: true })).catch(() => {
+                  window.alert('未能确认服务端会话已退出，请检查网络并重试。');
+                });
               }}
             >
               退出登录

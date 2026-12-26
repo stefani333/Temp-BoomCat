@@ -1,3 +1,5 @@
+import { studio } from '../studio';
+import { Brand } from '../studio/Brand';
 import { useState } from 'react';
 import { ApiError } from '../api';
 import { useAuth } from '../auth';
@@ -32,12 +34,13 @@ export function LoginPage() {
     <div className="login">
       <div className="login__card">
         <div className="login__brand">
-          <span className="login__mark" aria-hidden="true" />
+          {studio ? <Brand /> : <span className="login__mark" aria-hidden="true" />}
           <div>
             <strong>BOMB CAT</strong>
-            <p>管理后台</p>
+            <p>{studio ? '炸弹猫咪管理后台' : '管理后台'}</p>
           </div>
         </div>
+        {studio && <h1>管理员登录</h1>}
         <form
           onSubmit={event => {
             event.preventDefault();

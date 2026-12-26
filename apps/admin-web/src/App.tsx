@@ -69,7 +69,7 @@ export function App() {
   ) : !has(route.permission) ? (
     <ForbiddenState />
   ) : (
-    <RouteComponent />
+    <RouteComponent key={window.location.search} />
   );
 
   return (

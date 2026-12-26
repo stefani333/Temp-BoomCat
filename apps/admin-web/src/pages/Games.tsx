@@ -1,5 +1,7 @@
+import { useDetail, Trace, CopyId } from '../components/Trace';
+import { param, useSavedFilters } from '../filters';
 import { useState } from 'react';
-import { api, type GameDetail } from '../api';
+import { api } from '../api';
 import { formatDateTime, formatDuration, GAME_STATUS_LABELS, statusTone } from '../format';
 import { useAsync } from '../hooks';
 import {
@@ -18,68 +20,36 @@ import {
   Select,
   TextInput,
 } from '../components/ui';
-
-function initialParam(name: string): string {
-  if (typeof window === 'undefined') return '';
-  return new URLSearchParams(window.location.search).get(name) ?? '';
-}
-
-function toMs(value: string, endOfDay = false): number | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.getTime();
-}
-
-interface PublicEvent {
-  seq?: number;
-  kind?: string;
-  message?: string;
-}
+interface PublicEvent { seq?: number; kind?: string; message?: string }
 
 export function GamesPage() {
-  const [roomCode, setRoomCode] = useState(initialParam('roomCode'));
-  const [gameId, setGameId] = useState(initialParam('gameId'));
-  const [status, setStatus] = useState(initialParam('status'));
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [applied, setApplied] = useState({
-    roomCode: initialParam('roomCode'),
-    gameId: initialParam('gameId'),
-    status: initialParam('status'),
-    from: '',
-    to: '',
-  });
-  const [selected, setSelected] = useState<GameDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
-
+  const [roomCode, setRoomCode] = useState(param('roomCode'));
+  const [gameId, setGameId] = useState(param('gameId'));
+  const [status, setStatus] = useState(param('status'));
+  const [from, setFrom] = useState(param('from'));
+  const [to, setTo] = useState(param('to'));
+  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(param('page')) || 1));
+  const [applied, setApplied] = useState({ roomCode, gameId, status, from, to });
+  useSavedFilters(applied, page);
+  const clearCutoff = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('cutoff');
+    history.replaceState(null, '', url);
+  };
+  const { selected, detailLoading, detailError, openDetail, closeDetail } = useDetail(api.game);
   const state = useAsync(
     () =>
       api.games({
         roomCode: applied.roomCode || undefined,
         gameId: applied.gameId || undefined,
         status: applied.status || undefined,
-        from: toMs(applied.from),
-        to: toMs(applied.to, true),
+        from: applied.from || undefined,
+        to: (applied.to === param('to') && param('cutoff')) || applied.to || undefined,
         page,
         pageSize: 20,
       }),
     [applied, page]
   );
-
-  const openDetail = async (id: string) => {
-    setDetailLoading(true);
-    setDetailError('');
-    setSelected(null);
-    try {
-      setSelected(await api.game(id));
-    } catch (cause) {
-      setDetailError(cause instanceof Error ? cause.message : '加载对局详情失败');
-    } finally {
-      setDetailLoading(false);
-    }
-  };
 
   const events = Array.isArray(selected?.publicEvents)
     ? (selected?.publicEvents as PublicEvent[])
@@ -89,13 +59,14 @@ export function GamesPage() {
     <>
       <PageHeader title="对局管理" description="只读查看对局结果、参与者与公开事件；不提供过程回放与动作载荷。" />
       <Panel>
+        {param('cutoff') && <SectionNote>概览快照截至 {formatDateTime(Number(param('cutoff')))}，重新查询可更新至所选日末。</SectionNote>}
         <FilterBar
           actions={
             <>
-              <Button variant="primary" onClick={() => { setPage(1); setApplied({ roomCode: roomCode.trim().toUpperCase(), gameId: gameId.trim(), status, from, to }); }}>
+              <Button variant="primary" onClick={() => { clearCutoff(); setPage(1); setApplied({ roomCode: roomCode.trim().toUpperCase(), gameId: gameId.trim(), status, from, to }); }}>
                 查询
               </Button>
-              <Button onClick={() => { setRoomCode(''); setGameId(''); setStatus(''); setFrom(''); setTo(''); setPage(1); setApplied({ roomCode: '', gameId: '', status: '', from: '', to: '' }); }}>
+              <Button onClick={() => { setRoomCode(''); setGameId(''); setStatus(''); setFrom(''); setTo(''); clearCutoff(); setPage(1); setApplied({ roomCode: '', gameId: '', status: '', from: '', to: '' }); }}>
                 重置
               </Button>
             </>
@@ -163,7 +134,7 @@ export function GamesPage() {
         )}
       </Panel>
 
-      <Drawer title="对局详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={() => { setSelected(null); setDetailError(''); }}>
+      <Drawer title="对局详情" open={Boolean(selected) || detailLoading || Boolean(detailError)} onClose={closeDetail}>
         {detailLoading ? <Loading label="加载详情" /> : null}
         {detailError ? <ErrorState message={detailError} /> : null}
         {selected ? (
@@ -171,8 +142,8 @@ export function GamesPage() {
             <section className="detail-block">
               <h3>基本信息</h3>
               <ul className="kv-list">
-                <li><span>对局 ID</span><strong><code>{selected.gameId}</code></strong></li>
-                <li><span>房间</span><strong>{selected.roomCode}</strong></li>
+                <li><span>对局 ID</span><strong><CopyId id={selected.gameId} /></strong></li>
+                <li><span>房间</span><strong><Trace target="rooms" id={selected.roomId}>{selected.roomCode}</Trace></strong></li>
                 <li><span>局号</span><strong>{selected.gameNo}</strong></li>
                 <li><span>状态</span><strong>{GAME_STATUS_LABELS[selected.status] ?? selected.status}</strong></li>
                 <li><span>胜者</span><strong>{selected.winnerNickname ?? '—'}</strong></li>
@@ -195,7 +166,7 @@ export function GamesPage() {
                     {selected.participants.map(participant => (
                       <tr key={participant.playerId}>
                         <td>{participant.seat}</td>
-                        <td>{participant.nickname || '—'}</td>
+                        <td><Trace target="players" id={participant.playerId}>{participant.nickname || '—'}</Trace></td>
                         <td><code>{participant.playerId.slice(0, 8)}…</code></td>
                       </tr>
                     ))}
