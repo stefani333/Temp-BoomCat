@@ -4,6 +4,7 @@
   "private": true,
   "packageManager": "pnpm@11.27.0",
   "scripts": {
+    "smoke:watch": "node deploy/scripts/player-admin-smoke.cjs",
     "dev": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/game-web dev",
     "build": "pnpm -r build",
     "test": "pnpm --filter @bombcat/game-core build && pnpm --filter @bombcat/room-core build && pnpm --filter @bombcat/game-core test && pnpm --filter @bombcat/room-core test && pnpm --filter @bombcat/game-server test && pnpm --filter @bombcat/game-web test && pnpm --filter @bombcat/admin-web test",
