@@ -54,6 +54,8 @@ export function createDataSourceOptions(): DataSourceOptions {
         DEFAULT_CONNECT_TIMEOUT_MS
       ),
       max: parsePositiveInteger(process.env.BOMBCAT_DB_POOL_MAX, DEFAULT_POOL_MAX),
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
     },
   };
 }

@@ -1,4 +1,5 @@
 import type { DataSource } from 'typeorm';
+import type { DatabaseService } from '../service/database.service';
 import type {
   AdminAuditQuery,
   AdminAuditRecord,
@@ -95,10 +96,31 @@ function rowToAudit(row: Record<string, unknown>): AdminAuditRecord {
 
 /** PostgreSQL 后台只读仓储。所有查询只返回后台需要的公开字段。 */
 export class TypeOrmAdminStore implements AdminStore {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource | null,
+    private readonly databaseService?: DatabaseService
+  ) {}
+
+  /**
+   * 统一取连接入口。运行时经由 DatabaseService 按需取连接，避免连接池重建后
+   * 继续使用已销毁的 DataSource；仅测试会直接注入固定 DataSource。
+   */
+  private async withDataSource<T>(work: (dataSource: DataSource) => Promise<T>, retryRead = false): Promise<T> {
+    if (this.databaseService) {
+      return this.databaseService.run(work, retryRead);
+    }
+    if (!this.dataSource) {
+      throw new Error('数据源尚未初始化');
+    }
+    return work(this.dataSource);
+  }
 
   private async rows<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-    return this.dataSource.query(sql, params) as Promise<T[]>;
+    return this.withDataSource(async dataSource => dataSource.query(sql, params) as Promise<T[]>);
+  }
+
+  private async readRows<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return this.withDataSource(async dataSource => dataSource.query(sql, params) as Promise<T[]>, true);
   }
 
   async createAdmin(record: AdminUserRecord): Promise<void> {
@@ -125,19 +147,19 @@ export class TypeOrmAdminStore implements AdminStore {
   }
 
   async findAdminById(adminId: string): Promise<AdminUserRecord | null> {
-    const rows = await this.rows(`SELECT * FROM admin_users WHERE id = $1`, [adminId]);
+    const rows = await this.readRows(`SELECT * FROM admin_users WHERE id = $1`, [adminId]);
     return rows[0] ? rowToAdmin(rows[0]) : null;
   }
 
   async findAdminByUsername(username: string): Promise<AdminUserRecord | null> {
-    const rows = await this.rows(`SELECT * FROM admin_users WHERE lower(username) = lower($1)`, [
+    const rows = await this.readRows(`SELECT * FROM admin_users WHERE lower(username) = lower($1)`, [
       username,
     ]);
     return rows[0] ? rowToAdmin(rows[0]) : null;
   }
 
   async listAdmins(): Promise<AdminUserRecord[]> {
-    const rows = await this.rows(`SELECT * FROM admin_users ORDER BY created_at ASC`);
+    const rows = await this.readRows(`SELECT * FROM admin_users ORDER BY created_at ASC`);
     return rows.map(rowToAdmin);
   }
 
@@ -194,7 +216,7 @@ export class TypeOrmAdminStore implements AdminStore {
   }
 
   async findAdminSessionByTokenHash(tokenHash: string): Promise<AdminSessionRecord | null> {
-    const rows = await this.rows(`SELECT * FROM admin_sessions WHERE token_hash = $1`, [tokenHash]);
+    const rows = await this.readRows(`SELECT * FROM admin_sessions WHERE token_hash = $1`, [tokenHash]);
     return rows[0] ? rowToSession(rows[0]) : null;
   }
 
@@ -241,7 +263,7 @@ export class TypeOrmAdminStore implements AdminStore {
 
   async findAdminAuditById(id: string): Promise<AdminAuditRecord | null> {
     if (!/^\d+$/.test(id)) return null;
-    const rows = await this.rows(`SELECT * FROM admin_audit_logs WHERE id = $1::bigint`, [id]);
+    const rows = await this.readRows(`SELECT * FROM admin_audit_logs WHERE id = $1::bigint`, [id]);
     return rows[0] ? rowToAudit(rows[0]) : null;
   }
 
@@ -252,6 +274,9 @@ export class TypeOrmAdminStore implements AdminStore {
     const clauses: string[] = [];
     const params: unknown[] = [];
     if (query.adminId) {
+      if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(query.adminId)) {
+        return { clause: 'WHERE FALSE', params };
+      }
       params.push(query.adminId);
       clauses.push(`admin_id = $${params.length}::uuid`);
     }
@@ -307,7 +332,7 @@ export class TypeOrmAdminStore implements AdminStore {
     limit: number
   ): Promise<AdminAuditRecord[]> {
     const { clause, params } = this.auditWhere(query);
-    const rows = await this.rows(
+    const rows = await this.readRows(
       `SELECT * FROM admin_audit_logs ${clause}
        ORDER BY created_at ASC, id ASC
        LIMIT $${params.length + 1}`,
@@ -317,9 +342,10 @@ export class TypeOrmAdminStore implements AdminStore {
   }
 
   async purgeAdminAuditBefore(cutoff: number): Promise<number> {
-    const result: unknown = await this.dataSource.query(
-      `DELETE FROM admin_audit_logs WHERE created_at < $1 RETURNING id`,
-      [new Date(cutoff)]
+    const result: unknown = await this.withDataSource(dataSource =>
+      dataSource.query(`DELETE FROM admin_audit_logs WHERE created_at < $1 RETURNING id`, [
+        new Date(cutoff),
+      ])
     );
     if (Array.isArray(result) && Array.isArray(result[0])) return (result[0] as unknown[]).length;
     return Array.isArray(result) ? result.length : 0;
@@ -614,7 +640,9 @@ export class TypeOrmAdminStore implements AdminStore {
       params.push(query.code.toUpperCase());
       clauses.push(`r.code = $${params.length}`);
     }
-    if (query.status) {
+    if (query.status === 'active_game') {
+      clauses.push("r.status IN ('playing', 'voting')");
+    } else if (query.status) {
       params.push(query.status);
       clauses.push(`r.status = $${params.length}`);
     }
@@ -877,6 +905,7 @@ function mergeTrend(
       roomsCreated: roomMap.get(date) ?? 0,
       gamesStarted: gameMap.get(date) ?? 0,
       gamesFinished: done,
+      gamesAbandoned: ended - done,
       completionRate: ended === 0 ? null : done / ended,
       averageDurationMs: avg === null || avg === undefined ? null : Math.round(number(avg)),
     };

@@ -66,7 +66,7 @@ export class AdminRuntime {
             this.multiplayerService.store as MemoryStore,
             () => this.multiplayerService.clock.now()
           )
-        : new TypeOrmAdminStore(await this.databaseService.getInitializedDataSource());
+        : new TypeOrmAdminStore(null, this.databaseService);
     const service = new AdminService({
       store,
       clock: this.multiplayerService.clock,

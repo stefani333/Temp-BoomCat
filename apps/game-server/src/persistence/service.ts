@@ -59,8 +59,9 @@ export class PersistenceService {
     if (this.modeValue === 'memory') {
       return new MemoryStore();
     }
-    const dataSource = await this.databaseService.getInitializedDataSource();
-    return new TypeOrmStore(dataSource);
+    // 启动期确认数据库可用；连接池由 DatabaseService 统一持有，仓储不再长期持有 DataSource 实例。
+    await this.databaseService.getInitializedDataSource();
+    return new TypeOrmStore(null, this.databaseService);
   }
 
   async close(): Promise<void> {

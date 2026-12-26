@@ -1,4 +1,5 @@
 import { DataSource, EntityManager } from 'typeorm';
+import type { DatabaseService } from '../service/database.service';
 import { GameActionEntity, GameEntity, GuestEntity, GuestSessionEntity, RoomEntity } from '../entities';
 import {
   StaleGameVersionError,
@@ -337,15 +338,30 @@ class TypeOrmTransaction implements TransactionContext {
 
 /** PostgreSQL 实现：房间写入使用行锁 + 版本条件更新，动作幂等依赖数据库唯一键。 */
 export class TypeOrmStore implements Store {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource | null,
+    private readonly databaseService?: DatabaseService
+  ) {}
 
-  async transaction<T>(work: (tx: TransactionContext) => Promise<T>): Promise<T> {
-    return this.dataSource.transaction(async manager => work(new TypeOrmTransaction(manager)));
+  /**
+   * 统一取连接入口。
+   * 运行时必须经由 DatabaseService 按需取连接，避免连接池重建后仍使用已销毁的实例；
+   * 仅测试会直接注入固定 DataSource。
+   */
+  private async withDataSource<T>(work: (dataSource: DataSource) => Promise<T>, retryRead = false): Promise<T> {
+    if (this.databaseService) {
+      return this.databaseService.run(work, retryRead);
+    }
+    if (!this.dataSource) {
+      throw new Error('数据源尚未初始化');
+    }
+    return work(this.dataSource);
   }
 
-  private tx(): TypeOrmTransaction {
-    // 只读查询也走短事务，避免在连接池外直接使用 manager。
-    return new TypeOrmTransaction(this.dataSource.manager);
+  async transaction<T>(work: (tx: TransactionContext) => Promise<T>): Promise<T> {
+    return this.withDataSource(dataSource =>
+      dataSource.transaction(async manager => work(new TypeOrmTransaction(manager)))
+    );
   }
 
   async lockRoom(roomId: string): Promise<RoomRecord | null> {
@@ -357,11 +373,15 @@ export class TypeOrmStore implements Store {
   }
 
   async findRoom(roomId: string): Promise<RoomRecord | null> {
-    return this.tx().findRoom(roomId);
+    return this.withDataSource(async dataSource =>
+      new TypeOrmTransaction(dataSource.manager).findRoom(roomId)
+    );
   }
 
   async findRoomByCode(code: string): Promise<RoomRecord | null> {
-    return this.tx().findRoomByCode(code);
+    return this.withDataSource(async dataSource =>
+      new TypeOrmTransaction(dataSource.manager).findRoomByCode(code)
+    );
   }
 
   async insertRoom(record: RoomRecord): Promise<void> {
@@ -405,7 +425,9 @@ export class TypeOrmStore implements Store {
     playerId: string,
     reqId: string
   ): Promise<GameActionRecord | null> {
-    return this.tx().findAction(gameId, playerId, reqId);
+    return this.withDataSource(async dataSource =>
+      new TypeOrmTransaction(dataSource.manager).findAction(gameId, playerId, reqId)
+    );
   }
 
   async insertAction(record: GameActionRecord): Promise<boolean> {
@@ -413,18 +435,22 @@ export class TypeOrmStore implements Store {
   }
 
   private async rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
-    return this.dataSource.query(sql, params);
+    return this.withDataSource(async dataSource => dataSource.query(sql, params) as Promise<T[]>);
+  }
+
+  private async readRows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return this.withDataSource(async dataSource => dataSource.query(sql, params) as Promise<T[]>, true);
   }
 
   async listRecoverableRooms(): Promise<RoomRecord[]> {
-    const rows = await this.rows<RoomEntity>(
+    const rows = await this.readRows<RoomEntity>(
       `SELECT * FROM rooms WHERE status IN ('waiting', 'playing', 'voting', 'finished') ORDER BY created_at ASC`
     );
     return rows.map(toRoomRecord);
   }
 
   async listDueVoteRooms(now: number): Promise<RoomRecord[]> {
-    const rows = await this.rows<RoomEntity>(
+    const rows = await this.readRows<RoomEntity>(
       `SELECT * FROM rooms
        WHERE status = 'voting' AND vote_deadline_at IS NOT NULL AND vote_deadline_at <= to_timestamp($1 / 1000.0)
        ORDER BY vote_deadline_at ASC`,
@@ -434,14 +460,14 @@ export class TypeOrmStore implements Store {
   }
 
   async listCleanupCandidateRooms(): Promise<RoomRecord[]> {
-    const rows = await this.rows<RoomEntity>(
+    const rows = await this.readRows<RoomEntity>(
       `SELECT * FROM rooms WHERE status IN ('waiting', 'finished', 'dissolved') AND closed_at IS NULL ORDER BY created_at ASC`
     );
     return rows.map(toRoomRecord);
   }
 
   async findPlayingGameByRoom(roomId: string): Promise<GameRecord | null> {
-    const rows = await this.rows<GameEntity>(
+    const rows = await this.readRows<GameEntity>(
       `SELECT * FROM games WHERE room_id = $1 AND status = 'playing' LIMIT 1`,
       [roomId]
     );
@@ -449,7 +475,7 @@ export class TypeOrmStore implements Store {
   }
 
   async findLatestGameByRoom(roomId: string): Promise<GameRecord | null> {
-    const rows = await this.rows<GameEntity>(
+    const rows = await this.readRows<GameEntity>(
       `SELECT * FROM games WHERE room_id = $1 ORDER BY game_no DESC LIMIT 1`,
       [roomId]
     );
@@ -457,19 +483,19 @@ export class TypeOrmStore implements Store {
   }
 
   async listPlayingGames(): Promise<GameRecord[]> {
-    const rows = await this.rows<GameEntity>(
+    const rows = await this.readRows<GameEntity>(
       `SELECT * FROM games WHERE status = 'playing' ORDER BY created_at ASC`
     );
     return rows.map(toGameRecord);
   }
 
   async findGame(gameId: string): Promise<GameRecord | null> {
-    const rows = await this.rows<GameEntity>(`SELECT * FROM games WHERE id = $1`, [gameId]);
+    const rows = await this.readRows<GameEntity>(`SELECT * FROM games WHERE id = $1`, [gameId]);
     return rows[0] ? toGameRecord(rows[0]) : null;
   }
 
   async listRoomsByGuest(guestId: string): Promise<RoomRecord[]> {
-    const rows = await this.rows<RoomEntity>(
+    const rows = await this.readRows<RoomEntity>(
       `SELECT * FROM rooms
        WHERE closed_at IS NULL AND snapshot->'state'->'players' @> $1::jsonb
        ORDER BY created_at DESC`,
@@ -479,14 +505,16 @@ export class TypeOrmStore implements Store {
   }
 
   async createGuest(record: GuestRecord): Promise<void> {
-    await this.dataSource.query(
-      `INSERT INTO guests (id, status, created_at, last_seen_at) VALUES ($1, $2, $3, $3)`,
-      [record.id, record.status, new Date(record.createdAt)]
+    await this.withDataSource(dataSource =>
+      dataSource.query(
+        `INSERT INTO guests (id, status, created_at, last_seen_at) VALUES ($1, $2, $3, $3)`,
+        [record.id, record.status, new Date(record.createdAt)]
+      )
     );
   }
 
   async findGuest(guestId: string): Promise<GuestRecord | null> {
-    const rows = await this.rows<GuestEntity>(`SELECT * FROM guests WHERE id = $1`, [guestId]);
+    const rows = await this.readRows<GuestEntity>(`SELECT * FROM guests WHERE id = $1`, [guestId]);
     const row = rows[0];
     return row
       ? {
@@ -498,23 +526,25 @@ export class TypeOrmStore implements Store {
   }
 
   async createSession(record: GuestSessionRecord): Promise<void> {
-    await this.dataSource.query(
-      `INSERT INTO guest_sessions (id, guest_id, token_hash, created_at, expires_at, revoked_at, last_seen_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        record.id,
-        record.guestId,
-        record.tokenHash,
-        new Date(record.createdAt),
-        new Date(record.expiresAt),
-        date(record.revokedAt),
-        new Date(record.lastSeenAt),
-      ]
+    await this.withDataSource(dataSource =>
+      dataSource.query(
+        `INSERT INTO guest_sessions (id, guest_id, token_hash, created_at, expires_at, revoked_at, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          record.id,
+          record.guestId,
+          record.tokenHash,
+          new Date(record.createdAt),
+          new Date(record.expiresAt),
+          date(record.revokedAt),
+          new Date(record.lastSeenAt),
+        ]
+      )
     );
   }
 
   async findSessionByTokenHash(tokenHash: string): Promise<GuestSessionRecord | null> {
-    const rows = await this.rows<GuestSessionEntity>(
+    const rows = await this.readRows<GuestSessionEntity>(
       `SELECT * FROM guest_sessions WHERE token_hash = $1 LIMIT 1`,
       [tokenHash]
     );
@@ -522,25 +552,31 @@ export class TypeOrmStore implements Store {
   }
 
   async touchSession(sessionId: string, at: number): Promise<void> {
-    await this.dataSource.query(`UPDATE guest_sessions SET last_seen_at = $2 WHERE id = $1`, [
-      sessionId,
-      new Date(at),
-    ]);
+    await this.withDataSource(dataSource =>
+      dataSource.query(`UPDATE guest_sessions SET last_seen_at = $2 WHERE id = $1`, [
+        sessionId,
+        new Date(at),
+      ])
+    );
   }
 
   async touchGuest(guestId: string, at: number): Promise<void> {
-    await this.dataSource.query(`UPDATE guests SET last_seen_at = $2 WHERE id = $1`, [
-      guestId,
-      new Date(at),
-    ]);
+    await this.withDataSource(dataSource =>
+      dataSource.query(`UPDATE guests SET last_seen_at = $2 WHERE id = $1`, [
+        guestId,
+        new Date(at),
+      ])
+    );
   }
 
   async deleteExpiredGames(before: number): Promise<number> {
-    const result: any = await this.dataSource.query(
-      `DELETE FROM games
-       WHERE status IN ('finished', 'abandoned') AND ended_at IS NOT NULL AND ended_at < $1
-       RETURNING id`,
-      [new Date(before)]
+    const result: any = await this.withDataSource(dataSource =>
+      dataSource.query(
+        `DELETE FROM games
+         WHERE status IN ('finished', 'abandoned') AND ended_at IS NOT NULL AND ended_at < $1
+         RETURNING id`,
+        [new Date(before)]
+      )
     );
     // TypeORM 对带 RETURNING 的 DELETE 返回 [rows, affected]，这里统一取删除行数。
     if (Array.isArray(result) && Array.isArray(result[0])) {
@@ -550,7 +586,9 @@ export class TypeOrmStore implements Store {
   }
 
   async close(): Promise<void> {
-    if (this.dataSource.isInitialized) {
+    // 运行时的连接池由 DatabaseService 统一持有与销毁，仓储关闭时不重复销毁。
+    if (this.databaseService) return;
+    if (this.dataSource?.isInitialized) {
       await this.dataSource.destroy();
     }
   }
