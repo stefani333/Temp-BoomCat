@@ -1,3 +1,4 @@
+import { formatDay, dayStart, resolveTimeZone } from './time';
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
 import { AppError, toApiError } from '../common/errors';
@@ -197,7 +198,7 @@ export class AdminController {
     const now = Date.now();
     const fromRaw = query.from;
     const toRaw = query.to;
-    const to = toRaw === undefined || toRaw === '' ? now : this.parseTime(toRaw);
+    const to = toRaw === undefined || toRaw === '' ? now : this.parseTime(toRaw, true);
     const from =
       fromRaw === undefined || fromRaw === ''
         ? to - defaultDays * 24 * 60 * 60 * 1000
@@ -218,12 +219,21 @@ export class AdminController {
       if (!days) {
         throw new AppError('INVALID_ARGUMENT', '时间范围只支持 7d、30d 或 90d', { httpStatus: 400 });
       }
-      return this.parseRange({}, days);
+      const to = Date.now();
+      const zone = resolveTimeZone(process.env.BOMBCAT_ADMIN_TZ);
+      return { from: dayStart(formatDay(to, zone), zone, 1 - days), to };
     }
     return this.parseRange(query);
   }
 
-  private parseTime(value: unknown): number {
+  private parseTime(value: unknown, end = false): number {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      if (!Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+        throw new AppError('INVALID_ARGUMENT', '日期无效', { httpStatus: 400 });
+      }
+      const zone = resolveTimeZone(process.env.BOMBCAT_ADMIN_TZ);
+      return end ? dayStart(value, zone, 1) - 1 : dayStart(value, zone);
+    }
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     if (typeof value === 'string') {
       const numeric = Number(value);
@@ -236,9 +246,9 @@ export class AdminController {
     throw new AppError('INVALID_ARGUMENT', '时间参数不合法', { httpStatus: 400 });
   }
 
-  private optionalTime(value: unknown): number | undefined {
+  private optionalTime(value: unknown, end = false): number | undefined {
     if (value === undefined || value === '') return undefined;
-    return this.parseTime(value);
+    return this.parseTime(value, end);
   }
 
   // ===== 认证 =====
@@ -260,7 +270,7 @@ export class AdminController {
         requestId: this.requestId(),
       });
       this.setAuthCookies(result.sessionToken, result.csrfToken, service.sessionTtlMs);
-      this.send({ admin: result.admin, expiresAt: result.expiresAt });
+      this.send({ admin: { ...result.admin, timeZone: service.timeZone }, expiresAt: result.expiresAt });
     });
   }
 
@@ -284,6 +294,7 @@ export class AdminController {
       const principal = await this.requirePrincipal(service);
       this.send({
         admin: {
+          timeZone: service.timeZone,
           adminId: principal.adminId,
           username: principal.username,
           displayName: principal.displayName,
@@ -331,7 +342,7 @@ export class AdminController {
         await service.listPlayers(principal, {
           ...query,
           from: this.optionalTime(query.from),
-          to: this.optionalTime(query.to),
+          to: this.optionalTime(query.to, true),
         })
       );
     });
@@ -359,7 +370,7 @@ export class AdminController {
         await service.listRooms(principal, {
           ...query,
           from: this.optionalTime(query.from),
-          to: this.optionalTime(query.to),
+          to: this.optionalTime(query.to, true),
         })
       );
     });
@@ -387,7 +398,7 @@ export class AdminController {
         await service.listGames(principal, {
           ...query,
           from: this.optionalTime(query.from),
-          to: this.optionalTime(query.to),
+          to: this.optionalTime(query.to, true),
         })
       );
     });
@@ -411,17 +422,17 @@ export class AdminController {
       const service = await this.service();
       await this.enforceIp(service);
       const principal = await this.requirePrincipal(service, 'audit.read');
-      this.send(
-        await service.listAudit(
+      const snapshot = Math.min(Date.now() - 1, this.optionalTime(query.snapshot) ?? Date.now());
+      const result = await service.listAudit(
           principal,
           {
             ...query,
             from: this.optionalTime(query.from),
-            to: this.optionalTime(query.to),
+            to: Math.min(snapshot, this.optionalTime(query.to, true) ?? snapshot),
           },
           this.auditContext()
-        )
-      );
+        );
+      this.send({ ...result, snapshot });
     });
   }
 
@@ -435,7 +446,8 @@ export class AdminController {
         principal,
         {
           from: this.optionalTime(query.from),
-          to: this.optionalTime(query.to),
+          to: this.optionalTime(query.to, true),
+          adminId: typeof query.adminId === 'string' ? query.adminId : undefined,
           eventType: typeof query.eventType === 'string' ? query.eventType : undefined,
           result: typeof query.result === 'string' ? query.result : undefined,
         },

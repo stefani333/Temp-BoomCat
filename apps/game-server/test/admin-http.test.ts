@@ -399,6 +399,16 @@ describe('后台 HTTP 接口安全与只读查询', () => {
     expect(text).toContain('storageMode');
   });
 
+  it('翻页时忽略查询本身新增的审计记录', async () => {
+    const read = async (query: string) => (await json(await adminFetch(server.baseUrl,
+      '/api/admin/v1/audit-logs?' + query, { session: root }))).data;
+    const first = await read('pageSize=1');
+    expect(first.snapshot).toBeGreaterThan(0);
+    const next = await read('pageSize=1&page=2&snapshot=' + first.snapshot);
+    expect(next.total).toBe(first.total);
+    expect(next.items[0].id).not.toBe(first.items[0].id);
+  });
+
   it('审计详情可读取且不包含认证凭据', async () => {
     const audit = await adminFetch(server.baseUrl, '/api/admin/v1/audit-logs?pageSize=1', {
       session: root,

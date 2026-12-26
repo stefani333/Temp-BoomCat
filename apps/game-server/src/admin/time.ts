@@ -1,20 +1,26 @@
 /** 按指定时区枚举日期，避免 UTC 与本地日期错位。 */
 export function enumerateDays(from: number, to: number, timeZone: string, maxDays = 400): string[] {
+  const start = Date.parse(formatDay(from, timeZone));
+  const end = Date.parse(formatDay(to, timeZone));
   const result: string[] = [];
-  const endDay = formatDay(to, timeZone);
-  let cursor = from;
-  let last: string | null = null;
-  for (let index = 0; index < maxDays; index += 1) {
-    const day = formatDay(cursor, timeZone);
-    if (day !== last) {
-      result.push(day);
-      last = day;
-    }
-    if (day >= endDay) break;
-    cursor += 24 * 60 * 60 * 1000;
+  for (let day = start; day <= end && result.length < maxDays; day += 86400000) {
+    result.push(new Date(day).toISOString().slice(0, 10));
   }
-  if (result.length === 0) result.push(endDay);
   return result;
+}
+
+/** 通过日期边界定位当地午夜，兼容夏令时切换。 */
+export function dayStart(date: string, zone: string, shift = 0) {
+  const day = Date.parse(date) + shift * 86400000;
+  const target = new Date(day).toISOString().slice(0, 10);
+  let low = day - 86400000;
+  let high = day + 86400000;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (formatDay(mid, zone) < target) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 /** 按指定时区把毫秒时间戳格式化为 YYYY-MM-DD。 */

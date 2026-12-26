@@ -793,7 +793,7 @@ export class AdminService {
 
   async listAuditForExport(
     principal: AdminPrincipal,
-    filters: { from?: number; to?: number; eventType?: string; result?: string },
+    filters: { adminId?: string; from?: number; to?: number; eventType?: string; result?: string },
     context: AuditContext
   ): Promise<AdminAuditRecord[]> {
     this.requirePermission(principal, 'audit.export');
@@ -805,6 +805,7 @@ export class AdminService {
     }
     const items = await this.options.store.listAdminAuditForExport(
       {
+        adminId: filters.adminId,
         eventType: filters.eventType,
         result: filters.result as AdminAuditResult | undefined,
         from,

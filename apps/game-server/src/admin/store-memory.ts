@@ -294,6 +294,7 @@ export class MemoryAdminStore implements AdminStore {
         roomsCreated: roomsPerDay.get(date) ?? 0,
         gamesStarted: gamesPerDay.get(date) ?? 0,
         gamesFinished: done,
+        gamesAbandoned: ended - done,
         completionRate: ended === 0 ? null : done / ended,
         averageDurationMs:
           durations.length === 0
@@ -462,7 +463,7 @@ export class MemoryAdminStore implements AdminStore {
     const items = [...this.store.rooms.values()]
       .filter(room => {
         if (query.code && room.code !== query.code.toUpperCase()) return false;
-        if (query.status && room.status !== query.status) return false;
+        if (query.status && (query.status === 'active_game' ? !['playing', 'voting'].includes(room.status) : room.status !== query.status)) return false;
         if (query.from !== undefined && room.createdAt < query.from) return false;
         if (query.to !== undefined && room.createdAt > query.to) return false;
         return true;

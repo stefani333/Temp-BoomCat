@@ -214,6 +214,7 @@ export interface DailyTrendPoint {
   roomsCreated: number;
   gamesStarted: number;
   gamesFinished: number;
+  gamesAbandoned: number;
   completionRate: number | null;
   averageDurationMs: number | null;
 }
