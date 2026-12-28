@@ -2994,3 +2994,295 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .bomb-placement { grid-template-columns: 1fr; }
   .bomb-placement canvas { max-height: 35dvh; object-fit: contain; }
 }
+
+/* ============ 22. 牌桌提示条与错误反馈 ============ */
+
+.bc-note {
+  justify-self: start;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(179, 55, 42, 0.94);
+  border: 1px solid #ffb198;
+  color: #fff7e8;
+  font-size: var(--bc-fs-sm);
+  font-weight: var(--bc-fw-bold);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+  animation: bc-note-in 240ms ease-out;
+}
+
+.bc-note:empty {
+  display: none;
+}
+
+@keyframes bc-note-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .table-page .bc-note {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    top: 13%;
+    transform: translateX(-50%);
+    max-width: 60%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ============ 23. 竖屏手机牌桌：全屏舞台 + 底部操作坞 ============ */
+
+@media (max-width: 719px) and (orientation: portrait) {
+  .app:has(.table-page) {
+    padding: 0;
+    background: #080f22;
+  }
+
+  .table-page.bc-page {
+    max-width: none;
+    padding: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .table-page .bc-game {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head'
+      'banners'
+      'stage'
+      'hand';
+    gap: 0;
+  }
+
+  .table-page .bc-game--finishing {
+    display: block;
+  }
+
+  /* 顶部 HUD 压缩成一行：左侧回合信息，右侧胶囊按钮 */
+  .table-page .bc-game__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    background: linear-gradient(#0d1832, #0a1328);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .table-page .bc-game__titleline {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .table-page .topbar__eyebrow {
+    margin: 0;
+    color: #ffd86b;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: none;
+  }
+
+  .table-page .game__turn {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: #fff5de;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .table-page .game__turn-current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .table-page .game__turn .bc-pill {
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    font-size: 11px;
+  }
+
+  .table-page .bc-piles {
+    display: none;
+  }
+
+  .table-page .bc-game__head .bc-btn-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .table-page .bc-game__head .btn,
+  .table-page .stage-rules {
+    display: inline-grid;
+    place-items: center;
+    min-height: 38px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid #6f88a8;
+    border-radius: 12px;
+    background: #1c2f4a;
+    color: #fff5de;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .table-page .bc-game__head .bc-leave-btn {
+    display: none;
+  }
+
+  .table-page .bc-banners {
+    padding: 0 10px 8px;
+    background: #0a1328;
+  }
+
+  .table-page .bc-banners:empty {
+    display: none;
+  }
+
+  /* 舞台铺满剩余高度，去掉卡片外框 */
+  .table-page .bc-table-stage {
+    grid-area: stage;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .table-page .bc-side {
+    display: none;
+  }
+
+  /* 底部操作坞：未选牌只露出抽牌，选中后换成出牌与清空 */
+  .table-page .bc-hand {
+    grid-area: hand;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(#0e1b35f7, #070d1cf7);
+    border: 0;
+    border-top: 1px solid #ffffff24;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 24px #00000080;
+  }
+
+  .table-page .bc-hand__head,
+  .table-page .stage-tip {
+    display: none;
+  }
+
+  /* 状态行固定单行高度，选牌与未选牌之间不改变操作坞高度，避免舞台上下跳动 */
+  .table-page .bc-hand__hint {
+    margin: 0;
+    min-height: 18px;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #a9b8d4;
+    font-size: 12px;
+  }
+
+  .table-page .bc-hand--selecting .bc-hand__hint {
+    display: none;
+  }
+
+  .table-page .bc-selection {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 18px;
+    line-height: 18px;
+    font-size: 12px;
+    color: #ffe9bf;
+  }
+
+  .table-page .bc-selection > span {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .table-page .bc-selection .hint,
+  .table-page .bc-hand > .hint {
+    font-size: 12px;
+  }
+
+  .table-page .bc-note {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(100% + 8px);
+    z-index: 3;
+    text-align: center;
+  }
+
+  .table-page .bc-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .table-page .bc-actions .btn {
+    flex: 1;
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  .table-page .bc-actions .bc-action--clear {
+    flex: 0 0 88px;
+    font-size: 13px;
+  }
+
+  .table-page .bc-hand:not(.bc-hand--selecting) :is(.bc-action--play, .bc-action--clear) {
+    display: none;
+  }
+
+  .table-page .bc-hand--selecting .bc-action--draw {
+    display: none;
+  }
+
+  .table-page .bc-empty {
+    padding: 6px 2px;
+    border: 0;
+    background: none;
+  }
+
+  .table-page .bc-empty p {
+    font-size: 12px;
+  }
+}

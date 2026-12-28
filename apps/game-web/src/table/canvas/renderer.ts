@@ -340,9 +340,10 @@ export class TableRenderer {
     if (!this.layout.portrait) return;
     const { layout } = this;
     const cx = layout.logicalWidth / 2;
-    const cy = layout.portrait ? 430 : 405;
-    const rx = layout.portrait ? 268 : 392;
-    const ry = layout.portrait ? 240 : 168;
+    const extra = layout.logicalHeight - 900;
+    const cy = layout.center.y + 30;
+    const rx = 268;
+    const ry = 240 + extra * 0.34;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     const felt = ctx.createRadialGradient(cx, cy - ry * 0.2, 40, cx, cy, rx);
@@ -567,6 +568,8 @@ export class TableRenderer {
     const { ctx, layout, scene } = this;
     if (scene.phase === 'finished') return;
     if (this.effect) return;
+    // 竖屏的回合信息由顶部 HUD 承担，画布不再重复绘制第二份回合播报。
+    if (layout.portrait) return;
     const label = `第 ${scene.turn.number} 回合 · ${scene.turn.mine ? '轮到你了' : `${scene.turn.currentName} 行动中`}${scene.turn.remaining > 1 ? ` ×${scene.turn.remaining}` : ''}`;
     const y = layout.portrait ? 610 : 303;
     if (layout.portrait) box(ctx, layout.logicalWidth / 2 - 230, y - 17, 460, 34, 17, 'rgba(17,32,54,0.55)');

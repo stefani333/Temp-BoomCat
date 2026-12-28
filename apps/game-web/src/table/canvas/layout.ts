@@ -56,17 +56,22 @@ export function computeLayout(cssWidth: number, cssHeight: number, opponentCount
   const portrait = safeHeight / safeWidth > PORTRAIT_ASPECT;
   const count = Math.max(0, Math.min(4, opponentCount));
   if (portrait) {
+    // 竖屏逻辑高度跟随容器比例：内容铺满可视高度，避免上下出现黑边。
+    // 以 620×900 为基准布局，多出的高度一半留给桌面、一半留给底部手牌区。
+    const logicalHeight = Math.max(900, Math.round(620 * safeHeight / safeWidth));
+    const extra = logicalHeight - 900;
+    const mid = extra * 0.5;
     return {
       logicalWidth: 620,
-      logicalHeight: 900,
+      logicalHeight,
       portrait: true,
       seats: [...(PORTRAIT_SEATS[count] ?? [])],
-      drawPile: { x: 208, y: 430 },
-      discardPile: { x: 412, y: 430 },
-      center: { x: 310, y: 400 },
+      drawPile: { x: 208, y: 430 + mid },
+      discardPile: { x: 412, y: 430 + mid },
+      center: { x: 310, y: 400 + mid },
       handSpan: 520,
       handWidth: { single: 88, double: 58 },
-      handRowY: { single: 772, first: 726, second: 816 },
+      handRowY: { single: 772 + extra, first: 726 + extra, second: 816 + extra },
     };
   }
   return {

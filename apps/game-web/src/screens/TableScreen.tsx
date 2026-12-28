@@ -2,7 +2,10 @@ import { InsertionPreview } from '../table/InsertionPreview';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 import { Avatar, Banner, Button, GameCard, Modal, Pill, spriteStyle } from '../design/ui';
-import { CARD_OVERVIEW, RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
+import { TableGuide } from '../table/TableGuide';
+import { TransferLog, useTransferLog } from '../table/TransferLog';
+import { spriteIndexOf } from '../table/canvas/atlas';
+import { CARD_OVERVIEW } from '../content/rules';
 import { TableCanvas } from '../table/TableCanvas';
 import { visualSettings } from '../visual/settings';
 import { THEMES } from '../visual/tokens';
@@ -66,7 +69,7 @@ type PlayStep =
   | { phase: 'name'; targetPlayerId: string }
   | { phase: 'discard' };
 
-type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'log' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
+type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
 function classify(cards: Card[]): Classification {
   if (cards.length === 0) return { error: '请先选择要打出的卡牌' };
@@ -152,6 +155,7 @@ export function TableScreen({
     const timer = window.setTimeout(() => setRevealing(null), 3200);
     return () => window.clearTimeout(timer);
   }, [revealing]);
+  const records = useTransferLog(view);
   const [insertValue, setInsertValue] = useState('1');
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [eliminatedDismissed, setEliminatedDismissed] = useState(false);
@@ -293,12 +297,16 @@ export function TableScreen({
           <div className="bc-game__titleline" aria-live="polite">
             <div>
               <p className="topbar__eyebrow">
-                房间 {roomLabel} · 第 {view.turnNumber} 回合
+                房间 {roomLabel}
                 {meta?.demo ? ' · 演示' : ''}
               </p>
               <h2 className="game__turn">
-                当前：{view.currentPlayerName}
-                {view.isMyTurn ? <Pill tone="turn">你的回合</Pill> : null}
+                <span className="game__turn-round">第 {view.turnNumber} 回合</span>
+                {view.isMyTurn ? (
+                  <Pill tone="turn">你的回合</Pill>
+                ) : (
+                  <span className="game__turn-current">当前：{view.currentPlayerName}</span>
+                )}
                 {view.turnsRemaining > 1 ? <Pill tone="attack">剩余 {view.turnsRemaining} 回合</Pill> : null}
                 {!myAlive ? <Pill tone="out">观战中</Pill> : null}
               </h2>
@@ -322,7 +330,13 @@ export function TableScreen({
               游戏菜单
             </Button>
             {meta?.onLeave ? (
-              <Button variant="ghost" size="sm" onClick={() => setOverlay('leaveConfirm')} disabled={busy}>
+              <Button
+                className="bc-leave-btn"
+                variant="ghost"
+                size="sm"
+                onClick={() => setOverlay('leaveConfirm')}
+                disabled={busy}
+              >
                 {meta.leaveLabel ?? '离开房间'}
               </Button>
             ) : null}
@@ -400,7 +414,7 @@ export function TableScreen({
           </ul>
         </section>
 
-        <button className="stage-log" onClick={() => setOverlay('log')}>对局日志</button>
+        <button className="stage-log" onClick={() => setOverlay('tracker')}>追踪记录 · {records.length}</button>
         <section className="bc-side" aria-label="对局进展">
           {pending ? (
             <div className="bc-pending">
@@ -431,7 +445,7 @@ export function TableScreen({
           </div>
         </section>
 
-        <section className="bc-hand hand-zone" aria-label="我的手牌">
+        <section className={`bc-hand hand-zone${selectedCards.length ? ' bc-hand--selecting' : ''}`} aria-label="我的手牌">
           <div className="stage-tip" aria-hidden="true">
             <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!).replace(/（[^）]*）/g, '') + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
             {note || (selectedCards.length
@@ -448,7 +462,7 @@ export function TableScreen({
           </div>
 
           {myAlive ? (
-            <p className="hint">在牌桌上点选卡牌，选好后使用下方按钮出牌；也可直接点击抽牌堆。</p>
+            <p className="hint bc-hand__hint">点牌选择，长按可多选；也可以直接点抽牌堆。</p>
           ) : (
             <div className="bc-empty">
               <strong>已淘汰，保留观战视角</strong>
@@ -467,11 +481,12 @@ export function TableScreen({
             </div>
           ) : null}
 
-          {note ? <p className="hint hint--warn">{note}</p> : null}
+          {note ? <p className="bc-note" role="alert">{note}</p> : null}
 
           {myAlive ? (
             <div className="bc-actions">
               <Button
+                className="bc-action bc-action--play"
                 variant="primary"
                 onClick={handlePlayClick}
                 disabled={!canAct || selectedCards.length === 0 || busy}
@@ -479,6 +494,7 @@ export function TableScreen({
                 {selectedCards.length > 1 ? '组合出牌 × ' + selectedCards.length : '出牌'}
               </Button>
               <Button
+                className="bc-action bc-action--draw"
                 variant="accent"
                 onClick={() => onDraw()}
                 disabled={!canAct || view.drawPileCount === 0 || busy}
@@ -486,6 +502,7 @@ export function TableScreen({
                 抽牌并结束回合
               </Button>
               <Button
+                className="bc-action bc-action--clear"
                 variant="ghost"
                 onClick={() => {
                   setSelectedIds([]);
@@ -517,6 +534,9 @@ export function TableScreen({
           {view.events.slice(-40).reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
           <Button onClick={() => setOverlay('none')}>关闭</Button>
         </Modal>
+      )}
+      {overlay === 'tracker' && (
+        <TransferLog records={records} close={() => setOverlay('none')} />
       )}
       {/* 操作浮层链 */}
       {playStep?.phase === 'target' ? (
@@ -721,7 +741,10 @@ export function TableScreen({
           <p className="modal__desc">只有你可以看到这三张牌，确认后按原顺序放回牌堆顶部。</p>
           <ol className="future-list">
             {(pending.seenCards ?? []).map(card => (
-              <li key={card.id}>{cardDisplayName(card)}</li>
+              <li key={card.id}>
+                <span className="guide-sprite" style={spriteStyle(spriteIndexOf(card.cat ?? card.type) ?? 0)} />
+                {cardDisplayName(card)}
+              </li>
             ))}
             {(pending.seenCards ?? []).length === 0 ? <li>抽牌堆为空</li> : null}
           </ol>
@@ -774,6 +797,10 @@ export function TableScreen({
             <button aria-pressed={!!settings.muted} onClick={() => visualSettings.update({ muted: !settings.muted })}>
               全部静音：{settings.muted ? '开' : '关'}
             </button>
+            <button type="button" className="bc-menu__item" onClick={() => setOverlay('log')}>
+              对局日志
+              <small>查看本局公开事件记录</small>
+            </button>
             <button type="button" className="bc-menu__item" onClick={() => setOverlay('rules')}>
               游戏规则
               <small>对局内速查，不离开牌桌</small>
@@ -796,6 +823,7 @@ export function TableScreen({
                 <small>{meta.inviteAllowed ? '发给好友加入本房间' : '对局进行中禁止新玩家加入'}</small>
               </button>
             ) : null}
+            <button className="bc-menu__item" onClick={() => setOverlay('tracker')}>追踪记录 · {records.length}</button>
             <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>
             {meta?.onRequestDissolve ? (
               <>
@@ -865,28 +893,7 @@ export function TableScreen({
       ) : null}
 
       {overlay === 'rules' ? (
-        <Modal title="游戏规则速查" onClose={() => setOverlay('none')} sheet>
-          <div className="bc-ds__stack">
-            {RULE_SECTIONS.map(section => (
-              <details key={section.id} open={section.id === 'turn' || section.id === 'bomb'}>
-                <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{section.title}</summary>
-                <ul className="bc-rule-list" style={{ marginTop: 8 }}>
-                  {section.items.map(item => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-          </div>
-          <p className="bc-note" style={{ marginTop: 12 }}>
-            {RULE_SOURCE}
-          </p>
-          <div className="modal__actions">
-            <Button variant="muted" onClick={() => setOverlay('none')}>
-              知道了
-            </Button>
-          </div>
-        </Modal>
+        <TableGuide close={() => setOverlay('none')} gallery={() => setOverlay('gallery')} />
       ) : null}
 
       {overlay === 'dissolveConfirm' ? (

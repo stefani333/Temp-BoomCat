@@ -101,14 +101,21 @@ describe('牌桌布局', () => {
     expect(layout.discardPile).toEqual({ x: 602, y: 220 });
   });
 
-  it('竖屏不套用固定画布，改为 620×900 并重排座位', () => {
-    const layout = computeLayout(390, 844, 2);
-    expect(layout.portrait).toBe(true);
-    expect(layout.logicalWidth).toBe(620);
-    expect(layout.logicalHeight).toBe(900);
-    expect(layout.seats).toHaveLength(2);
-    expect(layout.seats[0]?.y).toBeLessThan(layout.drawPile.y);
-    expect(layout.handRowY.single).toBeGreaterThan(layout.drawPile.y);
+  it('竖屏按容器高度自适应逻辑高度并重排座位', () => {
+    const short = computeLayout(390, 560, 2);
+    expect(short.portrait).toBe(true);
+    expect(short.logicalWidth).toBe(620);
+    expect(short.logicalHeight).toBe(900);
+    expect(short.seats).toHaveLength(2);
+    expect(short.seats[0]?.y).toBeLessThan(short.drawPile.y);
+    expect(short.handRowY.single).toBeGreaterThan(short.drawPile.y);
+
+    const tall = computeLayout(390, 844, 2);
+    expect(tall.portrait).toBe(true);
+    expect(tall.logicalWidth).toBe(620);
+    expect(tall.logicalHeight).toBe(Math.round((620 * 844) / 390));
+    expect(tall.handRowY.single).toBe(tall.logicalHeight - 128);
+    expect(tall.center.y).toBeGreaterThan(short.center.y);
   });
 
   it('手牌槽位居中且双行时使用更小的卡宽', () => {
