@@ -50,6 +50,7 @@ export function TableCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TableRenderer | null>(null);
   const queueRef = useRef<AnimationQueue | null>(null);
+  const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = useRef<AudioScheduler | null>(null);
   const prevViewRef = useRef<GameView | null>(null);
   const lastEffectKey = useRef<string | null>(null);
@@ -65,7 +66,7 @@ export function TableCanvas({
     } catch {
       return;
     }
-    const audio = new AudioScheduler({ muted: !!settings.muted, lowFx: settings.lowFx });
+    const audio = new AudioScheduler({ muted: !!settings.muted || !!settings.effectsMuted, lowFx: settings.lowFx });
     const queue = new AnimationQueue({
       onStart: (meta) => audio.startAnimation(meta),
       onComplete: (meta) => {
@@ -155,8 +156,8 @@ export function TableCanvas({
   }, [themeId, settings.lowFx, settings.flash]);
 
   useLayoutEffect(() => {
-    audioRef.current?.setMuted(!!settings.muted);
-  }, [settings.muted, onIntroDone]);
+    audioRef.current?.setMuted(!!settings.muted || !!settings.effectsMuted);
+  }, [settings.muted, settings.effectsMuted, onIntroDone]);
 
   useLayoutEffect(() => {
     if (!settings.music || settings.muted || view.phase !== 'playing' || typeof Audio === 'undefined') return;
@@ -164,7 +165,7 @@ export function TableCanvas({
     try {
       music = new Audio(bgmUrl(themeId));
       music.loop = true;
-      music.volume = 0.25;
+      musicRef.current = music;
     } catch { return; }
     const sync = () => {
       if (document.hidden) return music.pause();
@@ -187,10 +188,15 @@ export function TableCanvas({
       window.removeEventListener('pagehide', pause);
       window.removeEventListener('pageshow', sync);
       music.pause();
+      musicRef.current = null;
       music.removeAttribute('src');
       music.load();
     };
   }, [settings.music, settings.muted, themeId, view.gameId, view.phase]);
+
+  useLayoutEffect(() => {
+    if (musicRef.current) musicRef.current.volume = (settings.musicVolume ?? 4) / 10;
+  }, [settings.musicVolume, settings.music, settings.muted, themeId, view.gameId, view.phase]);
 
   // 视图切换：只有 stateVersion 恰好 +1 才播放动画；重连与版本跳跃直接建立新基线
   useLayoutEffect(() => {

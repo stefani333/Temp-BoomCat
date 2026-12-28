@@ -12,6 +12,8 @@ export interface VisualSettings {
   flash: boolean;
   muted?: boolean;
   music?: boolean;
+  musicVolume?: number;
+  effectsMuted?: boolean;
   theme?: number;
 }
 
@@ -33,7 +35,7 @@ function readStorage(): Storage | null {
   }
 }
 
-/** 只接受布尔值，其他类型（含缺失）沿用默认值。 */
+/** 校验每个偏好字段，其他类型（含缺失）沿用默认值。 */
 export function normalizeVisualSettings(value: unknown): VisualSettings {
   if (!value || typeof value !== 'object') return { ...DEFAULT_VISUAL_SETTINGS };
   const source = value as Partial<Record<keyof VisualSettings, unknown>>;
@@ -41,6 +43,9 @@ export function normalizeVisualSettings(value: unknown): VisualSettings {
     lowFx: typeof source.lowFx === 'boolean' ? source.lowFx : DEFAULT_VISUAL_SETTINGS.lowFx,
     flash: typeof source.flash === 'boolean' ? source.flash : DEFAULT_VISUAL_SETTINGS.flash,
     ...(source.muted === true && { muted: true }),
+    ...(source.effectsMuted === true && { effectsMuted: true }),
+    ...(typeof source.musicVolume === 'number' && Number.isInteger(source.musicVolume) &&
+      source.musicVolume >= 0 && source.musicVolume <= 10 && { musicVolume: source.musicVolume }),
     ...(source.music === true && { music: true }),
     ...(typeof source.theme === 'number' && [1, 2, 3].includes(source.theme) && { theme: source.theme }),
   };

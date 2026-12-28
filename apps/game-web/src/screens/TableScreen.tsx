@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
-import { Avatar, Banner, Button, GameCard, Modal, Pill } from '../design/ui';
+import { Avatar, Banner, Button, GameCard, Modal, Pill, spriteStyle } from '../design/ui';
 import { CARD_OVERVIEW, RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
 import { TableCanvas } from '../table/TableCanvas';
 import { visualSettings } from '../visual/settings';
@@ -150,6 +150,7 @@ export function TableScreen({
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [now, setNow] = useState(() => Date.now());
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
+  const volume = settings.musicVolume ?? 4;
 
   const logRef = useRef<HTMLDivElement | null>(null);
   const logFollowRef = useRef(true);
@@ -422,7 +423,7 @@ export function TableScreen({
 
         <section className="bc-hand hand-zone" aria-label="我的手牌">
           <div className="stage-tip" aria-hidden="true">
-            <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!) + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
+            <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!).replace(/（[^）]*）/g, '') + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
             {note || (selectedCards.length
               ? selectedCards[0]?.cat
                 ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
@@ -729,8 +730,45 @@ export function TableScreen({
 
       {/* 游戏菜单 */}
       {overlay === 'menu' ? (
-        <Modal title="游戏菜单" onClose={() => setOverlay('none')} sheet>
-          <div className="bc-menu">
+        <Modal title="牌桌与音乐" onClose={() => setOverlay('none')}>
+          <div className="bc-menu ambience">
+            <div className="ambience-fx">
+              <button onClick={() => visualSettings.update({ flash: !settings.flash })}>白闪 {settings.flash ? '开' : '关'}</button>
+              <button onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}>粒子 {settings.lowFx ? '精简' : '完整'}</button>
+            </div>
+            <div className="ambience-themes">
+              {THEMES.map(theme => (
+                <button key={theme.id} aria-pressed={(settings.theme ?? 0) === theme.id}
+                  style={{ background: `radial-gradient(ellipse 115% 65% at 50% 100%, ${theme.felt} 98%, ${theme.accent} 99%, transparent 100%), linear-gradient(${theme.skyGradient.join(',')})` }}
+                  onClick={() => visualSettings.update({ theme: theme.id })}>
+                  <span className="bc-avatar" style={spriteStyle(theme.avatarIndex)} />
+                  <strong>{theme.title}</strong>
+                  <small>{theme.track}</small>
+                </button>
+              ))}
+            </div>
+            <div className="ambience-audio">
+              <button aria-pressed={!!settings.music} onClick={() => visualSettings.update({ music: !settings.music })}>
+                背景音乐：{settings.music ? '开' : '关'}
+              </button>
+              <div className="ambience-level" role="group" aria-label="音乐音量">
+                {Array.from({ length: 11 }, (_, i) => (
+                  <button key={i} aria-label={`音乐音量 ${i * 10}%`} aria-pressed={i === volume}
+                    className={i > 0 && i <= volume ? 'lit' : ''}
+                    onClick={() => visualSettings.update({ musicVolume: i })}>{i === 0 ? '×' : ''}</button>
+                ))}
+                <output>{volume * 10}%</output>
+              </div>
+              <button aria-pressed={!settings.effectsMuted} onClick={() => visualSettings.update({ effectsMuted: !settings.effectsMuted })}>
+                音效 {settings.effectsMuted ? '关' : '开'}
+              </button>
+            </div>
+            <small>{settings.muted ? '全部静音已开启' : '切换牌桌会同步更换配乐，点击音量条可调节音乐大小。'}</small>
+            <button className="ambience-done" onClick={() => setOverlay('none')}>完成</button>
+            <div className="ambience-tools">
+            <button aria-pressed={!!settings.muted} onClick={() => visualSettings.update({ muted: !settings.muted })}>
+              全部静音：{settings.muted ? '开' : '关'}
+            </button>
             <button type="button" className="bc-menu__item" onClick={() => setOverlay('rules')}>
               游戏规则
               <small>对局内速查，不离开牌桌</small>
@@ -754,41 +792,6 @@ export function TableScreen({
               </button>
             ) : null}
             <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>
-            <p className="bc-menu__group-title">牌桌主题</p>
-            <div className="bc-btn-row">
-              {THEMES.map(theme => (
-                <button key={theme.id} className="bc-menu__item" aria-pressed={(settings.theme ?? 0) === theme.id}
-                  onClick={() => visualSettings.update({ theme: theme.id })}>
-                  {theme.title}
-                </button>
-              ))}
-            </div>
-            <p className="bc-menu__group-title">声音</p>
-            <button type="button" className="bc-menu__item" aria-pressed={!!settings.muted}
-              onClick={() => visualSettings.update({ muted: !settings.muted })}>
-              全部静音：{settings.muted ? '开' : '关'}
-            </button>
-            <button type="button" className="bc-menu__item" aria-pressed={!!settings.music}
-              onClick={() => visualSettings.update({ music: !settings.music })}>
-              背景音乐：{settings.music ? '开' : '关'}
-            </button>
-            <p className="bc-menu__group-title">画面效果</p>
-            <button
-              type="button"
-              className="bc-menu__item"
-              onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}
-            >
-              粒子特效：{settings.lowFx ? '精简' : '完整'}
-              <small>精简模式降低粒子、阴影与光效，关键事件反馈保留</small>
-            </button>
-            <button
-              type="button"
-              className="bc-menu__item"
-              onClick={() => visualSettings.update({ flash: !settings.flash })}
-            >
-              白闪：{settings.flash ? '开' : '关'}
-              <small>关闭后不播放白闪与爆闪，其他反馈不变</small>
-            </button>
             {meta?.onRequestDissolve ? (
               <>
                 <p className="bc-menu__group-title">房间操作</p>
@@ -817,11 +820,7 @@ export function TableScreen({
                 </button>
               </>
             ) : null}
-          </div>
-          <div className="modal__actions">
-            <Button variant="muted" onClick={() => setOverlay('none')}>
-              关闭
-            </Button>
+            </div>
           </div>
         </Modal>
       ) : null}

@@ -13,6 +13,14 @@ describe('视觉本地设置', () => {
     localStorage.clear();
   });
 
+  it('独立保存音效开关和十格音量，丢弃越界或非整数音量', () => {
+    saveVisualSettings({ ...DEFAULT_VISUAL_SETTINGS, musicVolume: 0, effectsMuted: true });
+    expect(loadVisualSettings()).toMatchObject({ musicVolume: 0, effectsMuted: true });
+    for (const musicVolume of [-1, 11, 3.5, NaN, '4']) {
+      expect(normalizeVisualSettings({ musicVolume })).not.toHaveProperty('musicVolume');
+    }
+  });
+
   it('默认值：lowFx 关闭，flash 开启', () => {
     expect(DEFAULT_VISUAL_SETTINGS).toEqual({ lowFx: false, flash: true });
     expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
