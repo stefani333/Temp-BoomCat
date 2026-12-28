@@ -1,3 +1,4 @@
+import { InsertionPreview } from '../table/InsertionPreview';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 import { Avatar, Banner, Button, GameCard, Modal, Pill, spriteStyle } from '../design/ui';
@@ -144,6 +145,13 @@ export function TableScreen({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [playStep, setPlayStep] = useState<PlayStep | null>(null);
   const [note, setNote] = useState('');
+  const [revealing, setRevealing] = useState<number | null>(null);
+  // A stalled canvas must never prevent a player from responding.
+  useEffect(() => {
+    if (revealing === null) return;
+    const timer = window.setTimeout(() => setRevealing(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [revealing]);
   const [insertValue, setInsertValue] = useState('1');
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [eliminatedDismissed, setEliminatedDismissed] = useState(false);
@@ -343,6 +351,8 @@ export function TableScreen({
         <div className="bc-table-stage">
           <TableCanvas
             key={meta?.snapshot}
+            onRevealPending={setRevealing}
+            insertIndex={insertValid ? insertPosition - 1 : undefined}
             dealOnMount={meta?.dealOnMount}
             themeId={settings.theme}
             view={view}
@@ -625,7 +635,7 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {myAlive && pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
+      {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
         <Modal title="你抽到了炸弹猫">
           <p className="modal__desc bomb-choice">
             使用一张拆除（消火）可避免淘汰，并秘密把炸弹猫放回抽牌堆。拆除处理不受休想影响。
@@ -658,41 +668,36 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {myAlive && pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
+      {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
         <Modal title="放回炸弹猫">
-          <div className="insert-stack" aria-hidden="true">
-            <span style={{ left: (insertValid ? (insertPosition - 1) / Math.max(1, view.drawPileCount) : 0) * 100 + '%' }}>
-              {insertValid ? insertPosition : '?'}
-            </span>
-          </div>
-          <p className="modal__desc">
-            选择炸弹猫在抽牌堆中的位置，该位置对其他玩家保密。当前抽牌堆 {view.drawPileCount} 张。
-          </p>
-          <div className="bc-btn-row">
-            <Button size="sm" onClick={() => onInsertBomb(0)} disabled={actionBusy}>
-              牌堆顶部
-            </Button>
-            <Button size="sm" onClick={() => onInsertBomb(view.drawPileCount)} disabled={actionBusy}>
-              牌堆底部
-            </Button>
-          </div>
-          <label className="field" style={{ marginTop: 12 }}>
-            <span>
-              指定位置：第 1 张为顶部，第 {view.drawPileCount + 1} 张为底部
-            </span>
-            <input
-              value={insertValue}
-              inputMode="numeric"
-              aria-invalid={!insertValid}
-              disabled={actionBusy}
-              onChange={event => setInsertValue(event.target.value)}
-            />
-            {!insertValid && <span className="field__error" role="alert">请输入 1 到 {view.drawPileCount + 1} 之间的整数</span>}
-          </label>
-          <div className="modal__actions">
-            <Button variant="primary" disabled={!insertValid || actionBusy} onClick={() => onInsertBomb(insertPosition - 1)}>
-              确认放回
-            </Button>
+          <div className="bomb-placement">
+            <InsertionPreview count={view.drawPileCount} index={insertValid ? insertPosition - 1 : 0} />
+            <div className="bomb-controls">
+              <span>从牌顶数</span>
+              <strong>第 {insertValid ? insertPosition : '—'} 张</strong>
+              <p>{!insertValid ? '请选择位置' : insertPosition === 1 ? '下一次抽牌就会抽到'
+                : '炸弹前面有 ' + (insertPosition - 1) + ' 张牌'}</p>
+              <div className="bomb-grid">
+                {[1, 2, 3, view.drawPileCount + 1].map((pos,i) => (
+                  <button key={i} disabled={actionBusy || pos > view.drawPileCount + 1}
+                    aria-pressed={insertPosition === pos && (i < 3 || pos > 3)}
+                    onClick={() => setInsertValue(String(pos))}>
+                    {['牌堆顶部','第 2 张','第 3 张','牌堆底部'][i]}
+                  </button>
+                ))}
+                {[-5,-1,1,5].map(delta => (
+                  <button key={delta} disabled={actionBusy || (delta < 0 ? insertPosition <= 1 : insertPosition >= view.drawPileCount + 1)}
+                    onClick={() => setInsertValue(String(Math.max(1, Math.min(view.drawPileCount + 1, insertPosition + delta))))}>
+                    {delta > 0 ? '+' : ''}{delta}
+                  </button>
+                ))}
+              </div>
+              <input type="range" aria-label="放回位置" min={1} max={view.drawPileCount + 1}
+                disabled={actionBusy} value={insertPosition} onChange={event => setInsertValue(event.target.value)} />
+              <Button variant="primary" disabled={!insertValid || actionBusy} onClick={() => onInsertBomb(insertPosition - 1)}>
+                确认放入第 {insertPosition} 张
+              </Button>
+            </div>
           </div>
         </Modal>
       ) : null}
@@ -711,7 +716,7 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {myAlive && pending?.awaiting === 'seeFutureAck' && pending.sourcePlayerId === me ? (
+      {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'seeFutureAck' && pending.sourcePlayerId === me ? (
         <Modal title="预见未来：抽牌堆顶部三张">
           <p className="modal__desc">只有你可以看到这三张牌，确认后按原顺序放回牌堆顶部。</p>
           <ol className="future-list">

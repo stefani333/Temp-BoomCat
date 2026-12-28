@@ -47,6 +47,7 @@ export interface AnimParams {
   /** 反制层数。 */
   counterDepth: number;
   cancelledKey?: string;
+  localInsertIndex?: number;
   /** 组合张数。 */
   comboCount: number;
   /** 是否为当前观察者自己发起。 */

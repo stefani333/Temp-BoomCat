@@ -167,6 +167,8 @@ async function handleModal() {
     }
   } else if (title.includes('放回炸弹猫')) {
     await clickText('牌堆顶部');
+    await sleep(100);
+    await clickText('确认放入第');
   } else if (title.includes('预见未来')) {
     await clickText('知道了');
   } else if (title.includes('选择目标')) {

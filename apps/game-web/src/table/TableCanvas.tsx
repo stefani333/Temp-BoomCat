@@ -29,6 +29,8 @@ export interface TableCanvasProps {
   dealOnMount?: boolean;
   disabled?: boolean;
   onDiscard?: () => void;
+  insertIndex?: number;
+  onRevealPending?: (version: number | null) => void;
   onIntroDone?: () => void;
   isSpectator?: boolean;
   offlinePlayerIds?: readonly string[];
@@ -41,6 +43,8 @@ export function TableCanvas({
   onDraw,
   disabled = false,
   onDiscard,
+  onRevealPending,
+  insertIndex,
   onIntroDone,
   themeId = 0,
   dealOnMount = false,
@@ -53,6 +57,7 @@ export function TableCanvas({
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = useRef<AudioScheduler | null>(null);
   const prevViewRef = useRef<GameView | null>(null);
+  const reveal = useRef<string | null>(null);
   const lastEffectKey = useRef<string | null>(null);
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
 
@@ -67,13 +72,20 @@ export function TableCanvas({
       return;
     }
     const audio = new AudioScheduler({ muted: !!settings.muted || !!settings.effectsMuted, lowFx: settings.lowFx });
+    const finishCue = (event: { id: string }) => {
+      audio.cancelAnimation(event.id);
+      if (reveal.current === event.id) {
+        reveal.current = null;
+        onRevealPending?.(null);
+      }
+    };
     const queue = new AnimationQueue({
       onStart: (meta) => audio.startAnimation(meta),
       onComplete: (meta) => {
-        audio.cancelAnimation(meta.id);
+        finishCue(meta);
         if (meta.type === 'win') onIntroDone?.();
       },
-      onCancel: (meta) => audio.cancelAnimation(meta.id),
+      onCancel: finishCue,
     });
     renderer.setSettings({ lowFx: settings.lowFx, flash: settings.flash });
     renderer.setTheme(themeId);
@@ -227,7 +239,16 @@ export function TableCanvas({
         if (meta.visibility === 'self') return meta.cards.every(card => view.myHand.some(c => c.id === card.cardId));
         return view.stateVersion - meta.stateVersion <= 3;
       });
-      queue.enqueue(plan.events);
+      const accepted = queue.enqueue(plan.events.map(event => event.type === 'insert' && event.params.mine
+        ? { ...event, params: { ...event.params, localInsertIndex: insertIndex } } : event));
+      const cue = accepted.find(event => event.params.mine &&
+        ((event.type === 'defuse' && view.pending?.awaiting === 'bombInsert') ||
+         (event.type === 'bomb' && view.pending?.awaiting === 'bombDecision') ||
+         (event.type === 'seeFuture' && view.pending?.awaiting === 'seeFutureAck')));
+      if (cue) {
+        reveal.current = cue.id;
+        onRevealPending?.(view.stateVersion);
+      }
     } else {
       queue.cancelAll();
       audio.cancelAll();
@@ -235,7 +256,7 @@ export function TableCanvas({
     rendererRef.current?.setEffect(null);
     lastEffectKey.current = null;
     if (view.phase === 'finished' && !queue.isAnimating) onIntroDone?.();
-  }, [view, onIntroDone, dealOnMount]);
+  }, [view, onIntroDone, dealOnMount, insertIndex]);
 
   useLayoutEffect(() => {
     const renderer = rendererRef.current;

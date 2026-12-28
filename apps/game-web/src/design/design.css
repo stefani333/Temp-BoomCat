@@ -2855,20 +2855,11 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 .effect-gallery .bc-btn-row { margin-block: 12px; gap: 6px; flex-wrap: wrap; }
 .effect-gallery .bc-menu__item { min-height: 36px; padding: 4px 10px; font-size: 14px; }
 .bc-menu .bc-menu__item[aria-pressed="true"] { border-color: #ffd86b; color: #ffd86b; }
-.insert-stack {
-  position: relative; height: 42px; margin: 26px 20px 12px;
-  background: repeating-linear-gradient(90deg,#56405c 0 3px,#ffedc4 3px 6px);
-  border-radius: 6px;
-}
-.insert-stack span {
-  position: absolute; top: -10px; transform: translateX(-50%); transition: left 240ms ease-out;
-  padding: 14px 10px; background: #a81f49; color: white; border: 2px solid #ffd86b; border-radius: 8px;
-}
 @media (min-aspect-ratio: 3/2) and (min-width: 860px) {
-  .bc-backdrop:has(.insert-stack, .future-list, .bomb-choice, .outcome-notice) {
+  .bc-backdrop:has(.future-list, .bomb-choice, .outcome-notice) {
     justify-items: end; background: #060a161f; backdrop-filter: none;
   }
-  .bc-backdrop :is(.modal:has(.insert-stack, .future-list, .bomb-choice, .outcome-notice)) {
+  .bc-backdrop :is(.modal:has(.future-list, .bomb-choice, .outcome-notice)) {
     width: min(32vw, 420px);
   }
 }
@@ -2980,4 +2971,26 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .ambience-level { order: 3; flex-basis: 100%; }
   .ambience-level button { width: min(5vw, 26px); min-height: 36px; }
   .ambience { gap: 10px; }
+}
+
+.modal:has(.bomb-placement) { width: min(100%,1060px); background: #040f20; padding: 12px; }
+.modal:has(.bomb-placement) h3 { position: absolute; clip-path: inset(50%); }
+.bomb-placement { display: grid; grid-template-columns: 46fr 54fr; align-items: center; }
+.bomb-placement canvas { width: 100%; }
+.bomb-controls {
+  display: grid; gap: clamp(6px,1.4vw,20px); text-align: center; color: #fff9e9;
+  border-radius: 26px; border: 2px solid #507687; background: #10263b; padding: clamp(10px,2vw,28px);
+}
+.bomb-controls strong { font-size: clamp(24px,4vw,45px); color: #ffd86b; }
+.bomb-controls input { width: 100%; accent-color: #ffd86b; }
+.bomb-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
+.bomb-grid button {
+  min-height: clamp(44px,6vw,68px); background: #264761; border: 1px solid #507687;
+  color: white; border-radius: 12px; font-size: clamp(12px,1.6vw,19px); font-weight: 700; cursor: pointer;
+}
+.bomb-grid button[aria-pressed=true], .bomb-controls .btn { background: #ffd86b; color: #10263b; }
+.bomb-grid button:disabled { opacity: .45; }
+@media (max-width: 620px) and (orientation: portrait) {
+  .bomb-placement { grid-template-columns: 1fr; }
+  .bomb-placement canvas { max-height: 35dvh; object-fit: contain; }
 }

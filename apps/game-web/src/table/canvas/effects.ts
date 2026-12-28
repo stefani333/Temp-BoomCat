@@ -1,3 +1,4 @@
+import { insertion } from './insertion';
 import { paintAction } from './actionSequence';
 import { paintBombSequence } from './bombSequence';
 /**
@@ -69,12 +70,6 @@ function drawFlyingCard(
   }
   const { sprite, label } = titledCard(meta);
   drawTile(ctx, env.atlas, sprite, label, x, y, d, tint);
-}
-
-function drawLabelChip(env: EffectEnv, label: string, x: number, y: number, color: string = PALETTE.white): void {
-  const width = Math.min(240, Math.max(90, label.length * 18 + 32));
-  box(env.ctx, x - width / 2, y - 16, width, 32, 16, 'rgba(12,25,46,0.78)', color, 1.5);
-  text(env.ctx, label, x, y + 1, 16, color, width - 16);
 }
 
 export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): void {
@@ -317,18 +312,21 @@ function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {
 }
 
 function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const c = env.layout.center;
-  const pile = env.layout.drawPile;
-  const t = EASE.inOutCubic(seg(p, 0.08, 0.72));
-  const gap = Math.sin(Math.PI * t) * 32;
-  for (let i = 0; i < 8; i++) {
-    drawCardBack(env.ctx, pile.x + (i < 4 ? -gap : gap), pile.y - i * 3 - (i >= 4 ? gap : 0), 86, 82);
-  }
-  const pos = bezier(c, { x: c.x, y: c.y - 90 }, pile, t);
-  env.ctx.globalAlpha = 0.95 * (1 - seg(p, 0.82, 1));
-  drawFlyingCard(env, meta, pos.x, pos.y, 80, PALETTE.gold);
-  env.ctx.globalAlpha = 1;
-  if (t > 0.6) drawLabelChip(env, '秘密放回', pile.x, pile.y + 92, PALETTE.gold);
+  const {ctx,layout}=env;
+  const n = Math.max(0, env.scene.piles.draw - 1);
+  const index = meta.params.mine ? meta.params.localInsertIndex : undefined;
+  const scale = Math.min(layout.logicalWidth / (layout.portrait ? 490 : 1060), layout.logicalHeight / 510);
+  const x = layout.logicalWidth / 2 - (layout.portrait ? 245 : 530) * scale;
+  const y = layout.logicalHeight / 2 - 255 * scale;
+  box(ctx,0,0,layout.logicalWidth,layout.logicalHeight,0,'#040f20');
+  ctx.translate(x,y);
+  ctx.scale(scale,scale);
+  insertion(ctx,env.atlas,n,Math.min(n,index ?? Math.floor(n / 2)),p);
+  const cx = layout.portrait ? 245 : 741;
+  const cy = layout.portrait ? 515 : 220;
+  if (!layout.portrait) box(ctx,464,28,554,454,30,'#10263bed','#507687',2);
+  text(ctx,index === undefined ? '秘密放回' : '从牌顶数第 ' + (index + 1) + ' 张',cx,cy,32,PALETTE.gold);
+  text(ctx,p > .84 ? '已放回牌堆' : '正在放回…',cx,cy+68,28,'#85ffcf');
 }
 
 function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {

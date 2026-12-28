@@ -282,6 +282,7 @@ async function drive(page) {
   }
   if (hasLoose('使用拆除')) return (await page.clickText('使用拆除')) ? 'acted' : 'idle';
   if (hasLoose('放弃并淘汰')) return (await page.clickText('放弃并淘汰')) ? 'acted' : 'idle';
+  if (hasLoose('确认放入第 1 张')) return (await page.clickText('确认放入第 1 张')) ? 'acted' : 'idle';
   if (hasLoose('牌堆顶部')) return (await page.clickText('牌堆顶部')) ? 'acted' : 'idle';
   if (hasLoose('知道了')) return (await page.clickText('知道了')) ? 'acted' : 'idle';
   if (snapshot.hasTable && hasLoose('抽牌并结束回合')) {
