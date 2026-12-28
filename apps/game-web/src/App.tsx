@@ -360,7 +360,7 @@ export function App() {
         )
       ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {toast ? <div className="toast" role="status">{toast}</div> : null}
     </div>
   );
 }

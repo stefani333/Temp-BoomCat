@@ -93,8 +93,7 @@ export function TableCanvas({
     document.addEventListener('keydown', gesture, true);
     const resize = () => {
       const rect = host.getBoundingClientRect();
-      renderer.resize(rect.width, rect.height);
-      if (!document.hidden) renderer.renderNow();
+      if (renderer.resize(rect.width, rect.height) && !document.hidden) renderer.renderNow();
     };
     const hide = () => {
       renderer.stop();

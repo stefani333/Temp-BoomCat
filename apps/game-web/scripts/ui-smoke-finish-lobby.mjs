@@ -23,6 +23,26 @@ function log(...args) {
 }
 
 class CdpClient {
+  views = 0;
+  finals = [];
+
+  inspectFrame(frame) {
+    if (!frame.startsWith('42[')) return;
+    const [event, packet] = JSON.parse(frame.slice(2));
+    if (event !== 'game.view' && event !== 'game.final_view') return;
+    const view = packet.data;
+    this.views++;
+    if ('drawPile' in view || view.players.some(player => 'hand' in player)
+      || (view.pending?.seenCards && view.pending.sourcePlayerId !== view.myPlayerId)) {
+      this.errors.push('个人视图含未授权字段');
+    }
+    if (event === 'game.final_view') {
+      this.finals.push({ game: view.gameId, version: view.stateVersion,
+        winner: view.winnerPlayerId, viewer: view.myPlayerId,
+        seats: view.players.map(p => [p.id, p.seat, p.alive, p.name]) });
+    }
+  }
+
   constructor(port, label) {
     this.port = port;
     this.label = label;
@@ -65,6 +85,10 @@ class CdpClient {
     });
     this.socket.addEventListener('message', event => {
       const message = JSON.parse(event.data);
+      if (message.method === 'Network.webSocketFrameReceived') {
+        try { this.inspectFrame(message.params.response.payloadData); }
+        catch { this.errors.push('无法检查联机视图'); }
+      }
       if (message.id && this.pending.has(message.id)) {
         const { resolve, reject } = this.pending.get(message.id);
         this.pending.delete(message.id);
@@ -84,6 +108,7 @@ class CdpClient {
     });
     await this.send('Page.enable');
     await this.send('Runtime.enable');
+    await this.send('Network.enable');
     if (process.env.MOBILE_UI === '1') {
       await this.send('Emulation.setDeviceMetricsOverride', {
         width: 390, height: 844, deviceScaleFactor: 3, mobile: true,
@@ -220,6 +245,27 @@ class CdpClient {
 const host = new CdpClient(9451, 'host');
 const guest = new CdpClient(9452, 'guest');
 
+async function compareResults(round) {
+  const results = await Promise.all([host, guest].map(async client => {
+    if (client.finals.length !== round || client.views <= round) throw new Error('个人视图或终局次数异常');
+    const { viewer, ...summary } = client.finals[round - 1];
+    // “我”徽标随视角变化，只比较名次和姓名文本，并单独核对个人座位。
+    const names = await client.evaluate(`[...document.querySelectorAll('.bc-results .seat__name')].map(el =>
+      [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(''))`);
+    const mine = await client.text('.bc-results .seat:has(.bc-pill--me) .seat__index');
+    const winnerName = await client.text('.result-hero h1');
+    if (mine !== '座位 ' + summary.seats.find(p => p[0] === viewer)?.[1] ||
+      winnerName !== summary.seats.find(p => p[0] === summary.winner)?.[3] ||
+      names[0] !== '第 1 名 · ' + winnerName) throw new Error('显示座位或胜者与终局视图不符');
+    if (!summary.winner || !viewer || names.length !== 2 ||
+      !names.every((name, i) => name.includes('第 ' + (i + 1) + ' 名'))) throw new Error('终局身份或名次缺失');
+    return JSON.stringify([summary, names, winnerName]);
+  }));
+  if (results[0] !== results[1] || host.finals.at(-1).viewer === guest.finals.at(-1).viewer) {
+    throw new Error('双方身份或结算不一致');
+  }
+}
+
 async function drive(page) {
   if (await page.evaluate(`Boolean(document.querySelector('.result-hero'))`)) return 'done';
   const snapshot = await page.evaluate(
@@ -261,7 +307,11 @@ try {
   const codeMatch = (await host.text('.topbar__eyebrow')).match(/[A-HJ-NP-Z2-9]{6}/);
   if (!codeMatch) throw new Error('未读取到房间号');
   const roomCode = codeMatch[0];
-  log('房间号', roomCode);
+  await host.evaluate(`Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async value => { window.__copied = value; } }
+  }); true`);
+  await host.clickText('复制房间号');
+  await host.waitFor(async () => await host.evaluate('window.__copied') === roomCode, 3000, '房间号复制参数');
 
   log('客人通过邀请链接输入昵称加入');
   await guest.navigate(`${APP_URL}?room=${roomCode}`);
@@ -351,6 +401,7 @@ try {
   }
   await host.waitFor(async () => await host.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '房主看到结束页');
   await guest.waitFor(async () => await guest.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '客人看到结束页');
+  await compareResults(1);
   log('双方均看到本局结果');
 
   log('非房主客人点击再来一局，双方回到原房间等待');
@@ -402,6 +453,7 @@ try {
   }
   await host.waitFor(async () => await host.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '第二局房主看到结束页');
   await guest.waitFor(async () => await guest.evaluate(`Boolean(document.querySelector('.result-hero'))`), 8_000, '第二局客人看到结束页');
+  await compareResults(2);
   log('第二局完成，双方均看到结果');
 
   log('房主点击返回大厅');
@@ -427,6 +479,7 @@ try {
   const pageErrors = [...host.errors, ...guest.errors];
   if (pageErrors.length > 0) throw new Error(`页面异常：${pageErrors.join(' | ')}`);
 
+  log('检查个人视图数', host.views, guest.views);
   log('通过：昵称加入、移出与重新加入、两局对局、非房主发起再来一局、双方返回大厅、重新创建房间');
   exitCode = 0;
 } catch (error) {

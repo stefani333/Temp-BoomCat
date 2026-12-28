@@ -116,6 +116,14 @@ describe('渲染器命中检测', () => {
     return { renderer, mock };
   }
 
+  it('相同尺寸保留背景缓存，旋转后才重算', () => {
+    const { renderer } = createRenderer();
+    expect(renderer.resize(1060, 510)).toBe(false);
+    expect(renderer.resize(390, 566)).toBe(true);
+    expect(renderer.resize(390, 566)).toBe(false);
+    renderer.dispose();
+  });
+
   it('抽牌堆与手牌都有稳定热区', () => {
     const engine = GameEngine.createRoom({
       targetPlayerCount: 2,

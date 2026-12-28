@@ -104,12 +104,13 @@ export class TableRenderer {
     this.dirty = true;
   }
 
-  resize(cssWidth: number, cssHeight: number): void {
+  resize(cssWidth: number, cssHeight: number): boolean {
+    const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    if (this.cssWidth === cssWidth && this.cssHeight === cssHeight && this.dpr === dpr) return false;
     this.background = null;
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
     this.layout = computeLayout(this.cssWidth, this.cssHeight, this.scene.opponents.length);
-    const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
     this.dpr = dpr;
     const width = Math.round(this.cssWidth * dpr);
     const height = Math.round(this.cssHeight * dpr);
@@ -118,6 +119,7 @@ export class TableRenderer {
       this.canvas.height = height;
     }
     this.dirty = true;
+    return true;
   }
 
   /** 立即绘制一帧，用于首屏与测试。 */
