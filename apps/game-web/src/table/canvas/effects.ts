@@ -1,3 +1,4 @@
+import { paintAction } from './actionSequence';
 import { paintBombSequence } from './bombSequence';
 /**
  * V8 特效的 Canvas 绘制。
@@ -10,9 +11,7 @@ import { paintBombSequence } from './bombSequence';
 import type { AnimMeta } from '../../visual/anim/meta';
 import { EASE, clamp01, seg } from '../../visual/animation';
 import {
-  drawClaw,
   drawDot,
-  drawHeart,
   drawHalo,
   drawShockwave,
   drawStar,
@@ -23,7 +22,7 @@ import { PALETTE } from '../../visual/tokens';
 import type { AtlasImages } from './atlas';
 import { spriteIndexOf } from './atlas';
 import type { Point, TableLayout } from './layout';
-import { box, drawCardBack, drawSprite, drawTile, line, text, withLocal } from './primitives';
+import { box, drawCardBack, drawSprite, drawTile, text, withLocal } from './primitives';
 import { avatarForSeat, type TableScene } from './scene';
 
 export interface EffectEnv {
@@ -96,30 +95,20 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
         paintTurn(p, env, meta);
         break;
       case 'attack':
-        paintAttack(p, env, meta);
-        break;
       case 'skip':
-        paintSkip(p, env, meta);
-        break;
       case 'shuffle':
-        paintShuffle(p, env);
+      case 'favor':
+      case 'seeFuture':
+      case 'nope':
+        paintAction(p,env,meta);
         break;
       case 'give':
         paintTransfer(p, env, meta);
-        break;
-      case 'favor':
-        paintFavor(p, env, meta);
-        break;
-      case 'seeFuture':
-        paintSeeFuture(p, env, meta);
         break;
       case 'bomb':
       case 'defuse':
       case 'boom':
         paintBombSequence(p, env, meta);
-        break;
-      case 'nope':
-        paintNope(p, env, meta);
         break;
       case 'insert':
         paintInsert(p, env, meta);
@@ -325,164 +314,6 @@ function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {
   const name = meta.params.mine ? '轮到你出牌' : `${env.scene.turn.currentName} 行动中`;
   text(env.ctx, name, cx, y, 22, PALETTE.gold, Math.max(40, width - 30));
   env.ctx.globalAlpha = 1;
-}
-
-function paintAttack(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const from = env.seatOf(meta.sourcePlayerId);
-  const to = env.seatOf(meta.targetPlayerId);
-  const angle = Math.atan2(to.y - from.y, to.x - from.x);
-  const reach = Math.hypot(to.x - from.x, to.y - from.y);
-  const sweep = EASE.outCubic(seg(p, 0.1, 0.52));
-  const hit = seg(p, 0.5, 0.66);
-  line(env.ctx, from.x, from.y, from.x + Math.cos(angle) * reach * 0.5, from.y + Math.sin(angle) * reach * 0.5, PALETTE.gold, 2);
-  const cx = from.x + Math.cos(angle) * reach * sweep;
-  const cy = from.y + Math.sin(angle) * reach * sweep;
-  const clawLength = 120 * (0.4 + 0.6 * sweep);
-  drawClaw(env.ctx, { x: cx, y: cy, length: clawLength, color: '#ff9aa6', rotation: angle, gap: 22 * sweep, alpha: 1 - seg(p, 0.62, 0.9) });
-  if (hit > 0) {
-    drawHalo(env.ctx, { x: to.x, y: to.y, radius: 60 * hit, color: '#ff3b5c', alpha: 0.6 * (1 - hit) });
-    drawShockwave(env.ctx, { x: to.x, y: to.y, radius: 20 + 46 * hit, color: PALETTE.gold, thickness: 3, alpha: 1 - hit });
-    withLocal(env.ctx, to.x + 46, to.y - 34, 0, () => {
-      box(env.ctx, -26, -16, 52, 32, 16, PALETTE.turnBadgeFill, PALETTE.gold, 2);
-      text(env.ctx, '×2', 0, 1, 18, PALETTE.white, 46);
-    });
-  }
-}
-
-function paintSkip(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const to = env.seatOf(meta.targetPlayerId);
-  const sweep = EASE.outCubic(seg(p, 0.16, 0.64));
-  env.ctx.globalAlpha = 0.85 * (1 - seg(p, 0.72, 1));
-  box(env.ctx, to.x - 64 - 70 + 140 * sweep, to.y - 15, 128, 30, 15, '#2fd6c4');
-  env.ctx.globalAlpha = 1;
-  if (sweep > 0.2) {
-    text(env.ctx, 'SKIP', to.x, to.y - 1, 20, PALETTE.ink, 110);
-    drawShockwave(env.ctx, {
-      x: to.x,
-      y: to.y,
-      radius: 34 + 30 * sweep,
-      color: '#76ffe2',
-      thickness: 2,
-      alpha: 1 - seg(p, 0.6, 1),
-    });
-  }
-  drawLabelChip(env, '跳过', env.layout.logicalWidth - 140, 40, '#76ffe2');
-}
-
-function paintShuffle(p: number, env: EffectEnv): void {
-  const c = env.layout.center;
-  const split = seg(p, 0, 0.3);
-  const interleave = seg(p, 0.28, 0.62);
-  const merge = seg(p, 0.6, 0.82);
-  const dx = 54 * split * (1 - merge * 0.6);
-  for (let i = 0; i < 4; i += 1) {
-    const offset = i < 2 ? -dx : dx;
-    const y = c.y - 24 + i * 16 + Math.sin(Math.PI * interleave) * (i % 2 ? 18 : -18) * (i < 2 ? 1 : -1);
-    box(env.ctx, c.x + offset - 38, y - 12, 76, 22, 8, '#233a5a', PALETTE.cardEdge[i % 3] ?? PALETTE.white, 1.5);
-  }
-  const spin = p * Math.PI * 2;
-  env.ctx.globalAlpha = 0.9 * (1 - seg(p, 0.85, 1));
-  withLocal(env.ctx, c.x, c.y - 66, spin, () => {
-    env.ctx.beginPath();
-    env.ctx.arc(0, 0, 20, 0.2, Math.PI * 1.5);
-    env.ctx.strokeStyle = PALETTE.gold;
-    env.ctx.lineWidth = 4;
-    env.ctx.stroke();
-    line(env.ctx, 16, -14, 26, -4, PALETTE.gold, 4);
-  });
-  env.ctx.globalAlpha = 1;
-}
-
-function paintFavor(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const from = env.seatOf(meta.sourcePlayerId);
-  const to = env.seatOf(meta.targetPlayerId);
-  const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 90 };
-  const t = EASE.outCubic(seg(p, 0.08, 0.56));
-  const steps = env.lowFx ? 8 : 16;
-  env.ctx.globalAlpha = 0.9;
-  for (let i = 0; i <= steps; i += 1) {
-    const q = (i / steps) * t;
-    const point = bezier(from, control, to, q);
-    drawDot(env.ctx, { x: point.x, y: point.y, radius: 3.5, color: PALETTE.gold, alpha: 0.5 });
-  }
-  env.ctx.globalAlpha = 1;
-  const head = bezier(from, control, to, t);
-  drawStar(env.ctx, { x: head.x, y: head.y, radius: 10, color: PALETTE.goldSoft, points: 4 });
-  const burst = seg(p, 0.62, 0.86);
-  if (burst > 0) {
-    const rng = createSeedRng(31);
-    const hearts = env.lowFx ? 4 : 9;
-    for (let i = 0; i < hearts; i += 1) {
-      const angle = rng() * Math.PI * 2;
-      const radius = 16 + 52 * burst;
-      drawHeart(env.ctx, {
-        x: to.x + Math.cos(angle) * radius,
-        y: to.y + Math.sin(angle) * radius * 0.7,
-        size: 7 + rng() * 5,
-        color: '#ff8ea6',
-        rotation: angle,
-        alpha: 1 - burst,
-      });
-    }
-  }
-}
-
-function paintSeeFuture(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const dim = Math.min(1, seg(p, 0, 0.18)) * (1 - seg(p, 0.88, 1));
-  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, `rgba(6,9,26,${(0.62 * dim).toFixed(3)})`);
-  const c = env.layout.center;
-  const count = meta.cards.length > 0 ? meta.cards.length : 3;
-  const gap = env.layout.portrait ? 118 : 132;
-  const reveal = seg(p, 0.18, 0.62);
-  for (let i = 0; i < count; i += 1) {
-    const appear = clamp01((reveal - i * 0.12) / 0.7);
-    if (appear <= 0) continue;
-    const x = c.x + (i - (count - 1) / 2) * gap;
-    const y = c.y - 30 + (1 - EASE.outCubic(appear)) * 50;
-    const card = meta.cards[i];
-    const d = 92;
-    if (card) {
-      drawTile(env.ctx, env.atlas, spriteIndexOf(card.key?.replace('cat:', '') ?? ''), card.label ?? '', x, y, d, PALETTE.gold);
-    } else {
-      drawCardBack(env.ctx, x, y, d, d * 0.96);
-    }
-  }
-  if (meta.cards.length > 0 && reveal > 0.4) {
-    drawLabelChip(env, '仅你可见', c.x, c.y + 92, '#b79cff');
-  }
-  const rng = createSeedRng(53);
-  const stars = env.lowFx ? 6 : 14;
-  for (let i = 0; i < stars; i += 1) {
-    const angle = rng() * Math.PI * 2;
-    const radius = 90 + rng() * 120;
-    drawStar(env.ctx, {
-      x: c.x + Math.cos(angle) * radius,
-      y: c.y + Math.sin(angle) * radius * 0.6,
-      radius: 3 + rng() * 3,
-      color: '#c2a6ff',
-      alpha: 0.6 * (1 - seg(p, 0.7, 1)),
-    });
-  }
-}
-
-function paintNope(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const c = env.layout.center;
-  const appear = EASE.outBack(seg(p, 0.06, 0.4));
-  if (appear <= 0) return;
-  const d = 96 * appear;
-  env.ctx.globalAlpha = 0.9;
-  if (meta.cards.length > 0) drawFlyingCard(env, meta, c.x, c.y - 20, d, '#9a8fa8');
-  else drawCardBack(env.ctx, c.x, c.y - 20, d, d * 0.96);
-  env.ctx.globalAlpha = 1;
-  const slash = seg(p, 0.34, 0.62);
-  if (slash > 0) {
-    line(env.ctx, c.x - 54, c.y - 66, c.x - 54 + 108 * slash, c.y - 66 + 92 * slash, '#ff3b5c', 7);
-  }
-  if (slash > 0.5) {
-    const hit = seg(p, .48, .85);
-    drawShockwave(env.ctx, { ...c, radius: 45 + hit * 76, thickness: 5, color: '#ff4974', alpha: 1 - hit });
-    drawLabelChip(env, '休想', c.x, c.y + 62 - 45 * (1 - EASE.outBack(seg(p,.48,.7))), '#ff8ea6');
-  }
 }
 
 function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {

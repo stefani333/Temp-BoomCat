@@ -172,11 +172,12 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
   }
   if (has('counter') && first?.type === 'nope') {
     const responder = prevPending?.counterResponderId;
+    const cancelled = prev.discardPile.at(-1);
     push({
       type: 'counter', effect: 'nope', duration: DUR.nope, cues: cuesFor('nope'),
       sourcePlayerId: responder, targetPlayerId: prevPending?.sourcePlayerId,
       eventSeq: takeSeq('counter'), cards: [toAnimCard(first, 'public')],
-      params: { labels, counterDepth: (prevPending?.counterDepth ?? 0) + 1, mine: responder === myId },
+      params: { labels, cancelledKey: cancelled?.cat ?? cancelled?.type, counterDepth: (prevPending?.counterDepth ?? 0) + 1, mine: responder === myId },
     });
   }
 

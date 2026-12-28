@@ -46,6 +46,7 @@ export interface AnimParams {
   labels: readonly string[];
   /** 反制层数。 */
   counterDepth: number;
+  cancelledKey?: string;
   /** 组合张数。 */
   comboCount: number;
   /** 是否为当前观察者自己发起。 */
@@ -130,6 +131,7 @@ export function createAnimMeta(input: {
     visibility: input.visibility ?? 'public',
     params: {
       labels: input.params?.labels ?? [],
+      cancelledKey: input.params?.cancelledKey,
       counterDepth: input.params?.counterDepth ?? 0,
       comboCount: input.params?.comboCount ?? 0,
       mine: input.params?.mine ?? false,
