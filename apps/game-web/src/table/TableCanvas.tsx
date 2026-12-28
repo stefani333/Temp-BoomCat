@@ -13,6 +13,7 @@ import type { GameView } from '@bombcat/game-core';
 import { AudioScheduler } from '../visual/anim/audio';
 import { bgmUrl } from '../visual/assets';
 import { AnimationQueue } from '../visual/anim/lifecycle';
+import { createAnimMeta } from '../visual/anim/meta';
 import { visualSettings } from '../visual/settings';
 import { planAnimations } from './animAdapter';
 import { loadAtlas } from './canvas/atlas';
@@ -25,6 +26,7 @@ export interface TableCanvasProps {
   onToggleCard: (cardId: string) => void;
   onDraw: () => void;
   themeId?: number;
+  dealOnMount?: boolean;
   disabled?: boolean;
   onDiscard?: () => void;
   onIntroDone?: () => void;
@@ -41,6 +43,7 @@ export function TableCanvas({
   onDiscard,
   onIntroDone,
   themeId = 0,
+  dealOnMount = false,
   isSpectator = false,
   offlinePlayerIds = [],
 }: TableCanvasProps) {
@@ -200,7 +203,17 @@ export function TableCanvas({
       return;
     }
     if (plan.mode === 'duplicate') return;
-    if (plan.mode === 'incremental') {
+    if (plan.mode === 'initial' && dealOnMount && view.phase === 'playing') {
+      const count = view.players.reduce((sum, player) => sum + player.handCount, 0);
+      queue.enqueue([createAnimMeta({
+        type: 'deal', effect: 'deal', gameId: view.gameId, stateVersion: view.stateVersion,
+        order: 0, count, duration: 320 + 70 * (count - 1),
+        cues: Array.from({ length: Math.ceil(count / view.players.length) },
+          (_, i) => ({ at: i * view.players.length * 70 / (320 + 70 * (count - 1)), sfx: 'draw' })),
+      })]);
+    } else if (plan.mode === 'incremental') {
+      if (queue.currentMeta?.effect === 'deal') queue.skip();
+      if (view.phase === 'finished') queue.discardStale(() => false);
       queue.discardStale(meta => {
         if (view.phase === 'finished') return false;
         if (meta.type === 'turn') return meta.sourcePlayerId === view.currentPlayerId;
@@ -216,7 +229,7 @@ export function TableCanvas({
     rendererRef.current?.setEffect(null);
     lastEffectKey.current = null;
     if (view.phase === 'finished' && !queue.isAnimating) onIntroDone?.();
-  }, [view, onIntroDone]);
+  }, [view, onIntroDone, dealOnMount]);
 
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
@@ -229,7 +242,10 @@ export function TableCanvas({
     const renderer = rendererRef.current;
     if (!renderer) return;
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    if (!hit) return;
+    if (!hit) {
+      queueRef.current?.skip();
+      return;
+    }
     if (hit.kind === 'discard') {
       if (view.phase === 'playing') onDiscard?.();
       return;

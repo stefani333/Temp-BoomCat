@@ -2846,3 +2846,100 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .topbar { position: relative; }
   .bc-menu__item { flex-wrap: wrap; padding-block: 6px; }
 }
+
+.stage-rules, .stage-log, .stage-tip { display: none; }
+.modal:has(.effect-gallery) { width: min(900px,100%); }
+.effect-gallery canvas {
+  width: 100%; aspect-ratio: 1060 / 510; display: block; border-radius: 12px;
+}
+.effect-gallery .bc-btn-row { margin-block: 12px; gap: 6px; flex-wrap: wrap; }
+.effect-gallery .bc-menu__item { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.bc-menu .bc-menu__item[aria-pressed="true"] { border-color: #ffd86b; color: #ffd86b; }
+.insert-stack {
+  position: relative; height: 42px; margin: 26px 20px 12px;
+  background: repeating-linear-gradient(90deg,#56405c 0 3px,#ffedc4 3px 6px);
+  border-radius: 6px;
+}
+.insert-stack span {
+  position: absolute; top: -10px; transform: translateX(-50%); transition: left 240ms ease-out;
+  padding: 14px 10px; background: #a81f49; color: white; border: 2px solid #ffd86b; border-radius: 8px;
+}
+@media (min-aspect-ratio: 3/2) and (min-width: 860px) {
+  .bc-backdrop:has(.insert-stack, .future-list, .bomb-choice, .outcome-notice) {
+    justify-items: end; background: #060a161f; backdrop-filter: none;
+  }
+  .bc-backdrop :is(.modal:has(.insert-stack, .future-list, .bomb-choice, .outcome-notice)) {
+    width: min(32vw, 420px);
+  }
+}
+
+/* 横屏控件与 1060 × 510 舞台共用一个等比容器。 */
+@media (orientation: landscape) and (min-width: 560px) {
+  .app:has(.table-page) {
+    padding-block: var(--bc-safe-top) var(--bc-safe-bottom);
+    background: #080f22;
+    justify-content: center;
+  }
+  .table-page.bc-page {
+    flex: none;
+    padding: 0;
+    max-width: calc((100vh - var(--bc-safe-top) - var(--bc-safe-bottom)) * 1060 / 510);
+    max-width: calc((100dvh - var(--bc-safe-top) - var(--bc-safe-bottom)) * 1060 / 510);
+    container-type: inline-size;
+  }
+  .table-page .bc-game { position: relative; display: block; aspect-ratio: 1060 / 510; }
+  .table-page .bc-table-stage {
+    position: absolute; inset: 0; height: 100%; min-height: 0;
+    border: none; border-radius: 0; box-shadow: none;
+  }
+  .table-page .bc-game:not(.bc-game--finishing) :is(.bc-game__head,.bc-btn-row,.bc-hand,.bc-actions) {
+    display: contents;
+  }
+  .table-page :is(.bc-game__titleline,.bc-hand__head,.bc-side,.bc-hand > .hint:first-of-type,.bc-empty) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .table-page .bc-banners {
+    position: absolute; z-index: 3; left: 27%; top: 14%; width: 46%; max-height: 40%; overflow: auto;
+  }
+  .table-page :is(.bc-game__head,.bc-actions) button, .stage-log {
+    position: absolute; z-index: 2; display: grid; place-items: center;
+    padding: 0; margin: 0; min-height: 0; height: 8.4%; top: 4.3%;
+    background: linear-gradient(#394d64,#16283c); color: #fff5d9;
+    border: .15cqw solid #a99881; border-radius: 1.6cqw;
+    box-shadow: 0 .32cqw #0a0d22, inset 0 .2cqw #ffffff1c;
+    font-size: 1.62cqw; font-weight: 800; cursor: pointer;
+  }
+  .table-page .bc-game__head button:first-child { left: 14.15%; width: 12.45%; }
+  .table-page .bc-game__head button:nth-child(2):not(.stage-rules) { left: 2.55%; width: 10.5%; }
+  .stage-rules { left: 84%; width: 13.75%; }
+  .table-page .stage-log { left: 3.6%; top: 89.8%; width: 15%; height: 7%; }
+  .table-page .stage-tip {
+    display: block; position: absolute; top: 67%; left: 1.4%; width: 19.5%;
+    color: #fff5de; font-size: 1.48cqw; font-weight: 700; text-align: center;
+    line-height: 1.48; pointer-events: none; text-shadow: 0 2px 3px #060916;
+  }
+  .stage-tip strong { display: block; color: #ffda72; font-size: 2cqw; margin-bottom: .55cqw; }
+  .table-page .bc-actions button { left: 80.2%; width: 17.45%; height: 9.5%; }
+  .table-page .bc-actions button:first-child {
+    top: 66%; color: #361e1a; background: linear-gradient(#ffe79c,#ffbd42); border-color: #ffeda4;
+  }
+  .table-page .bc-actions button:nth-child(2) {
+    top: 78.6%; background: linear-gradient(#ef5076,#ae204e); border-color: #ff91ac;
+  }
+  .table-page .bc-actions button:last-child { top: 90%; height: 7%; }
+  .table-page .bc-actions button:disabled {
+    background: linear-gradient(#26374d,#161e33); color: #a29cae; border-color: #3b4259;
+    opacity: 1; cursor: default;
+  }
+  .table-page .bc-selection, .table-page .bc-hand > .hint {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .table-page .bc-pending {
+    position: absolute; z-index: 2; left: 2.5%; bottom: 13%; width: 17%; padding: .5cqw;
+    max-height: 17%; overflow: auto; font-size: 1.2cqw; background: #10142ad9; border-radius: 1cqw;
+  }
+  .table-page .bc-selection .hint { font-size: inherit; }
+  .table-page .bc-side:has(.bc-pending) { width: auto; height: auto; position: static; clip-path: none; }
+  .table-page .bc-side:has(.bc-pending) .bc-log { position: absolute; clip-path: inset(50%); pointer-events: none; }
+  .table-page .bc-pending { left: 79%; bottom: 35%; width: 20%; }
+}

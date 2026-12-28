@@ -12,6 +12,7 @@ export interface VisualSettings {
   flash: boolean;
   muted?: boolean;
   music?: boolean;
+  theme?: number;
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = Object.freeze({
@@ -41,6 +42,7 @@ export function normalizeVisualSettings(value: unknown): VisualSettings {
     flash: typeof source.flash === 'boolean' ? source.flash : DEFAULT_VISUAL_SETTINGS.flash,
     ...(source.muted === true && { muted: true }),
     ...(source.music === true && { music: true }),
+    ...(typeof source.theme === 'number' && [1, 2, 3].includes(source.theme) && { theme: source.theme }),
   };
 }
 

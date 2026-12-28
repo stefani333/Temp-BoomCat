@@ -8,6 +8,7 @@
 import type { AnimMeta } from '../../visual/anim/meta';
 import { createSeedRng } from '../../visual/particles';
 import { PALETTE, getTheme, type VisualTheme } from '../../visual/tokens';
+import { paintScenery } from './scenery';
 import type { AtlasImages } from './atlas';
 import { spriteIndexOf } from './atlas';
 import { paintEffect, type EffectEnv } from './effects';
@@ -50,6 +51,11 @@ export class TableRenderer {
   private theme: VisualTheme = getTheme(0);
   private settings: RendererSettings = { lowFx: false, flash: true };
   private hoverKey: string | null = null;
+  private motions = new Map<string, { x: number; y: number; vx: number; vy: number; w: number }>();
+  private lastDraw = 0;
+  private zoom = 1;
+  private launch: Point | undefined;
+  private selectedOrigin: Point | undefined;
   private atlas: AtlasImages = { a: null, b: null };
   private regions: HitRegion[] = [];
   private dpr = 1;
@@ -88,12 +94,21 @@ export class TableRenderer {
   }
 
   setScene(scene: TableScene): void {
+    if (this.scene.selectedIds.length && !scene.selectedIds.length) {
+      const key = this.scene.groups.find(group => group.selected)?.key;
+      const slot = key && this.motions.get(key);
+      if (slot) this.selectedOrigin = { x: slot.x, y: slot.y };
+    }
     this.scene = scene;
     this.layout = computeLayout(this.cssWidth, this.cssHeight, scene.opponents.length);
     this.dirty = true;
   }
 
   setEffect(effect: { meta: AnimMeta; progress: number } | null): void {
+    if (effect && effect.meta.id !== this.effect?.meta.id) {
+      this.launch = effect.meta.type === 'play' && effect.meta.params.mine ? this.selectedOrigin : undefined;
+      if (this.launch) this.selectedOrigin = undefined;
+    }
     this.effect = effect;
     this.dirty = true;
   }
@@ -108,6 +123,8 @@ export class TableRenderer {
     const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
     if (this.cssWidth === cssWidth && this.cssHeight === cssHeight && this.dpr === dpr) return false;
     this.background = null;
+    this.motions.clear();
+    this.launch = this.selectedOrigin = undefined;
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
     this.layout = computeLayout(this.cssWidth, this.cssHeight, this.scene.opponents.length);
@@ -136,7 +153,7 @@ export class TableRenderer {
       if (now - lastFrame >= (this.settings.lowFx ? 32 : 16)) {
         lastFrame = now;
         this.frameHook?.(performance.now());
-        if (this.dirty) this.renderNow();
+        if (this.dirty || now - this.lastDraw >= (this.settings.lowFx ? 125 : 50)) this.renderNow();
       }
       if (!this.disposed) this.frame = requestAnimationFrame(loop);
     };
@@ -161,8 +178,8 @@ export class TableRenderer {
     const scale = stageScale(this.layout, this.cssWidth, this.cssHeight);
     const originX = (this.cssWidth - this.layout.logicalWidth * scale) / 2;
     const originY = (this.cssHeight - this.layout.logicalHeight * scale) / 2;
-    const x = (offsetX - originX) / scale;
-    const y = (offsetY - originY) / scale;
+    const x = ((offsetX - this.cssWidth / 2) / this.zoom + this.cssWidth / 2 - originX) / scale;
+    const y = ((offsetY - this.cssHeight / 2) / this.zoom + this.cssHeight / 2 - originY) / scale;
     for (let i = this.regions.length - 1; i >= 0; i -= 1) {
       const region = this.regions[i];
       if (!region) continue;
@@ -188,12 +205,20 @@ export class TableRenderer {
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * originX, dpr * originY);
 
     this.regions = [];
+    const impact = this.effect && ['bomb', 'boom'].includes(this.effect.meta.effect);
+    this.zoom = impact && !this.settings.lowFx ? 1 + 0.06 * Math.sin(this.effect!.progress * Math.PI) : 1;
+    if (this.zoom !== 1) {
+      ctx.setTransform(dpr * scale * this.zoom, 0, 0, dpr * scale * this.zoom,
+        dpr * (this.cssWidth / 2 - layout.logicalWidth * scale * this.zoom / 2),
+        dpr * (this.cssHeight / 2 - layout.logicalHeight * scale * this.zoom / 2));
+    }
     this.drawBackground();
     this.drawOpponents();
     this.drawPiles();
     this.drawSelf();
     this.drawHand();
     this.drawTurnBanner();
+    this.lastDraw = performance.now();
 
     if (this.effect) {
       const env: EffectEnv = {
@@ -203,6 +228,8 @@ export class TableRenderer {
         scene: this.scene,
         lowFx: this.settings.lowFx,
         flash: this.settings.flash,
+        launch: this.launch,
+        landing: this.motions.get(this.effect.meta.cards[0]?.key ?? ''),
         seatOf: (playerId) => this.seatOf(playerId),
         handCenter: { x: layout.logicalWidth / 2, y: layout.handRowY.single - 110 },
       };
@@ -228,7 +255,11 @@ export class TableRenderer {
       layer.height = this.canvas.height;
       const context = layer.getContext('2d');
       if (context) {
-        context.setTransform(this.ctx.getTransform());
+        // 缓存不带震动和镜头缩放的背景。
+        const scale = stageScale(this.layout, this.cssWidth, this.cssHeight);
+        context.setTransform(this.dpr * scale, 0, 0, this.dpr * scale,
+          this.dpr * (this.cssWidth - this.layout.logicalWidth * scale) / 2,
+          this.dpr * (this.cssHeight - this.layout.logicalHeight * scale) / 2);
         this.drawBackdrop(context);
         this.drawTable(context);
         this.background = layer;
@@ -241,11 +272,14 @@ export class TableRenderer {
     }
     this.ctx.save();
     this.ctx.resetTransform();
-    this.ctx.drawImage(this.background, 0, 0);
+    const { width, height } = this.background;
+    this.ctx.drawImage(this.background, width * (1 - this.zoom) / 2, height * (1 - this.zoom) / 2,
+      width * this.zoom, height * this.zoom);
     this.ctx.restore();
   }
 
   private drawBackdrop(ctx: CanvasRenderingContext2D): void {
+    if (!this.layout.portrait) return paintScenery(ctx, this.theme.id, this.settings.lowFx);
     const { layout } = this;
     const gradient = ctx.createLinearGradient(0, 0, 0, layout.logicalHeight * 0.45);
     this.theme.skyGradient.forEach((color, index) => {
@@ -301,6 +335,7 @@ export class TableRenderer {
   }
 
   private drawTable(ctx: CanvasRenderingContext2D): void {
+    if (!this.layout.portrait) return;
     const { layout } = this;
     const cx = layout.logicalWidth / 2;
     const cy = layout.portrait ? 430 : 405;
@@ -322,8 +357,12 @@ export class TableRenderer {
     const { ctx, layout } = this;
     const breathe = 0.5 + 0.5 * Math.sin((typeof performance === 'undefined' ? 0 : performance.now()) / 620);
     this.scene.opponents.forEach((opponent, index) => {
-      const seat = layout.seats[index];
-      if (!seat) return;
+      const base = layout.seats[index];
+      if (!base) return;
+      const hit = this.effect?.meta.targetPlayerId === opponent.id &&
+        ['attack', 'favor', 'play'].includes(this.effect.meta.effect) ? this.effect.progress : 0;
+      const recoil = Math.max(0, 1 - Math.abs(hit - .56) * 10);
+      const seat = { x: base.x + recoil * 10 * Math.sin(hit * 140), y: base.y - recoil * 5 };
       if (opponent.current && opponent.alive) {
         const glow = ctx.createRadialGradient(seat.x, seat.y, 18, seat.x, seat.y, 66);
         glow.addColorStop(0, `rgba(255,216,107,${(0.26 + 0.24 * breathe).toFixed(3)})`);
@@ -333,16 +372,15 @@ export class TableRenderer {
       ctx.globalAlpha = opponent.alive ? 1 : 0.55;
       drawSprite(ctx, this.atlas, opponent.avatarIndex, seat.x, seat.y, 74, 37, opponent.current ? PALETTE.gold : PALETTE.white);
       ctx.globalAlpha = 1;
+      if (recoil && this.settings.flash) box(ctx, seat.x - 36, seat.y - 36, 72, 72, 36, 'rgba(255,50,80,.45)');
 
       const plateY = seat.y + 28;
       box(ctx, seat.x - 77, plateY, 154, 31, 15, PALETTE.ink, opponent.current ? PALETTE.gold : PALETTE.plateActiveBorder);
-      text(ctx, opponent.name, seat.x - 6, plateY + 16, 16, opponent.alive ? PALETTE.white : PALETTE.plateDeadText, 96);
-
-      // 手牌数量：只画数量，不画牌面
-      for (let i = 0; i < Math.min(opponent.handCount, 4); i += 1) {
-        drawCardBack(ctx, seat.x - 27 + i * 18, plateY + 52, 30, 40);
-      }
-      text(ctx, `手牌 ${opponent.handCount}`, seat.x, plateY + 82, 14, PALETTE.white, 120);
+      const count = this.effect?.meta.type === 'deal'
+        ? Math.min(opponent.handCount, Math.max(0, Math.ceil((this.arrivals() - index - 1) / (this.scene.opponents.length + 1))))
+        : opponent.handCount;
+      text(ctx, opponent.name + '  ' + count + ' 张', seat.x, plateY + 16, 16,
+        opponent.current ? PALETTE.gold : PALETTE.white, 146);
 
       if (!opponent.alive) {
         box(ctx, seat.x + 12, plateY + 8, 46, 22, 8, PALETTE.deadStampFill, PALETTE.gold, 1.5);
@@ -364,6 +402,12 @@ export class TableRenderer {
     });
   }
 
+  private arrivals(): number {
+    const deal = this.effect;
+    return deal?.meta.type === 'deal'
+      ? Math.max(0, Math.floor((deal.progress * deal.meta.duration - 320) / 70) + 1) : 0;
+  }
+
   private drawPiles(): void {
     const { ctx, layout, scene } = this;
     const draw = layout.drawPile;
@@ -375,10 +419,15 @@ export class TableRenderer {
       ctx.globalAlpha = 1;
     }
     box(ctx, draw.x - 48, draw.y - 47, 96, 94, 15, PALETTE.pileFill, PALETTE.pileBorder, 1.5);
-    drawCardBack(ctx, draw.x, draw.y - 2, 62, 76);
-    box(ctx, draw.x - 53, draw.y + 52, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
-    text(ctx, `抽牌堆 ${scene.piles.draw}`, draw.x, draw.y + 64, 15, PALETTE.white, 100);
-    this.regions.push({ kind: 'draw', id: 'draw', x: draw.x - 58, y: draw.y - 52, w: 116, h: 130 });
+    const remaining = scene.piles.draw + (this.effect?.meta.type === 'deal' ? this.effect.meta.count - this.arrivals() : 0);
+    const depth = Math.min(42, remaining);
+    for (let i = 0; i < depth; i++) {
+      box(ctx, draw.x - 45 - .24 * i, draw.y - 43 - .87 * i, 90, 88, 12, i % 2 ? '#c2a585' : '#fff2cb');
+    }
+    if (depth) drawCardBack(ctx, draw.x - depth * .24, draw.y - depth * .87, 88, 86);
+    box(ctx, draw.x - 53, draw.y + 43, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
+    text(ctx, `抽牌堆 ${remaining}`, draw.x, draw.y + 56, 16, PALETTE.white, 100);
+    this.regions.push({ kind: 'draw', id: 'draw', x: draw.x - 58, y: draw.y - 91, w: 116, h: 164 });
 
     box(ctx, discard.x - 48, discard.y - 47, 96, 94, 15, PALETTE.pileFill, PALETTE.pileBorder, 1.5);
     const top = scene.piles.discard[scene.piles.discard.length - 1];
@@ -387,8 +436,8 @@ export class TableRenderer {
     } else {
       text(ctx, '暂无弃牌', discard.x, discard.y - 2, 15, PALETTE.white, 90);
     }
-    box(ctx, discard.x - 53, discard.y + 52, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
-    text(ctx, `弃牌堆 ${scene.piles.discard.length}`, discard.x, discard.y + 64, 15, PALETTE.white, 100);
+    box(ctx, discard.x - 53, discard.y + 43, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
+    text(ctx, `弃牌堆 ${scene.piles.discard.length}`, discard.x, discard.y + 56, 16, PALETTE.white, 100);
     this.regions.push({ kind: 'discard', id: 'discard', x: discard.x - 58, y: discard.y - 52, w: 116, h: 130 });
   }
 
@@ -396,15 +445,15 @@ export class TableRenderer {
     const { ctx, layout, scene } = this;
     const portrait = layout.portrait;
     const x = portrait ? 60 : 53;
-    const y = portrait ? layout.handRowY.single - 128 : 322;
+    const y = portrait ? layout.handRowY.single - 128 : 301;
     ctx.globalAlpha = scene.me.alive ? 1 : 0.55;
     drawSprite(ctx, this.atlas, avatarForSeat(scene.me.seat), x, y, 43, 21, scene.me.alive ? PALETTE.white : PALETTE.plateDeadText);
     ctx.globalAlpha = 1;
     text(ctx, scene.me.name, x + 90, y + 1, 17, PALETTE.white, 126);
     if (scene.me.alive) {
       const safe = scene.me.defuseCount > 0;
-      box(ctx, portrait ? 20 : 700, portrait ? 34 : 22, 124, 40, 18, safe ? PALETTE.safeFill : PALETTE.dangerFill, safe ? PALETTE.safeBorder : PALETTE.dangerBorder, 2);
-      text(ctx, safe ? `拆除 × ${scene.me.defuseCount}` : '无拆除牌', (portrait ? 20 : 700) + 62, (portrait ? 34 : 22) + 20, 15, PALETTE.white, 112);
+      box(ctx, portrait ? 20 : 753, portrait ? 34 : 22, 124, 40, 18, safe ? PALETTE.safeFill : PALETTE.dangerFill, safe ? PALETTE.safeBorder : PALETTE.dangerBorder, 2);
+      text(ctx, safe ? `拆除 × ${scene.me.defuseCount}` : '无拆除牌', (portrait ? 20 : 753) + 62, (portrait ? 34 : 22) + 20, 15, PALETTE.white, 112);
     }
   }
 
@@ -415,6 +464,11 @@ export class TableRenderer {
       return;
     }
     const groups: SceneHandGroup[] = scene.groups;
+    const dt = Math.min(.032, Math.max(0, (performance.now() - this.lastDraw) / 1000));
+    const dealing = this.effect?.meta.type === 'deal';
+    const arrived = Math.ceil(this.arrivals() / (scene.opponents.length + 1));
+    let ordinal = 0;
+    for (const key of this.motions.keys()) if (!groups.some(g => g.key === key)) this.motions.delete(key);
     const twoRows = groups.length > 7;
     const rows = twoRows
       ? [groups.filter((group) => !group.cards[0]?.cat), groups.filter((group) => !!group.cards[0]?.cat)]
@@ -423,27 +477,42 @@ export class TableRenderer {
     rows.forEach((row, rowIndex) => {
       const rowSlots = slots[rowIndex] ?? [];
       row.forEach((group, index) => {
-        const slot = rowSlots[index];
-        if (!slot) return;
+        const target = rowSlots[index];
+        if (!target) return;
         const selected = group.selected > 0;
         const hovered = this.hoverKey === group.key;
-        const lift = (selected ? 22 : 0) + (hovered ? 12 : 0);
+        const rise = (selected ? 22 : 0) + (hovered ? 12 : 0);
+        const slot = this.motions.get(group.key) ?? { ...target, vx: 0, vy: 0 };
+        slot.w = target.w;
+        slot.vx += (260 * (target.x - slot.x) - 18 * slot.vx) * dt;
+        slot.vy += (260 * (target.y - rise - slot.y) - 18 * slot.vy) * dt;
+        slot.x += slot.vx * dt;
+        slot.y += slot.vy * dt;
+        this.motions.set(group.key, slot);
+        if (Math.abs(slot.vx) + Math.abs(slot.vy) > .5) this.dirty = true;
+        const lift = Math.max(0, target.y - slot.y);
+        const visible = dealing ? Math.min(group.cards.length, arrived - ordinal) : group.cards.length;
+        ordinal += group.cards.length;
+        if (visible <= 0) return;
+        if (this.effect && ['draw', 'give'].includes(this.effect.meta.effect) &&
+          this.effect.progress < .9 && group.cards.length === 1 &&
+          group.cards[0]?.id === this.effect.meta.cards[0]?.cardId) return;
         const scale = 1 + (selected ? 0.07 : 0) + (hovered && !selected ? 0.03 : 0);
         const card = group.cards[0];
         const key = card ? (card.cat ? card.cat : card.type) : group.key;
-        withLocal(ctx, slot.x, slot.y - lift, 0, () => {
+        withLocal(ctx, slot.x, slot.y, 0, () => {
           ctx.scale(scale, scale);
           drawTile(ctx, this.atlas, spriteIndexOf(key), group.shortLabel, 0, 0, slot.w, selected ? PALETTE.gold : PALETTE.white);
-          if (group.cards.length > 1 || selected) {
+          if (visible > 1 || selected) {
             box(ctx, slot.w / 2 - 35, -slot.w / 2 - 3, 39, 22, 10, selected ? PALETTE.gold : PALETTE.ink, selected ? PALETTE.gold : PALETTE.white, 2);
-            text(ctx, selected ? `${group.selected}/${group.cards.length}` : `×${group.cards.length}`, slot.w / 2 - 15, -slot.w / 2 + 9, 14, selected ? PALETTE.ink : PALETTE.white, 35);
+            text(ctx, selected ? `${group.selected}/${group.cards.length}` : `×${visible}`, slot.w / 2 - 15, -slot.w / 2 + 9, 14, selected ? PALETTE.ink : PALETTE.white, 35);
           }
         });
         this.regions.push({
           kind: 'card',
           id: group.key,
           x: slot.x - slot.w / 2 - 2,
-          y: slot.y - lift - slot.w / 2 - 6,
+          y: slot.y - slot.w / 2 - 6,
           w: slot.w + 4,
           h: slot.w * 0.8 + 32 + lift,
         });
@@ -454,9 +523,10 @@ export class TableRenderer {
   private drawTurnBanner(): void {
     const { ctx, layout, scene } = this;
     if (scene.phase === 'finished') return;
+    if (this.effect) return;
     const label = `第 ${scene.turn.number} 回合 · ${scene.turn.mine ? '轮到你了' : `${scene.turn.currentName} 行动中`}${scene.turn.remaining > 1 ? ` ×${scene.turn.remaining}` : ''}`;
-    const y = layout.portrait ? 610 : 311;
-    box(ctx, layout.logicalWidth / 2 - 230, y - 17, 460, 34, 17, 'rgba(17,32,54,0.55)');
+    const y = layout.portrait ? 610 : 303;
+    if (layout.portrait) box(ctx, layout.logicalWidth / 2 - 230, y - 17, 460, 34, 17, 'rgba(17,32,54,0.55)');
     text(ctx, label, layout.logicalWidth / 2, y, 18, PALETTE.gold, 430, 3);
   }
 }

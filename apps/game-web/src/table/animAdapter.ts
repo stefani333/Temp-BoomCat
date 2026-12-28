@@ -207,6 +207,8 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
       && player.handCount + 1 === playerById(prev, player.id)?.handCount);
     if (giver && (prevPending?.awaiting === 'favorGive' || kind === 'cat'
       || kind === 'comboTwo' || kind === 'comboThree')) {
+      const combo = events.find(entry => entry.params.comboCount > 1);
+      if (combo && !combo.targetPlayerId) combo.targetPlayerId = giver.id;
       const cards = myId === source && received ? [toAnimCard(received, 'self')] : [];
       push({
         type: 'give', effect: 'give', duration: DUR.give, cues: cuesFor('give'),
@@ -270,5 +272,14 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
     });
   }
 
+  // 同一视图内已确认生效的技能与飞牌共享 1500ms；仍在反制中的牌不提前演出。
+  const play = events.find(entry => entry.type === 'play' && entry.effect === 'play');
+  const skill = events.find(entry => ['attack', 'skip', 'shuffle'].includes(entry.effect));
+  if (play && skill) {
+    events[events.indexOf(play)] = {
+      ...play, effect: skill.effect, targetPlayerId: skill.targetPlayerId, cues: skill.cues,
+    };
+    events.splice(events.indexOf(skill), 1);
+  }
   return events;
 }

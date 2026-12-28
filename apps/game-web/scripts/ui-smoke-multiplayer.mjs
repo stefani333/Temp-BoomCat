@@ -304,16 +304,20 @@ try {
       if (!ok || await host.evaluate(handCount) !== 5) throw new Error('尺寸或手牌异常 ' + width);
       for (const label of ['游戏规则', '房间信息']) {
         await host.clickText('游戏菜单');
-        await sleep(300);
-        await host.clickText(label);
-        await sleep(350);
-        const fits = await host.evaluate(`(() => {
+        await host.waitFor(() => host.evaluate(`(() => {
+          const button = [...document.querySelectorAll('.modal .bc-menu button')]
+            .find(el => el.innerText.includes('${label}') && el.getClientRects().length);
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`), 3000, '游戏菜单入口 ' + label);
+        await host.waitFor(() => host.evaluate(`(() => {
           const modal = document.querySelector('.modal');
+          if (!modal || modal.getAnimations().length) return false;
           const rect = modal.getBoundingClientRect();
           return modal.querySelector('h3').innerText.includes('${label}') && rect.top >= -1 &&
             rect.bottom <= innerHeight + 1 && modal.contains(document.activeElement);
-        })()`);
-        if (!fits) throw new Error(label + ' 布局或焦点异常 ' + width);
+        })()`), 3000, label + ' 布局或焦点异常 ' + width);
         await host.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
         await sleep(200);
       }

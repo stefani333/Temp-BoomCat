@@ -58,6 +58,26 @@ function createEnv(lowFx = false): { env: EffectEnv; mock: ReturnType<typeof cre
 }
 
 describe('V8 特效绘制', () => {
+  it('三人局第十五张仍在飞行，全部发完后不留飞牌', () => {
+    const { env, mock } = createEnv();
+    const meta = metaFor('deal', { type: 'deal', count: 15, duration: 1300 });
+    paintEffect(meta, .95, env);
+    expect(mock.raw.translate).toHaveBeenCalled();
+    mock.raw.translate.mockClear();
+    paintEffect(meta, 1, env);
+    expect(mock.raw.translate).not.toHaveBeenCalled();
+  });
+
+  it('组合牌以不同位置展开，命中后画布状态恢复', () => {
+    const { env, mock } = createEnv();
+    const meta = metaFor('play', { params: { comboCount: 3 }, targetPlayerId: 'player-b' });
+    paintEffect(meta, .16, env);
+    expect(mock.raw.translate).toHaveBeenCalledWith(450, 215);
+    expect(mock.raw.translate).toHaveBeenCalledWith(610, 215);
+    paintEffect(meta, .56, env);
+    expect(mock.depth).toBe(0);
+  });
+
   it.each(KINDS)('%s 在进度 0、0.5、1 时绘制且不抛错', (kind) => {
     const { env, mock } = createEnv();
     for (const progress of [0, 0.5, 1]) {

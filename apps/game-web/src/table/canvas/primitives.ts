@@ -174,6 +174,17 @@ export function drawCardBack(
   box(ctx, x - w / 2, y - h / 2, w, h, 13, PALETTE.cardBackFill, PALETTE.cardBackBorder, 2);
   box(ctx, x - w / 2 + 6, y - h / 2 + 6, w - 12, h - 12, 9, null, PALETTE.cardBackInner, 1);
   withLocal(ctx, x, y, 0, () => {
+    const unit = Math.min(w, h) / 86;
+    ctx.scale(unit, unit);
+    ctx.beginPath();
+    for (let j = 0; j < 8; j++) {
+      const r = j % 2 ? 7 : 15;
+      const angle = j * Math.PI / 4;
+      ctx.lineTo(r * Math.cos(angle), r * Math.sin(angle));
+    }
+    ctx.closePath();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fill();
     for (let i = 0; i < 16; i += 1) {
       withLocal(ctx, 0, 0, (i * Math.PI) / 8, () => {
         line(ctx, 0, 20, 0, i % 2 ? 24 : 30, PALETTE.cardBackGlyph, 1.3);

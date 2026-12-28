@@ -49,6 +49,23 @@ function readonlyView(engine: GameEngine, playerId: string): GameView {
 }
 
 describe('AnimMeta 适配层', () => {
+  it('立即生效的攻击保留出牌轨迹并只占一个演出时段', () => {
+    const engine = findGame(3, candidate => {
+      const player = currentPlayer(candidate)!;
+      return player.hand.some(card => card.type === 'attack') &&
+        candidate.snapshot().players.every(p => p.id === player.id || !p.hand.some(card => card.type === 'nope'));
+    });
+    const player = currentPlayer(engine)!;
+    const before = readonlyView(engine, player.id);
+    const card = player.hand.find(c => c.type === 'attack')!;
+    expect(engine.apply({ type: 'PLAY_CARD', playerId: player.id, cardIds: [card.id] }).ok).toBe(true);
+    const after = readonlyView(engine, player.id);
+    const plays = planAnimations(before, after).events.filter(e => e.type === 'play');
+    expect(plays).toHaveLength(1);
+    expect(plays[0]).toMatchObject({ effect: 'attack', duration: 1500, targetPlayerId: after.currentPlayerId });
+    expect(plays[0]?.cards[0]?.cardId).toBe(card.id);
+  });
+
   it('首次视图、同版本重复、版本跳跃都只建立基线，不补播历史动画', () => {
     const engine = createGame(3, 7);
     const view = readonlyView(engine, HOST);

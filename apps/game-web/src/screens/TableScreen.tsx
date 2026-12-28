@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 import { Avatar, Banner, Button, GameCard, Modal, Pill } from '../design/ui';
-import { RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
+import { CARD_OVERVIEW, RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
 import { TableCanvas } from '../table/TableCanvas';
 import { visualSettings } from '../visual/settings';
+import { THEMES } from '../visual/tokens';
+
+const EffectGallery = lazy(() => import('../table/EffectGallery'));
 
 export interface PlayExtras {
   targetPlayerId?: string;
@@ -28,6 +31,7 @@ export interface TableMeta {
   ownerPlayerId?: string | null;
   snapshot?: number;
   finishing?: boolean;
+  dealOnMount?: boolean;
   onIntroDone?: () => void;
   serverOffset?: number;
   vote?: VoteSnapshot | null;
@@ -61,7 +65,7 @@ type PlayStep =
   | { phase: 'name'; targetPlayerId: string }
   | { phase: 'discard' };
 
-type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'dissolveConfirm' | 'leaveConfirm';
+type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'log' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
 function classify(cards: Card[]): Classification {
   if (cards.length === 0) return { error: '请先选择要打出的卡牌' };
@@ -274,7 +278,7 @@ export function TableScreen({
       : `等待 ${view.currentPlayerName} 行动。`;
 
   return (
-    <div className="bc-page">
+    <div className="bc-page table-page">
       <div className={meta?.finishing ? "bc-game bc-game--finishing" : "bc-game"}>
         <header className="bc-game__head">
           <div className="bc-game__titleline" aria-live="polite">
@@ -313,6 +317,7 @@ export function TableScreen({
                 {meta.leaveLabel ?? '离开房间'}
               </Button>
             ) : null}
+            <button className="stage-rules" onClick={() => setOverlay('rules')}>游戏规则</button>
           </div>
         </header>
 
@@ -337,6 +342,8 @@ export function TableScreen({
         <div className="bc-table-stage">
           <TableCanvas
             key={meta?.snapshot}
+            dealOnMount={meta?.dealOnMount}
+            themeId={settings.theme}
             view={view}
             disabled={!canAct}
             isSpectator={!myAlive}
@@ -382,6 +389,7 @@ export function TableScreen({
           </ul>
         </section>
 
+        <button className="stage-log" onClick={() => setOverlay('log')}>对局日志</button>
         <section className="bc-side" aria-label="对局进展">
           {pending ? (
             <div className="bc-pending">
@@ -413,6 +421,14 @@ export function TableScreen({
         </section>
 
         <section className="bc-hand hand-zone" aria-label="我的手牌">
+          <div className="stage-tip" aria-hidden="true">
+            <strong>{selectedCards.length ? '已选 · ' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
+            {note || (selectedCards.length
+              ? selectedCards[0]?.cat
+                ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
+                : CARD_OVERVIEW.find(card => card.type === selectedCards[0]?.type)?.effect
+              : myAlive ? <>点牌查看效果<br/>同名猫牌连点多选<br/>选满再点取消</> : '观战中')}
+          </div>
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>
             <span className={`bc-pill ${canAct ? 'bc-pill--ready' : 'bc-pill--wait'}`}>
@@ -479,6 +495,18 @@ export function TableScreen({
         </section>
       </div>
 
+      {overlay === 'gallery' && (
+        <Modal title="特效图鉴" onClose={() => setOverlay('none')} sheet>
+          <Suspense fallback={<p role="status">正在加载图鉴</p>}><EffectGallery /></Suspense>
+          <Button onClick={() => setOverlay('menu')}>返回游戏菜单</Button>
+        </Modal>
+      )}
+      {overlay === 'log' && (
+        <Modal title="对局日志" onClose={() => setOverlay('none')} sheet>
+          {view.events.slice(-40).reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
+          <Button onClick={() => setOverlay('none')}>关闭</Button>
+        </Modal>
+      )}
       {/* 操作浮层链 */}
       {playStep?.phase === 'target' ? (
         <Modal title="选择目标玩家" onClose={() => setPlayStep(null)} sheet>
@@ -598,7 +626,7 @@ export function TableScreen({
 
       {myAlive && pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
         <Modal title="你抽到了炸弹猫">
-          <p className="modal__desc">
+          <p className="modal__desc bomb-choice">
             使用一张拆除（消火）可避免淘汰，并秘密把炸弹猫放回抽牌堆。拆除处理不受休想影响。
           </p>
           <p className="hint">
@@ -631,6 +659,11 @@ export function TableScreen({
 
       {myAlive && pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
         <Modal title="放回炸弹猫">
+          <div className="insert-stack" aria-hidden="true">
+            <span style={{ left: (insertValid ? (insertPosition - 1) / Math.max(1, view.drawPileCount) : 0) * 100 + '%' }}>
+              {insertValid ? insertPosition : '?'}
+            </span>
+          </div>
           <p className="modal__desc">
             选择炸弹猫在抽牌堆中的位置，该位置对其他玩家保密。当前抽牌堆 {view.drawPileCount} 张。
           </p>
@@ -665,7 +698,7 @@ export function TableScreen({
 
       {!myAlive && view.phase === 'playing' && !eliminatedDismissed ? (
         <Modal title="你已被淘汰">
-          <p className="modal__desc">
+          <p className="modal__desc outcome-notice">
             你抽到炸弹猫且没有使用拆除，已退出本局。你的手牌已移出，无法继续出牌或抽牌。
           </p>
           <p className="hint">对局仍在进行，你可以继续观战直到结算。</p>
@@ -720,6 +753,16 @@ export function TableScreen({
                 <small>{meta.inviteAllowed ? '发给好友加入本房间' : '对局进行中禁止新玩家加入'}</small>
               </button>
             ) : null}
+            <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>
+            <p className="bc-menu__group-title">牌桌主题</p>
+            <div className="bc-btn-row">
+              {THEMES.map(theme => (
+                <button key={theme.id} className="bc-menu__item" aria-pressed={(settings.theme ?? 0) === theme.id}
+                  onClick={() => visualSettings.update({ theme: theme.id })}>
+                  {theme.title}
+                </button>
+              ))}
+            </div>
             <p className="bc-menu__group-title">声音</p>
             <button type="button" className="bc-menu__item" aria-pressed={!!settings.muted}
               onClick={() => visualSettings.update({ muted: !settings.muted })}>

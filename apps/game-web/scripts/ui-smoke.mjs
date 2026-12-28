@@ -137,7 +137,9 @@ async function handleModal() {
   if (!snap.modalTitle) return 'none';
   const title = snap.modalTitle;
   log('处理浮层：', title, snap.modalButtons.join(' / '));
-  if (title.includes('是否使用休想')) {
+  if (title.includes('你已被淘汰')) {
+    await clickText('继续观战');
+  } else if (title.includes('是否使用休想')) {
     await clickText('放弃');
   } else if (title.includes('选择交给')) {
     await clickSelector('.favor-picker .card');

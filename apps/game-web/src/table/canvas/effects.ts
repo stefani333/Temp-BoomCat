@@ -37,6 +37,8 @@ export interface EffectEnv {
   flash: boolean;
   seatOf: (playerId: string | null) => Point;
   handCenter: Point;
+  launch?: Point;
+  landing?: Point;
 }
 
 function bezier(from: Point, control: Point, to: Point, t: number): Point {
@@ -80,9 +82,13 @@ function drawLabelChip(env: EffectEnv, label: string, x: number, y: number, colo
 export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): void {
   const p = clamp01(progress);
   withCanvasState(env.ctx, () => {
+    if (meta.cards.length && ['attack', 'skip', 'shuffle'].includes(meta.effect)) {
+      paintPlay(p, env, meta);
+      if (p < .24) return;
+    }
     switch (meta.effect) {
       case 'deal':
-        paintDeal(p, env);
+        paintDeal(p, env, meta);
         break;
       case 'draw':
         paintDraw(p, env, meta);
@@ -101,7 +107,7 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
         break;
       case 'give': {
         const from = env.seatOf(meta.sourcePlayerId);
-        const to = env.seatOf(meta.targetPlayerId);
+        const to = env.landing ?? env.seatOf(meta.targetPlayerId);
         const point = bezier(from, env.layout.center, to, EASE.inOutCubic(progress));
         drawFlyingCard(env, meta, point.x, point.y, 66);
         break;
@@ -143,8 +149,30 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
 }
 
 function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const from = env.seatOf(meta.sourcePlayerId);
+  const from = env.launch ?? env.seatOf(meta.sourcePlayerId);
   const center = env.layout.center;
+  if (meta.params.comboCount > 1) {
+    const n = Math.min(5, meta.params.comboCount);
+    const spread = EASE.outBack(seg(p, 0, .16)) * (1 - seg(p, .16, .26));
+    const goal = meta.targetPlayerId ? env.seatOf(meta.targetPlayerId) : center;
+    const fly = EASE.inOutCubic(seg(p, .26, .54));
+    const pos = bezier(center, { x: (center.x + goal.x) / 2, y: center.y - 110 }, goal, fly);
+    const intro = EASE.outCubic(seg(p, 0, .16));
+    for (let i = 0; i < n; i++) {
+      const offset = (i - (n - 1) / 2) * spread;
+      const card = meta.cards[i];
+      withLocal(env.ctx, from.x + (pos.x - from.x) * intro + offset * 80,
+        from.y + (pos.y - from.y) * intro + Math.abs(offset) * 10, offset * .17, () => {
+          env.ctx.globalAlpha = 1 - seg(p, .55, .7);
+          drawFlyingCard(env, card ? { ...meta, cards: [card] } : meta, 0, 0, 80 + 24 * fly);
+        });
+    }
+    const burst = seg(p, .5, .8);
+    if (burst > 0) drawShockwave(env.ctx, { ...goal, radius: 16 + burst * 110,
+      alpha: 1 - burst, color: PALETTE.gold, thickness: 5 });
+    drawLabelChip(env, '×' + n + ' 组合', center.x, center.y + 78, PALETTE.gold);
+    return;
+  }
   const to = env.layout.discardPile;
   const d = 96;
   const flyIn = seg(p, 0, 0.34);
@@ -166,14 +194,15 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
   }
 }
 
-function paintDeal(p: number, env: EffectEnv): void {
+function paintDeal(p: number, env: EffectEnv, meta: AnimMeta): void {
   const rng = createSeedRng(97);
-  const count = Math.min(5, env.scene.opponents.length + 1);
-  for (let i = 0; i < count; i += 1) {
-    const delay = i * 0.12;
-    const t = clamp01((p - delay) / 0.5);
-    if (t <= 0) continue;
-    const target = i === 0 ? env.handCenter : env.seatOf(env.scene.opponents[i - 1]?.id ?? null);
+  const players = env.scene.opponents.length + 1;
+  for (let i = 0; i < meta.count; i++) {
+    const t = (p * meta.duration - i * 70) / 320;
+    const seat = i % players;
+    if (t <= 0 || t >= 1) continue;
+    const target = seat === 0 ? { ...env.handCenter, y: env.layout.handRowY.single }
+      : env.seatOf(env.scene.opponents[seat - 1]?.id ?? null);
     const from = env.layout.drawPile;
     const pos = bezier(from, { x: (from.x + target.x) / 2, y: from.y - 60 - rng() * 30 }, target, EASE.outCubic(t));
     withCanvasState(env.ctx, () => {
@@ -185,7 +214,7 @@ function paintDeal(p: number, env: EffectEnv): void {
 
 function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
   const from = env.layout.drawPile;
-  const to = env.seatOf(meta.sourcePlayerId);
+  const to = env.landing ?? env.seatOf(meta.sourcePlayerId);
   const t = EASE.outCubic(seg(p, 0.1, 0.92));
   const pos = bezier(from, { x: from.x, y: from.y - 90 }, to, t);
   const d = 72 * (1 - 0.35 * t);
@@ -361,10 +390,17 @@ function paintBomb(p: number, env: EffectEnv, meta: AnimMeta): void {
   const center = env.layout.center;
   const t = EASE.outCubic(seg(p, 0, 0.2));
   const pos = bezier(from, { x: from.x, y: from.y - 80 }, center, t);
-  const shake = seg(p, 0.25, 0.96);
+  const shade = env.ctx.createRadialGradient(center.x, center.y, 65, center.x, center.y, 560);
+  shade.addColorStop(0, '#55001100');
+  shade.addColorStop(1, '#920024dd');
+  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, shade);
+  if (env.flash && p >= .25 && p < .32) {
+    box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, 'rgba(255,243,206,.68)');
+  }
+  const shake = seg(p, 0.02, 0.25);
   const jitter = shake * (1 - seg(p, 0.9, 1)) * 4;
   withLocal(env.ctx, pos.x + Math.sin(p * 80) * jitter, pos.y + Math.cos(p * 74) * jitter, 0, () => {
-    drawFlyingCard(env, meta, 0, 0, 92, '#ff9aa6');
+    drawFlyingCard(env, meta, 0, 0, 118 + 72 * t, '#ff9aa6');
   });
   if (shake > 0) {
     drawShockwave(env.ctx, {
@@ -436,7 +472,7 @@ function paintBoom(p: number, env: EffectEnv, meta: AnimMeta): void {
         drawCardBack(env.ctx, 0, 0, 40, 44);
       });
     }
-    const stamp = EASE.outBack(seg(p, 0.18, 0.42));
+    const stamp = EASE.outBack(seg(p, 0.45, 0.75));
     if (stamp > 0) {
       const target = env.seatOf(meta.sourcePlayerId);
       const scale = 1.8 - 0.8 * stamp;
@@ -463,7 +499,11 @@ function paintNope(p: number, env: EffectEnv, meta: AnimMeta): void {
   if (slash > 0) {
     line(env.ctx, c.x - 54, c.y - 66, c.x - 54 + 108 * slash, c.y - 66 + 92 * slash, '#ff3b5c', 7);
   }
-  if (slash > 0.5) drawLabelChip(env, '休想', c.x, c.y + 62, '#ff8ea6');
+  if (slash > 0.5) {
+    const hit = seg(p, .48, .85);
+    drawShockwave(env.ctx, { ...c, radius: 45 + hit * 76, thickness: 5, color: '#ff4974', alpha: 1 - hit });
+    drawLabelChip(env, '休想', c.x, c.y + 62 - 45 * (1 - EASE.outBack(seg(p,.48,.7))), '#ff8ea6');
+  }
 }
 
 function paintDefuse(p: number, env: EffectEnv, meta: AnimMeta): void {
@@ -471,6 +511,15 @@ function paintDefuse(p: number, env: EffectEnv, meta: AnimMeta): void {
   const d = 96;
   drawFlyingCard(env, meta, c.x, c.y, d, '#84efc5');
   const scan = seg(p, 0.1, 0.52);
+  for (let i = 0; i < (env.lowFx ? 8 : 24); i++) {
+    const angle = i * 2.4;
+    const r = 36 + (1 - scan) * (105 + i % 4 * 20);
+    drawDot(env.ctx, { x: c.x + Math.cos(angle) * r, y: c.y + Math.sin(angle) * r,
+      radius: 4, color: '#ffe79c', alpha: 1 - scan });
+  }
+  const pulse = seg(p, .46, .8);
+  if (pulse > 0) drawShockwave(env.ctx, { ...c, radius: 36 + 122 * pulse,
+    color: '#84efc5', thickness: 5, alpha: 1 - pulse });
   if (scan > 0) {
     const y = c.y - d * 0.5 + d * scan;
     line(env.ctx, c.x - d * 0.52, y, c.x + d * 0.52, y, '#84efc5', 3);
@@ -490,6 +539,10 @@ function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {
   const c = env.layout.center;
   const pile = env.layout.drawPile;
   const t = EASE.inOutCubic(seg(p, 0.08, 0.72));
+  const gap = Math.sin(Math.PI * t) * 32;
+  for (let i = 0; i < 8; i++) {
+    drawCardBack(env.ctx, pile.x + (i < 4 ? -gap : gap), pile.y - i * 3 - (i >= 4 ? gap : 0), 86, 82);
+  }
   const pos = bezier(c, { x: c.x, y: c.y - 90 }, pile, t);
   env.ctx.globalAlpha = 0.95 * (1 - seg(p, 0.82, 1));
   drawFlyingCard(env, meta, pos.x, pos.y, 80, PALETTE.gold);

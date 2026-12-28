@@ -90,6 +90,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     setIntroDone(false);
   }, []);
 
+  const [dealOnMount, setDealOnMount] = useState(false);
   const setRoomBoth = useCallback((next: RoomView | null) => {
     const current = roomRef.current;
     if (current && next) {
@@ -97,6 +98,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     }
     if (!next || next.status === 'closed' || next.status === 'dissolved'
       || (next.status === 'waiting' && current?.status !== 'waiting')) resetTable();
+    setDealOnMount(current?.status === 'waiting' && next?.status === 'playing');
     roomRef.current = next;
     setRoom(next);
   }, [resetTable]);
@@ -113,6 +115,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     if (next.gameId === room.lastGame?.gameId && room.status !== 'finished') return;
     if (prev && (prev.gameId !== next.gameId || prev.stateVersion > next.stateVersion)) return;
     if (prev && prev.stateVersion === next.stateVersion && !snapshot) return;
+    if (snapshot || prev) setDealOnMount(false);
     if (snapshot) setSnapshot(value => value + 1);
     viewRef.current = next;
     if (next.phase === 'finished') setFinalView(next);
@@ -796,6 +799,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
               busy: busy || syncing || !connected || room.status === 'finished',
               actionPending: sending,
               snapshot,
+              dealOnMount,
               finishing: Boolean(finishing),
               onIntroDone: finishIntro,
               spectator: view.isSpectator || view.eliminated,

@@ -42,6 +42,9 @@ export function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const configRef = useRef<RoomConfig>({ count: 4, name: '我', startSeat: 1 });
   const [view, setView] = useState<GameView | null>(null);
+  const [dealing, setDealing] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const finishIntro = useCallback(() => setFinishing(false), []);
   const [toast, setToast] = useState('');
   const [stuck, setStuck] = useState(false);
   const [botError, setBotError] = useState('');
@@ -55,7 +58,9 @@ export function App() {
   const refresh = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    setView(getGameView(engine, ME));
+    const next = getGameView(engine, ME);
+    setFinishing(next.phase === 'finished');
+    setView(next);
   }, []);
 
   const apply = useCallback(
@@ -68,6 +73,7 @@ export function App() {
         return false;
       }
       setToast('');
+      setDealing(action.type === 'START_GAME');
       refresh();
       return true;
     },
@@ -138,11 +144,15 @@ export function App() {
   // 路由阶段与本地对局状态保持一致，地址栏不会停留在与当前阶段不符的路径。
   useEffect(() => {
     if (route.name !== 'solo' || !view) return;
+    if (finishing && route.stage === 'table' && view.phase === 'finished') {
+      const timer = window.setTimeout(finishIntro, 6500);
+      return () => window.clearTimeout(timer);
+    }
     const stage = stageOf(view);
     if (route.stage !== stage) {
       navigate(`/solo/${stage}`, { replace: true });
     }
-  }, [route, view]);
+  }, [route, view, finishing, finishIntro]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -167,6 +177,7 @@ export function App() {
     const step = engine.planBotStep();
     if (!step) return;
     const timer = window.setTimeout(() => {
+      setDealing(false);
       const result = engine.apply(step.action, newActionId());
       if (!result.ok) {
         setBotError(`模拟玩家操作失败：${result.error ?? '未知错误'}`);
@@ -174,9 +185,9 @@ export function App() {
         return;
       }
       refresh();
-    }, 620);
+    }, dealing ? 1900 : 1050);
     return () => window.clearTimeout(timer);
-  }, [route, view, stuck, botError, refresh]);
+  }, [route, view, stuck, botError, refresh, dealing]);
 
   useEffect(() => {
     if (!toast) return;
@@ -199,6 +210,8 @@ export function App() {
 
   const backHome = useCallback(() => {
     engineRef.current = null;
+    setDealing(false);
+    setFinishing(false);
     setView(null);
     setStuck(false);
     setBotError('');
@@ -270,6 +283,9 @@ export function App() {
   const soloMeta = {
     roomCode: view?.roomId,
     leaveLabel: '退出对局',
+    dealOnMount: dealing,
+    finishing,
+    onIntroDone: finishIntro,
     onLeave: backHome,
   };
 
