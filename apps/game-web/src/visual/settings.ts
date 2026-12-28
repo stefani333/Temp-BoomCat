@@ -10,6 +10,8 @@ export interface VisualSettings {
   lowFx: boolean;
   /** 白闪：关闭后禁用白闪、爆闪等强闪烁。默认开启。 */
   flash: boolean;
+  muted?: boolean;
+  music?: boolean;
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = Object.freeze({
@@ -37,6 +39,8 @@ export function normalizeVisualSettings(value: unknown): VisualSettings {
   return {
     lowFx: typeof source.lowFx === 'boolean' ? source.lowFx : DEFAULT_VISUAL_SETTINGS.lowFx,
     flash: typeof source.flash === 'boolean' ? source.flash : DEFAULT_VISUAL_SETTINGS.flash,
+    ...(source.muted === true && { muted: true }),
+    ...(source.music === true && { music: true }),
   };
 }
 

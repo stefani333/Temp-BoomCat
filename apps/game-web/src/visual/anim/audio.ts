@@ -80,8 +80,13 @@ export class AudioScheduler {
   private failed = new Set<SfxName>();
   private timer: TimerHandle | null = null;
   private muted: boolean;
+  private readonly recent = new Set<string>();
   private lowFx: boolean;
   private disposed = false;
+
+  retryAfterGesture(): void {
+    this.failed.clear();
+  }
 
   constructor(options: AudioSchedulerOptions = {}) {
     this.options = options;
@@ -102,7 +107,9 @@ export class AudioScheduler {
    */
   startAnimation(meta: AnimMeta, startedAt = this.now()): boolean {
     if (this.disposed || this.muted) return false;
-    if (this.tasks.has(meta.id)) return false;
+    if (this.tasks.has(meta.id) || this.recent.has(meta.id)) return false;
+    this.recent.add(meta.id);
+    if (this.recent.size > 256) this.recent.delete(this.recent.values().next().value!);
     const cues = meta.cues.filter(cue => !(this.lowFx && LOW_FX_SKIPPED_SFX.includes(cue.sfx)));
     // 按键名播放动作起音。含同名进度 cue 的洗牌和猫咪只按原 cue 播放。
     const effect = meta.effect;
@@ -217,7 +224,8 @@ export class AudioScheduler {
         if (time === undefined || time > now) break;
         const cue = task.cues[task.index];
         task.index += 1;
-        if (cue) this.play(cue.sfx, id);
+        // 主线程长时间阻塞后不补播过时的声音。
+        if (cue && now - time <= 350) this.play(cue.sfx, id);
       }
       if (task.index >= task.times.length) this.tasks.delete(id);
     }
@@ -244,8 +252,8 @@ export class AudioScheduler {
     try {
       const result = player.play();
       if (result && typeof result.catch === 'function') {
-        void result.catch(() => {
-          // 自动播放被拒绝：标记失败，避免每次事件重复尝试
+        void result.catch((error: unknown) => {
+          if (error instanceof Error && error.name === 'AbortError') return;
           this.failed.add(name);
         });
       }

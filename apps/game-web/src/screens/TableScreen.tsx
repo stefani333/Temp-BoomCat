@@ -720,6 +720,15 @@ export function TableScreen({
                 <small>{meta.inviteAllowed ? '发给好友加入本房间' : '对局进行中禁止新玩家加入'}</small>
               </button>
             ) : null}
+            <p className="bc-menu__group-title">声音</p>
+            <button type="button" className="bc-menu__item" aria-pressed={!!settings.muted}
+              onClick={() => visualSettings.update({ muted: !settings.muted })}>
+              全部静音：{settings.muted ? '开' : '关'}
+            </button>
+            <button type="button" className="bc-menu__item" aria-pressed={!!settings.music}
+              onClick={() => visualSettings.update({ music: !settings.music })}>
+              背景音乐：{settings.music ? '开' : '关'}
+            </button>
             <p className="bc-menu__group-title">画面效果</p>
             <button
               type="button"

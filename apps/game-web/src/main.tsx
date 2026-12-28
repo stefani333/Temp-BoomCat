@@ -11,6 +11,29 @@ for (const [name, value] of Object.entries(colors)) {
   if (typeof value === 'string') document.documentElement.style.setProperty('--v8-' + name, value);
 }
 
+// 键盘可能只改变视觉视口。仅调整浮层与表单滚动余量，避免重排牌桌。
+const viewport = window.visualViewport;
+if (viewport) {
+  const updateViewport = () => {
+    const style = document.documentElement.style;
+    const zoomed = viewport.scale !== 1;
+    style.setProperty('--visible-height', zoomed ? '100dvh' : viewport.height + 'px');
+    style.setProperty('--visible-top', zoomed ? '0px' : viewport.offsetTop + 'px');
+    const inset = zoomed ? 0 : Math.max(0, window.innerHeight - viewport.height);
+    style.setProperty('--keyboard-inset', inset + 'px');
+    const field = document.activeElement;
+    if (inset && field instanceof HTMLInputElement) {
+      const rect = field.getBoundingClientRect();
+      if (rect.bottom > viewport.offsetTop + viewport.height || rect.top < viewport.offsetTop) {
+        field.scrollIntoView({ block: 'center' });
+      }
+    }
+  };
+  viewport.addEventListener('resize', updateViewport);
+  viewport.addEventListener('scroll', updateViewport);
+  updateViewport();
+}
+
 const root = document.getElementById('root');
 if (!root) throw new Error('缺少 #root 节点');
 

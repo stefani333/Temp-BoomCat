@@ -84,6 +84,20 @@ class CdpClient {
     });
     await this.send('Page.enable');
     await this.send('Runtime.enable');
+    if (process.env.MOBILE_UI === '1') {
+      await this.send('Emulation.setDeviceMetricsOverride', {
+        width: 390, height: 844, deviceScaleFactor: 3, mobile: true,
+      });
+      await this.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await this.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.WebSocket = class extends WebSocket {
+          constructor(...args) {
+            super(...args);
+            if (this.url.includes('/socket.io/')) window.__gameSocket = this;
+          }
+        }`,
+      });
+    }
     await this.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `window.__uiErrors = [];
         window.addEventListener('error', event => window.__uiErrors.push(String(event.message)));
@@ -200,11 +214,25 @@ try {
   const roomCode = codeMatch[0];
   log('房间号', roomCode);
 
-  log('第二名游客通过邀请链接进入昵称确认页');
-  await guest.navigate(`${APP_URL}?room=${roomCode}`);
-  await guest.waitFor(async () => (await guest.text('.bc-title')).includes(roomCode), 12_000, '邀请昵称确认页');
-  if (!(await guest.fill('.panel input', '小炸弹'))) throw new Error('邀请昵称输入框不可用');
-  if (!(await guest.clickText('加入房间'))) throw new Error('昵称确认后加入房间按钮不可用');
+  if (process.env.MOBILE_UI === '1') {
+    await guest.clickText('多人联机');
+    const input = '.bc-lobby__card--join input';
+    await guest.waitFor(() => guest.evaluate(`!!document.querySelector('${input}:enabled')`), 8000, '房间号输入');
+    await guest.evaluate(`document.querySelector('${input}').focus()`);
+    await guest.fill(input, roomCode);
+    for (const height of [420, 844]) {
+      await guest.send('Emulation.setDeviceMetricsOverride', { width: 390, height, deviceScaleFactor: 3, mobile: true });
+      await sleep(200);
+      if (await guest.evaluate(`document.querySelector('${input}').value`) !== roomCode) throw new Error('视口变化丢失输入');
+    }
+    if (!await guest.clickText('加入房间')) throw new Error('房间号加入失败');
+  } else {
+    log('第二名游客通过邀请链接进入昵称确认页');
+    await guest.navigate(`${APP_URL}?room=${roomCode}`);
+    await guest.waitFor(async () => (await guest.text('.bc-title')).includes(roomCode), 12_000, '邀请昵称确认页');
+    if (!(await guest.fill('.panel input', '小炸弹'))) throw new Error('邀请昵称输入框不可用');
+    if (!(await guest.clickText('加入房间'))) throw new Error('昵称确认后加入房间按钮不可用');
+  }
   await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 12_000, '邀请链接加入房间');
   await host.waitFor(async () => (await host.evaluate('document.querySelectorAll(".bc-seat-card:not(.bc-seat-card--empty)").length')) === 2, 8_000, '房主看到两人');
 
@@ -262,6 +290,68 @@ try {
   const guestHand = await guest.evaluate(handCount);
   if (hostHand !== 5 || guestHand !== 5) throw new Error(`手牌渲染异常：host=${hostHand} guest=${guestHand}`);
   log('双方手牌数量', hostHand, guestHand);
+
+  if (process.env.MOBILE_UI === '1') {
+    for (const [width, height] of [[390,844], [844,390], [768,1024], [1024,768], [360,740]]) {
+      await host.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: true });
+      await sleep(350);
+      const ok = await host.evaluate(`(() => {
+        const canvas = document.querySelector('.bc-table-stage canvas');
+        const rect = canvas.getBoundingClientRect();
+        return rect.width > 0 && Math.abs(canvas.width - rect.width * 2) <= 1 &&
+          Math.abs(canvas.height - rect.height * 2) <= 1 && document.documentElement.scrollWidth <= innerWidth;
+      })()`);
+      if (!ok || await host.evaluate(handCount) !== 5) throw new Error('尺寸或手牌异常 ' + width);
+      for (const label of ['游戏规则', '房间信息']) {
+        await host.clickText('游戏菜单');
+        await sleep(300);
+        await host.clickText(label);
+        await sleep(350);
+        const fits = await host.evaluate(`(() => {
+          const modal = document.querySelector('.modal');
+          const rect = modal.getBoundingClientRect();
+          return modal.querySelector('h3').innerText.includes('${label}') && rect.top >= -1 &&
+            rect.bottom <= innerHeight + 1 && modal.contains(document.activeElement);
+        })()`);
+        if (!fits) throw new Error(label + ' 布局或焦点异常 ' + width);
+        await host.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+        await sleep(200);
+      }
+      log('牌桌、规则与房间信息检查通过', width, height);
+    }
+    await guest.evaluate('window.__gameSocket.close(); window.__gameSocket = null');
+    await guest.waitFor(() => guest.evaluate('window.__gameSocket?.readyState === 1'), 15000, '断线后重新连接');
+    await guest.waitFor(async () => await guest.evaluate(handCount) === 5 &&
+      !await guest.evaluate("document.body.innerText.includes('正在自动重连')"), 8000, '恢复牌桌');
+    await host.evaluate(`window.Audio = class extends Audio {
+      constructor(src) {
+        super(src);
+        this.addEventListener('playing', () => { if (this.loop) window.__music = this; });
+      }
+    }; true`);
+    await host.clickText('游戏菜单');
+    await sleep(350);
+    const point = await host.evaluate(`(() => {
+      const button = [...document.querySelectorAll('.bc-menu button')].find(b => b.textContent.includes('背景音乐'));
+      button.scrollIntoView({block:'center'});
+      const r = button.getBoundingClientRect();
+      return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+    })()`);
+    await host.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await host.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(500);
+    if (!await host.evaluate("document.body.innerText.includes('背景音乐：开')")) throw new Error('触摸未开启音乐');
+    await host.waitFor(() => host.evaluate('window.__music?.paused === false'), 5000, '首次触摸播放');
+    await host.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))");
+    if (!await host.evaluate('window.__music.paused')) throw new Error('隐藏后仍播放');
+    await host.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))");
+    await host.waitFor(() => host.evaluate('!window.__music.paused'), 5000, '恢复播放');
+    await host.clickText('全部静音');
+    await sleep(200);
+    if (!await host.evaluate('window.__music.paused')) throw new Error('静音未生效');
+    await host.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    await sleep(300);
+  }
 
   log('房主离开触发解散投票');
   if (!(await host.clickText('离开房间'))) throw new Error('离开房间按钮不可用');

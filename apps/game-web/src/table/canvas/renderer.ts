@@ -52,6 +52,7 @@ export class TableRenderer {
   private hoverKey: string | null = null;
   private atlas: AtlasImages = { a: null, b: null };
   private regions: HitRegion[] = [];
+  private dpr = 1;
   private cssWidth = 0;
   private cssHeight = 0;
   private frame: number | null = null;
@@ -108,7 +109,8 @@ export class TableRenderer {
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
     this.layout = computeLayout(this.cssWidth, this.cssHeight, this.scene.opponents.length);
-    const dpr = typeof window === 'undefined' ? 1 : Math.min(3, window.devicePixelRatio || 1);
+    const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = dpr;
     const width = Math.round(this.cssWidth * dpr);
     const height = Math.round(this.cssHeight * dpr);
     if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -171,7 +173,7 @@ export class TableRenderer {
 
   private draw(): void {
     const { ctx, layout } = this;
-    const dpr = typeof window === 'undefined' ? 1 : Math.min(3, window.devicePixelRatio || 1);
+    const dpr = this.dpr;
     const scale = stageScale(layout, this.cssWidth, this.cssHeight);
     const originX = (this.cssWidth - layout.logicalWidth * scale) / 2;
     const originY = (this.cssHeight - layout.logicalHeight * scale) / 2;

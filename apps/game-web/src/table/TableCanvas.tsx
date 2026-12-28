@@ -11,6 +11,7 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { AudioScheduler } from '../visual/anim/audio';
+import { bgmUrl } from '../visual/assets';
 import { AnimationQueue } from '../visual/anim/lifecycle';
 import { visualSettings } from '../visual/settings';
 import { planAnimations } from './animAdapter';
@@ -61,7 +62,7 @@ export function TableCanvas({
     } catch {
       return;
     }
-    const audio = new AudioScheduler({ muted: false, lowFx: settings.lowFx });
+    const audio = new AudioScheduler({ muted: !!settings.muted, lowFx: settings.lowFx });
     const queue = new AnimationQueue({
       onStart: (meta) => audio.startAnimation(meta),
       onComplete: (meta) => {
@@ -87,6 +88,9 @@ export function TableCanvas({
     audioRef.current = audio;
 
     const host = canvas.parentElement ?? canvas;
+    const gesture = () => audio.retryAfterGesture();
+    document.addEventListener('click', gesture, true);
+    document.addEventListener('keydown', gesture, true);
     const resize = () => {
       const rect = host.getBoundingClientRect();
       renderer.resize(rect.width, rect.height);
@@ -117,6 +121,8 @@ export function TableCanvas({
     }
 
     return () => {
+      document.removeEventListener('click', gesture, true);
+      document.removeEventListener('keydown', gesture, true);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', resume);
@@ -145,6 +151,44 @@ export function TableCanvas({
     renderer.renderNow();
     audio?.setLowFx(settings.lowFx);
   }, [themeId, settings.lowFx, settings.flash]);
+
+  useLayoutEffect(() => {
+    audioRef.current?.setMuted(!!settings.muted);
+  }, [settings.muted, onIntroDone]);
+
+  useLayoutEffect(() => {
+    if (!settings.music || settings.muted || view.phase !== 'playing' || typeof Audio === 'undefined') return;
+    let music: HTMLAudioElement;
+    try {
+      music = new Audio(bgmUrl(themeId));
+      music.loop = true;
+      music.volume = 0.25;
+    } catch { return; }
+    const sync = () => {
+      if (document.hidden) return music.pause();
+      if (!music.paused || music.error) return;
+      try {
+        void music.play()?.catch(() => { /* 下一次用户手势重试 */ });
+      } catch { /* 无可用解码器时保持静默 */ }
+    };
+    const pause = () => music.pause();
+    document.addEventListener('click', sync);
+    document.addEventListener('keydown', sync);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', sync);
+    sync();
+    return () => {
+      document.removeEventListener('click', sync);
+      document.removeEventListener('keydown', sync);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('pageshow', sync);
+      music.pause();
+      music.removeAttribute('src');
+      music.load();
+    };
+  }, [settings.music, settings.muted, themeId, view.gameId, view.phase]);
 
   // 视图切换：只有 stateVersion 恰好 +1 才播放动画；重连与版本跳跃直接建立新基线
   useLayoutEffect(() => {

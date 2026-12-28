@@ -92,6 +92,15 @@ describe('音频调度器', () => {
     expect(harness.scheduler.pendingCues).toBe(0);
   });
 
+  it('过期不补播，任务结束后不重复登记', () => {
+    const harness = createHarness();
+    const meta = makeMeta(0);
+    harness.scheduler.startAnimation(meta, 0);
+    harness.advance(1500);
+    expect(harness.plays).toEqual([]);
+    expect(harness.scheduler.startAnimation(meta)).toBe(false);
+  });
+
   it('同一事件重复登记只生效一次', () => {
     const harness = createHarness();
     const meta = makeMeta(0);
@@ -154,6 +163,18 @@ describe('音频调度器', () => {
     expect(() => harness.advance(200)).not.toThrow();
     expect(createAudio).toHaveBeenCalledTimes(1);
     expect(harness.scheduler.pendingCues).toBe(0);
+  });
+
+  it('手势恢复只允许新声音，不补播旧事件', async () => {
+    const play = vi.fn().mockRejectedValueOnce(new Error('blocked'));
+    const { scheduler } = createHarness({ createAudio: () => ({ play }) });
+    scheduler.selectionFeedback();
+    await Promise.resolve();
+    scheduler.selectionFeedback();
+    expect(play).toHaveBeenCalledTimes(1);
+    scheduler.retryAfterGesture();
+    scheduler.selectionFeedback();
+    expect(play).toHaveBeenCalledTimes(2);
   });
 
   it('播放方法同步抛错时不影响动画与游戏', () => {

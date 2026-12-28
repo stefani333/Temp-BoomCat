@@ -84,6 +84,12 @@ class CdpClient {
     });
     await this.send('Page.enable');
     await this.send('Runtime.enable');
+    if (process.env.MOBILE_UI === '1') {
+      await this.send('Emulation.setDeviceMetricsOverride', {
+        width: 390, height: 844, deviceScaleFactor: 3, mobile: true,
+      });
+      await this.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    }
     await this.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `window.__uiErrors = [];
         window.addEventListener('error', event => window.__uiErrors.push(String(event.message)));
