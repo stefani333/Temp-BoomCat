@@ -3038,7 +3038,7 @@ body:has(.table-page) .bc-backdrop .modal .event {
 /* V8 牌桌与音乐面板 */
 .bc-backdrop:has(.ambience) { backdrop-filter: none; background: #05051bbc; }
 .modal:has(.ambience) {
-  position: relative; width: min(860px, 100%); padding: 24px clamp(14px, 4vw, 44px);
+  position: relative; width: min(1100px, 100%); padding: 24px clamp(18px, 3vw, 44px);
   background: #10263b; color: #fff9e9; text-align: center; border: 2px solid #ffd86b; border-radius: 34px;
 }
 .modal:has(.ambience) h3 { color: #ffd86b; font-size: clamp(20px, 3vw, 28px); margin-bottom: 20px; }
@@ -3050,7 +3050,7 @@ body:has(.table-page) .bc-backdrop .modal .event {
 .ambience button:hover { border-color: #ffd86b; filter: brightness(1.12); }
 .ambience-fx { position: absolute; top: 5px; right: 28px; display: grid; gap: 3px; }
 .ambience-fx button { padding: 2px 20px; min-height: 30px; font-size: 14px; }
-.ambience-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ambience-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .ambience-themes button { display: grid; justify-items: center; gap: 5px; padding: 12px 0; border: 2px solid transparent; }
 .ambience-themes .bc-avatar { width: 68px; height: 68px; border-radius: 50%; border: 2px solid #ffda76; }
 .ambience-themes strong { font-size: clamp(16px, 2vw, 22px); }
