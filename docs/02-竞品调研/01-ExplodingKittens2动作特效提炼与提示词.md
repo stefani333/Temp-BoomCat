@@ -1,692 +1,843 @@
 # Exploding Kittens 2 动作特效提炼与改造提示词库
 
-- 参考视频：https://www.youtube.com/watch?v=G3LPgr3mOrQ （CHAOTIC CAT CARD GAME!! - Exploding Kittens 2 (PC Gameplay)）
+- 参考视频（用户指定）：https://www.youtube.com/watch?v=G3LPgr3mOrQ （CHAOTIC CAT CARD GAME!! - Exploding Kittens 2 (PC Gameplay)，Stumpt）
 - 对标产品：Exploding Kittens 2（Marmalade Game Studio，2024，PC / 移动端）
 - 适用对象：`apps/game-web` 牌桌演出（`src/table/canvas/*`、`src/visual/*`）
-- 用途：按动作逐条给出演出拆解、改造建议与可直接使用的提示词，供美术生成参考图或由 AI 直接改代码
+- 用途：按动作逐条给出实拍分镜、差距判断、改造点与可直接使用的提示词，供美术出参考图或由 AI 直接改代码
+- 版本记录：
+  - v1（提交 `c03cc89`）：无视频画面，依据商店页文案、评测描述与官方截图推断。
+  - v2（本版）：补齐实拍画面核对，修正 NOPE、爆炸淘汰、回合、胜利等演出的描述，新增开局仪式、洗牌云团、偷牌翻面、淘汰后状态、文案层级规范；对仍未取到帧的动作显式标注「待补帧」。
 
 ---
 
-## 0. 来源边界说明
+## 0. 来源与取样方法
 
-本机网络无法直连 YouTube（TLS 连接被重置），无法下载该视频或逐帧解析画面。本文的动作演出提炼依据如下三类公开信息，并结合了本仓库现有动画实现做差距对照：
+### 0.1 实际取样来源
 
-1. 视频页面元数据：标题、频道、内容定位（PC 实况演示）。
-2. 该视频所演示产品 Exploding Kittens 2 的官方商店页面与官网（Steam 商店页、Marmalade 官网、App Store 文案）中公开的演出卖点与官方截图上出现的提示文字，例如：
-   - `NOPE NINJA DELIVERS A WICKED DRAGON KICK.`
-   - `DEPLOY THE THOUSAND-YEAR BACK HAIR`（ATTACK 2X）
-   - `ENGAGE THE HYPERGOAT`（SKIP）
-   - `A PLAGUE OF BAT FARTS DESCENDS FROM THE SKY.`（SHUFFLE）
-   - `ASK FOR A BACK HAIR SHAMPOO`（FAVOR）
-   - `UPDATE ON THE SPECIAL OPS BUREAU`（SEE THE FUTURE）
-   - `DEFUSE VIA ...`（拆弹演出）
-   - `YOUR TURN!` 回合大字
-   - `SAVE YOURSELF. BURN YOUR ENEMIES.`（爆炸猫）
-3. 公开评测与下载站对动画的描述：拆弹为激光笔 / 猫薄荷三明治等道具动画；攻击卡表现为拍打对手屏幕；Nope 为忍者飞踢打断；爆炸猫触发时屏幕震动伴随猫叫；出牌有专属演出与大字文案。
+| 来源 | 取得内容 | 在本文中的角色 |
+| --- | --- | --- |
+| YouTube `G3LPgr3mOrQ` | 页面元数据（标题、频道、时长、简介）可读；播放器对当前出口 IP 触发「请登录以确认你不是机器人」，无法播放与下载 | 只用于确认对标对象 |
+| B 站 `BV1tw1tYLEvZ`（28:13，720P） | 同主播 Stumpt 的 Exploding Kittens 2 PC 实况，简介指向 `youtube.com/@stumpt`，同为 PC 版实机画面 | 主要实拍素材，下文时间戳均指该片 |
+| Steam 商店页 App `2999030` | 官方预告片（29.9s，1080P，H.264）与 5 张 1080P 官方截图 | 补充镜头语言与牌面特写 |
+| 本仓库代码 | `table/canvas/effects.ts`、`actionSequence.ts`、`bombSequence.ts`、`visual/animation.ts`（`DUR`、`EASE`） | 现状对照与改造落点 |
 
-结论：本文提炼的是该作品在视频中呈现的「每个动作的演出公式」，与视频某一秒画面不保证逐帧一致。若需要逐镜头对齐，请将录屏文件或关键帧截图放入工作区，可据实逐帧补录。
+说明：用户指定视频与取样视频不是同一期节目，但主播、游戏、平台、UI 版本一致。本文所有「实拍」结论以取样帧为准，不冒充原视频逐秒对齐。
 
----
+### 0.2 取样方法
 
-## 1. 对标产品「好看」的六个原因
+1. 全片按 2fps 抽 3384 帧（640x360），逐帧灰度差聚类得到 216 个动作片段（阈值 8.0，间隔 1.5s 内合并）。
+2. 对其中 30 余个候选窗口做 4 至 5fps 密集抽帧并人工逐格核对，确认动作起止与中间帧。
+3. 预告片按 2fps 抽 60 帧，用于补充实况中未出现的大卡与转场镜头。
+4. 归档 14 张带时间戳的拼图到 `./截图/`，每格左上角黑底黄字为该帧秒数。
 
-1. 每张牌都有一句专属演出台词
-   出牌时不是只飞一张牌，而是「卡牌飞入居中 -> 放大定格 -> 专属大字文案砸下 -> 效果发生」。台词的荒诞感本身承担了幽默与记忆点，是 UI 观感差距最大的来源。
-2. 全屏聚焦的舞台语言
-   动作发生时整块牌桌压暗并轻微去饱和，焦点区域有径向光晕，玩家视线被强制拉到卡牌上；动作结束后焦点平滑退回牌桌。
-3. 三段节拍：预备 -> 爆发 -> 余韵
-   先有「预备」帧（蓄力、悬停、收拢），再有 2 至 4 帧的「爆发」（缩放、冲击环、闪白、震屏），最后是「余韵」（元素飘散、文案停留、缓动回位）。多数动画不好看是因为只有中间一段。
-4. 夸张缓动
-   大量使用带过冲的 `outBack`、`outExpo`，配合轻微旋转与弹性回弹，避免匀速与线性缩放造成的塑料感。
-5. 漫画化视觉语言
-   粗描边（6 至 12px）、速度线、冲击环、放射线、斜切印章、色散错位、星形粒子。所有效果都是高饱和、纯色、少渐变的扁平冲击。
-6. 声音与画面共用一条时间轴
-   每个动作都有明确的落点音（impact cue），如 `attack` 0.4 拍击、`shuffle` 0.76 洗牌、`bomb` 0.27 爆炸，画面与音效严格对齐。
+### 0.3 已核对与待补帧
+
+| 状态 | 动作 |
+| --- | --- |
+| 已取到完整帧 | 主菜单与模式选择、加载页、开局倒计时、发牌、先手开场仪式、`YOUR TURN!` 横幅、`XXX'S TURN` 标签、`PLAYING...` 标签、`REDIRECT TURN TO` 标签、手牌拖拽与抬起、出牌落桌、底部 caption 条、NOPE 毛臂砸牌与大字、抽到炸弹猫的揭示段、爆炸淘汰五段、淘汰后座位与头像状态、放回牌堆提示、洗牌云团、偷牌大卡翻面、目标准星、胜利领奖台、预告片中的 SEE THE FUTURE 大卡与云团 |
+| 仅取到静态牌面或提示 | 攻击（黄色爆炸纹牌面 + `REDIRECT TURN TO` 标签）、跳过、恩惠、拆除（绿色牌面）、预见未来（粉色牌面）、洗混（彩虹牌面） |
+| 待补帧 | 攻击爪击 / 跳过扫条 / 恩惠光束 / 预见未来三张翻牌 / 拆除剪线 的完整过程，第 4 节相应条目已标注 |
 
 ---
 
-## 2. 全局改造基线
+## 1. 实拍时间轴（抽样）
 
-### 2.1 色彩角色（沿用现有 token，不新增主题色）
+| 时间 | 画面 | 归类 |
+| --- | --- | --- |
+| 00:00 - 00:12 | 手绘客厅主菜单，黑猫坐红色坐垫，卡牌造型按钮，悬停爆出彩纸 | 外围 |
+| 00:13 - 00:16 | `SELECT A GAME MODE`，三张倾斜卡牌按钮（好友 / 陌生人 / 机器人） | 外围 |
+| 01:22 - 01:24 | 加载页：暗红底 + 火焰 + 黑猫 + 斜排标题 | 外围 |
+| 01:24 - 01:26 | 桌面清空，四家手牌从中央牌堆沿弧线飞到各自座位 | 发牌 |
+| 01:26 - 01:28 | 牌堆与 `EXPLODING KITTENS 2` 标志牌落位，炸弹计数箱滑入 | 发牌 |
+| 01:37 - 01:38 | 先手仪式：顶部大字 + 彩带 + 头像聚光（第一局文案为 `THE ONE WHO IS OWNED BY THEIR CAT GOES FIRST!`） | 开局仪式 |
+| 01:39 - 01:40 | `YOUR TURN!` 奶油黄斜纹横幅 + 红猫牌角色 | 回合 |
+| 01:54 - 01:56 | `NOPE!` 紫粉毛臂从上方砸下红卡，红色大字盖住画面中央 | 休想 |
+| 02:03 - 02:05 | 牌面飞向镜头（斜向放大带运动模糊），随后接第二次 `NOPE!` | 出牌 / 休想 |
+| 02:28 - 02:31 | 绿手光标把牌从手牌拖到桌面中央，牌放大落桌，`PLAYING...` 与 caption 出现 | 出牌 |
+| 02:32 - 02:33 | 对手回合黑色小标签 `YAZZY'S TURN` | 回合 |
+| 02:37 - 02:38 | 牌堆顶升起白色光柱，抽牌落手后手牌描白边高亮 | 抽牌 |
+| 03:10 - 03:12 | 目标头像叠红色准星与 `MATCHING FOR XXX`，大号卡背悬停在目标上方 | 选目标 / 偷牌 |
+| 05:13 - 05:16 | 出牌后出牌者头像描黄边，牌堆顶翻出彩虹牌面 | 出牌 / 洗混牌面 |
+| 06:42 - 06:46 | `PROOTZEL IS ABOUT TO SHUFFLE!`，牌堆上长出白色漫画云团后消散 | 洗混 |
+| 10:42 - 10:45 | 星爆 → 灰烟 → 火焰边框 + 死猫 + `JAZZY EXPLODED!` | 爆炸淘汰 |
+| 10:48 - 10:54 | 被淘汰者座位换成黑猫遗像，caption 切为 `HAS BEEN ELIMINATED!`，随后进入放回牌堆提示 | 淘汰后状态 / 放回 |
+| 10:49 - 10:50 | 目标头像上方弹出 `REDIRECT TURN TO XXX` 标签 | 攻击结果 |
+| 11:04 - 11:07 | 手牌拖出时牌面放大倾斜跟手，落桌后头像亮起黄边 | 出牌 |
+| 12:44 - 12:52 | 大猫头像弹出 → 暗角 + 炸弹大卡 + `HAS DRAWN AN EXPLODING KITTEN!` → 星爆 → 云团 → 速度线 → 火焰框 + 死猫 + `EXPLODED!` → `HAS BEEN ELIMINATED!` | 抽到炸弹 / 爆炸淘汰 |
+| 15:17 - 15:21 | `WINNER` 白字压在暗红散景上，`1ST` 至 `4TH` 领奖台依次站猫 | 胜利 |
+| 16:16 - 16:22 | 新一局倒计时 `5` 至 `0` 压在中央头像上 | 发牌 |
+| 16:28 - 16:38 | 先手仪式：`THE ONE WHO MAKES UNCOMFORTABLY LONG EYE CONTACT GOES FIRST!` + 发光电视框大猫 + 彩带 + `THAT MEANS YOU, XXX` | 开局仪式 |
 
-| 语义 | 主色 | 辅色 | 使用动作 |
+---
+
+## 2. 实拍得出的十二条演出规律
+
+1. **文案分四级，位置固定，不互相抢位**
+   - 一级：全屏大字或全屏横幅（`YOUR TURN!`、`WINNER`、`NOPE!`）。
+   - 二级：画面中部的黄色黑描边大字（`PROOTZEL HAS DRAWN AN EXPLODING KITTEN!`、`XXX EXPLODED!`、`THE ONE WHO MAKES UNCOMFORTABLY LONG EYE CONTACT GOES FIRST!`）。
+   - 三级：底部居中深色半透明条上的白字 caption（`XXX PLAYS <牌名>`、`XXX STEALS A CARD FROM YYY`、`XXX IS ABOUT TO SHUFFLE!`、`MATCHING FOR XXX`、`XXX HAS BEEN ELIMINATED!`）。
+   - 四级：贴着头像的黑色圆角小标签（`XXX'S TURN`、`PLAYING...`、`REDIRECT TURN TO XXX`），带小箭头指向头像。
+2. **指针被角色化**：自己回合是白色手套，其他玩家与系统动作是绿色三指手，NOPE 是紫粉色毛臂，恩惠类动作是粉色手。它们直接抓牌、砸牌、指牌，而不是高亮描边。
+3. **卡牌有实体感**：手牌是扇形排布的白边厚卡，拖出时放大并跟随指针倾斜；落到桌面中央后保持面朝上停留，直到下一次动作才飞走。
+4. **桌面是布景而非背景板**：木桌、地毯、玩具鸭、陶碗、蜡烛、坐垫都在画面内并有投影；动作特效叠在布景之上，很少整屏替换。
+5. **头像是一台装着猫的老式电视机**：四家头像分别坐在紫、绿、橙、红色电视框里，可整台弹出放大做反应（`!?`、`UH OH...`），淘汰后换成白框黑猫遗像。
+6. **爆炸不是一层粒子，而是五段场景切换**：亮黄星爆 → 橙色云团铺满 → 红橙速度线 → 火焰边框 + 死猫立绘 + 黄色大字 → 画面去饱和成棕褐 + 淘汰 caption。每段都是整屏状态，不是局部特效。
+7. **NOPE 是「打断」而不是「盖章」**：一条毛臂带着红卡从天而降砸在桌面中央，压住刚才的牌，再叠一个旋转的红色大字。
+8. **全屏横幅只用两次**：`YOUR TURN!`（奶油黄斜纹带 + 红猫牌角色，约 0.6s）与 `WINNER`（暗红散景 + 领奖台）。其他回合切换只用四级小标签。
+9. **大卡揭示是「悬停翻面」**：偷牌与查看类动作，先在目标上方悬停一张超大卡背，再翻成正面，最后飞入获得者手牌，全程伴随 caption 说明。
+10. **洗混用漫画云团**：牌堆上直接长出一朵白色粗描边云，体积膨胀再消散，没有传统洗牌交错动画（预告片中另有带眼睛的云团生物飞过）。
+11. **状态贴纸**：被偷牌方头像上贴一枚粉色甜甜圈贴纸；牌桌左侧有沿弧线排列的黑色 X 眼猫头令牌用于计数。
+12. **节奏短促**：单个动作的实拍时长多在 0.6 至 2.4s；只有爆炸淘汰与先手仪式超过 2s，且用整屏切换而不是拖长缓动。
+
+---
+
+## 3. 全局改造基线
+
+### 3.1 实拍配色与现有 token 映射
+
+实拍取色为目测近似值，仅用于对齐观感；落地仍沿用仓库现有 token，不新增主题色。
+
+| 语义 | 实拍观感 | 映射到现有 token | 使用动作 |
 | --- | --- | --- | --- |
-| 主强调 / 标题 | `#ffdc59` gold | `#fff3da` white | 通用、胜利、拆除成功 |
-| 攻击 / 危险 | `#fc416a` | `#c21f3f` | 攻击、休想一层、淘汰印章 |
-| 跳过 / 速度 | `#5ef2ff` | `#06202b` | 跳过、冷却 |
-| 洞见 / 神秘 | `#dba8ff` | `#673ca7` | 预见未来、卡背 |
-| 安全 / 解除 | `#79ffdb` | `#0eb999` | 拆除 |
-| 求助 / 温度 | `#ffb347` | `#ff7ea9` | 恩惠、交牌 |
-| 爆炸 | `#ffb347` -> `#fff6cf` | `#ff5a3c` | 抽到炸弹、爆炸淘汰 |
-| 中性面板 | `#10253a` | `#ceaa70` | 面板、提示条 |
+| 横幅奶油黄 | `#f2e2b0` 带浅色斜纹 | 新增局部常量 `BANNER_CREAM` | `YOUR TURN!` 横幅 |
+| 标题黄 | `#ffd23f`，纯黑粗描边 | `#ffdc59` gold | 大字、`YOUR TURN!`、`EXPLODED!` |
+| 墨线黑 | `#141210` | 沿用深描边色 | 所有描边、caption 条底 |
+| 爆炸橙 | `#ff8a1e`，云团亮部 `#ffb347`，外描边 `#ffd84a` | `#ffb347` / `#ff5a3c` | 星爆、云团 |
+| 火焰黄 | `#ffc93c` | `#ffdc59` | 火焰边框、`EXPLODED!` |
+| 暗红 | `#6e1414` 至 `#3a0b0b` | 新增局部常量 `WIN_BG` | `WINNER` 背景、加载页 |
+| 棕褐去饱和 | 桌面整体降到约 20% 饱和度 | 用 `ctx.filter` 或叠加色 | 爆炸后场景 |
+| 危险红 | `#e8322a` | `#fc416a` | `NOPE!`、被取消牌 |
+| 安全绿 | `#3fbf4f` | `#79ffdb` | 拆除牌、`PLAY` 按钮 |
+| 洞见紫粉 | `#d86ad8` | `#dba8ff` | 预见未来牌面、毛臂 |
+| 木桌暖橙 | `#e08a3c` 至 `#f0a850` | 牌桌底色 | 牌桌 |
 
-### 2.2 缓动与节拍
+### 3.2 缓动与节拍
+
+沿用 `visual/animation.ts` 的 `EASE`，不引入新曲线。
 
 | 用途 | 缓动 | 说明 |
 | --- | --- | --- |
-| 入场 / 飞出 | `EASE.outCubic` | 快起慢停 |
-| 文案 / 徽章弹入 | `EASE.outBack` | 过冲回弹，是「好玩」的核心 |
-| 吸收 / 收拢 | `EASE.inCubic` | 慢起快收，用于蓄力和吸回 |
-| 飞行 / 切换 | `EASE.inOutCubic` | 弧线运动 |
-| 余韵 | `linear` 配正弦 | 呼吸、漂浮 |
+| 横幅滑入 / 卡牌飞行 | `outCubic` | 快起慢停 |
+| 大字 / 标签弹入 | `outBack` | 过冲回弹，是「好玩」的来源 |
+| 毛臂砸下 / 收拢 | `inCubic` | 慢起快收，制造重量 |
+| 云团膨胀 / 退场 | `inOutCubic` | 先慢后快再慢 |
+| 呼吸 / 漂浮 | `linear` 配正弦 | 余韵段使用 |
 
-通用三段节拍模板（按进度 p 划分）：
+通用三段节拍（按进度 `p`）：
 
 ```
-0.00 - 0.20  预备：压暗、聚焦、卡牌飞入或蓄力
-0.20 - 0.45  爆发：定格放大、冲击环、闪白、震屏
-0.45 - 1.00  余韵：文案停留、粒子飘散、缓动退场
+0.00 - 0.20  预备：压暗或聚光，手 / 卡 / 横幅入场
+0.20 - 0.50  爆发：落点冲击、整屏切换、大字砸下
+0.50 - 1.00  余韵：场景状态保留、文案停留、缓动退场
 ```
 
-### 2.3 大字排版规范
+### 3.3 大字排版规范
 
-- 字体：优先使用现有界面字体的重字重，纯色填充 + 8 至 10px 深色外描边 + 轻微投影。
-- 变换：入场 `scale 0.6 -> 1.05 -> 1.0`（`outBack`），随机 -3 至 +3 度微旋转，退场向上位移 14px 并淡出。
-- 位置：动作主体下方 80 至 120px，或底部居中安全区，不遮挡手牌与牌堆。
-- 长度：中文不超过 10 个字，英文不超过 22 个字符。
-- 逐字入场：每个字符延迟 40 至 60ms，逐字 `outBack` 缩放，用于 WINNER、YOUR TURN、卡片专属台词。
+- 字体：现有界面字体的最重字重，纯色填充 + 8 至 10px 纯黑外描边，无渐变、无投影。
+- 颜色：默认标题黄 `#ffdc59`；打断类 `NOPE!` 用红色 `#e8322a` 配白色内描边。
+- 变换：入场 `scale 0.6 -> 1.08 -> 1.0`（`outBack`），整体随机 -6 至 +6 度旋转；退场向上 14px 淡出。
+- 长度：中文不超过 10 字，英文不超过 22 字符；超过时拆成两行并允许压在牌面上。
+- 逐字入场：仅用于 `WINNER`、`YOUR TURN!`、先手仪式，每字延迟 40 至 60ms。
+- 禁止：把牌名文字当标题（实拍中牌名只出现在三级 caption 与牌面上）。
 
-### 2.4 建议时长（与现有 `DUR` 对照）
+### 3.4 四级文案组件规格
 
-| 动作 | 现有 `DUR` | 建议目标 | 说明 |
-| --- | ---: | ---: | --- |
-| deal | 尾延迟 + 320 | 保持 | 连续发牌，单张 320ms |
-| draw | 560 | 560 至 680 | 普通抽牌保持快节奏 |
-| play / 出牌台词 | 1500 | 1200 至 1400 | 聚焦 + 台词 + 退场，需可点击跳过 |
-| attack | 1160 | 1100 至 1300 | 含爪击 + 2X 徽章 |
-| skip | 1160 | 1000 至 1150 | 含扫过条 + 拜拜 |
-| shuffle | 1160 | 1200 至 1350 | 含模拟洗牌动作 |
-| seeFuture | 1200 | 1500 至 1700 | 三张牌逐张翻面，留足识读时间 |
-| favor | 1160 | 1000 至 1150 | 光束 + 爱心 |
-| give | 860 | 860 至 1000 | 弧线飞行 + 落地冲击 |
-| nope | 1100 | 1000 至 1150 | 印章砸下 + 横向撕裂纹 |
-| bomb | 1580 | 1600 至 1800 | 关键演出，含屏息段 |
-| defuse | 1780 | 1600 至 1800 | 关键演出，含引线 + 吸火回卷 |
-| insert | 1450 | 1450 | 插牌预览独立画面 |
-| boom | 1700 | 1700 至 1900 | 关键演出，含头像炸飞与淘汰印章 |
-| turn | 900 | 700 至 900 | 回合横幅，自方回合加重 |
-| combo | 1160 | 1200 至 1400 | N 张同牌展开 + 集中冲击 |
-| win | 950 | 1200 至 1500 | 胜者入场 + 逐字 WINNER |
+| 级别 | 位置 | 样式 | 时长 | 示例 |
+| --- | --- | --- | --- | --- |
+| 一级 全屏横幅 | 画面垂直居中，横向满宽 | 奶油黄斜纹带，左倾 2 度，高约画面 18% | 600 至 800ms | `YOUR TURN!` |
+| 一级 全屏大字 | 画面顶部居中 | 白字黑描边，字高约画面 12% | 到退场 | `WINNER` |
+| 二级 中屏大字 | 画面中部偏右或主体下方 | 黄字黑描边，两行内 | 1200 至 1600ms | `XXX HAS DRAWN AN EXPLODING KITTEN!` |
+| 三级 caption 条 | 画面底部居中，手牌上方 | 深色 70% 透明圆角条，白字全大写 | 800 至 1400ms | `XXX PLAYS ATTACK` |
+| 四级 头像标签 | 头像正上方 12px，带下指箭头 | 黑色圆角条，黄字或白字 | 700 至 1000ms | `XXX'S TURN`、`PLAYING...`、`REDIRECT TURN TO XXX` |
 
-### 2.5 硬约束（改代码时必须保持）
+### 3.5 建议时长（与现有 `DUR` 对照）
+
+| 动作 | 现有 `DUR` | 实拍观感 | 建议目标 | 说明 |
+| --- | ---: | ---: | ---: | --- |
+| deal | 尾延迟 + 320 | 约 1500 | 保持 | 单张 320ms 不变，补开局仪式为独立事件 |
+| draw | 560 | 约 500 | 560 至 680 | 保留光柱与落手高亮 |
+| play | 1500 | 约 1200 | 1100 至 1300 | 拖拽由 DOM 层承担，画布只演落桌与 caption |
+| attack | 1160 | 约 1000 | 1000 至 1200 | 以 `REDIRECT TURN TO` 标签收尾 |
+| skip | 1160 | 未取到 | 900 至 1100 | 待补帧后确认 |
+| shuffle | 1160 | 约 900 | 900 至 1100 | 云团膨胀再消散，不宜拖长 |
+| seeFuture | 1200 | 未取到 | 1400 至 1600 | 保留三张牌识读时间 |
+| favor | 1160 | 未取到 | 1000 至 1150 | 待补帧后确认 |
+| give | 860 | 约 800 | 860 至 1000 | 弧线飞行 |
+| nope | 1100 | 约 1100 | 1000 至 1200 | 毛臂 + 大字 + 被取消牌留桌 |
+| bomb | 1580 | 约 2200 | 1800 至 2200 | 含揭示段与反应段 |
+| defuse | 1780 | 未取到 | 1600 至 1800 | 保持 |
+| insert | 1450 | 约 1200 | 1200 至 1450 | 放回提示用三级 caption |
+| boom | 1700 | 约 2400 | 2000 至 2400 | 五段整屏切换，不可跳过 |
+| turn | 900 | 自己回合约 700 | 700 至 900 | 对手回合压到 600 |
+| combo | 1160 | 约 1400 | 1200 至 1500 | 含悬停翻面与飞入 |
+| win | 950 | 约 2500 | 1800 至 2400 | 领奖台需要落位与依次弹入 |
+
+### 3.6 硬约束（改代码时必须保持）
 
 1. 只读取 `AnimMeta` 的公开字段，不读取引擎状态；隐藏信息（预见未来、偷牌、交牌）只能画卡背。
 2. 不改变任何游戏规则与判定；动画只负责表现。
-3. `lowFx` 下减少粒子数量、关闭阴影模糊与色散，保留动作可读性。
-4. `flash` 关闭时禁用全屏白闪，改用闪色边框或局部爆发替代。
-5. `boom`、`bomb` 等关键演出不可被点击跳过，其他可跳过。
+3. `lowFx` 下减少粒子、关闭阴影模糊与色散，但保留整屏状态切换（爆炸、淘汰）。
+4. `flash` 关闭时禁用全屏白闪，改用边框脉冲或局部星爆。
+5. `bomb`、`boom`、`win` 不可点击跳过，其余可跳过。
 6. 所有随机数使用确定性种子，保证同一帧序列可复现。
+7. 四级文案组件统一收口到新文件，禁止各分支各写一套字号与位置。
 
 ---
 
-## 3. 动作特效逐条提炼
+## 4. 动作逐条提炼
 
-每条格式：参考演出（分阶段） -> 本仓库现状 -> 改造点 -> 代码提示词 -> 生图提示词。
+每条格式：实拍分镜（标注来源与时间）→ 实拍要点 → 本仓库现状 → 改造点 → 代码提示词 → 生图 / 生视频提示词。
 
 ---
 
-### 3.1 发牌 deal
+### 4.1 发牌 deal（含倒计时与先手仪式）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 预备 | 0 至 20% | 牌堆亮起，第一张牌弹起 |
-| 连续发放 | 每张间隔约 70ms | 卡牌从牌堆沿弧线飞向各座位，自身旋转 + 轻微缩放 |
-| 落点 | 单张约 320ms | 到自己手牌位时正面翻开，到对手座位时以卡背落位 |
+实拍分镜（实况 01:22 - 01:28、16:16 - 16:38；截图 02、03）
 
-本仓库现状：`paintDeal` 已实现交错飞行（`i * 70ms`、320ms 单张），有 3 个金色拖尾方块，牌堆起点弹跳弱。
+| 时间 | 画面 |
+| --- | --- |
+| 加载页 | 暗红底 + 橙黄火焰从底部升起，黑猫坐姿，标题 `EXPLODING KITTENS 2` 两行斜排，白字黄描边 |
+| 倒计时 | 中央放大自己的电视猫头像，白色粗体数字 `5` 至 `0` 压在头像上，每次跳数头像弹一下；右下红色 `CANCEL` 按钮，右侧轮次信息框 |
+| 发牌 | 桌面清空；四家手牌各 4 张从中央牌堆沿弧线飞到座位，交错约 70ms；落位后牌堆与 `EXPLODING KITTENS 2` 标志牌停在中央，炸弹计数箱从左侧滑入 |
+| 先手仪式 | 桌面暖橙光，二级大字 `THE ONE WHO MAKES UNCOMFORTABLY LONG EYE CONTACT GOES FIRST!` 压在顶部两行；中央一台发光电视框里坐着一只大橘猫，彩带与纸屑从上方落下；随后三级 caption `THAT MEANS YOU, XXX` 出现，头像再弹一下 |
+
+实拍要点
+
+1. 开局不是一次性动画，而是「加载页 → 倒计时 → 发牌 → 先手仪式」四拍，每拍都有独立的画面重心。
+2. 先手仪式用「整屏聚光 + 彩带 + 二级大字」替代普通的 `YOUR TURN!`，仪式感来自镜头语言而非粒子数量。
+3. 发牌本身很克制：只有弧线飞行与落位，没有光效。
+
+本仓库现状：`paintDeal` 已实现交错飞行（`i * 70ms`、320ms 单张）与 3 个金色拖尾方块；没有倒计时、先手仪式与计数箱。
 
 改造点
-1. 牌堆在发牌期间持续「泵动」：每发一张 `pile.scale 1.0 -> 1.06 -> 1.0`，并喷出 2 至 3 颗金色小方粒。
-2. 对手落点补一圈约 20px 的金色落点环（`outCubic` 扩散 + 淡出）。
-3. 自己手牌位落牌时增加 6px 的上弹回位（`outBack`），让「接牌」有手感。
-4. 发牌结束增加一次全桌扫光（从左到右 `alpha 0.12` 的斜向光带，约 260ms）。
+
+1. 发牌期间牌堆持续「泵动」：每发一张 `scale 1.0 -> 1.06 -> 1.0`，并喷出 2 至 3 颗金色方粒（`lowFx` 减为 1 颗）。
+2. 自己手牌位落牌后做 6px 上弹回位，并在手牌区扫过一道斜向光带（`alpha 0.12`，260ms）。
+3. 新增独立的开局仪式演出（不复用 `deal` 时长）：中央头像放大 1.6 倍并加暖色径向光晕，二级大字两行逐字入场，顶部两侧落下 24 颗彩带（`lowFx` 8 颗）。
+4. 倒计时如已有 DOM 实现，只补「每次跳数头像弹一下」的缩放，不新增画布逻辑。
+5. 计数箱以静态资产形式常驻牌桌左侧，仅在首局出现时滑入一次。
 
 代码提示词
 
-> 修改 `apps/game-web/src/table/canvas/effects.ts` 的 `paintDeal` 与 `flight`：保持现有的交错 70ms 与 320ms 单张节奏。新增牌堆泵动（每张起发时 `scale` 用 `outBack` 弹到 1.06 再回 1.0），在牌堆位置每张喷 3 颗金色方粒（确定性种子，`lowFx` 减为 1 颗）；对手落点补 `drawShockwave` 落点环（半径 8 到 26，`alpha` 0.7 到 0）；自己手牌位落点后 6px 上弹回位。重新加载后截图对比，不改动 `renderer.ts` 与任何游戏状态字段。
+> 修改 `apps/game-web/src/table/canvas/effects.ts` 的 `paintDeal`：保持交错 70ms 与 320ms 单张节奏。每张起发时牌堆 `scale` 用 `EASE.outBack` 弹到 1.06 再回 1.0，并在牌堆位置喷 3 颗金色方粒（`lowFx` 1 颗，确定性种子）；自己手牌位落牌后在 `seg(p, 0.7, 1)` 做 6px 上弹；发牌结束前 260ms 画一条从左到右的斜向光带（`alpha 0.12`）。另在 `visual/animation.ts` 新增 `intro` 特效类型（时长 2200，`skippable=false`），绘制函数 `paintIntro` 放在 `effects.ts`：中央头像 `scale 1.6` + 径向暖色光晕（半径 260，`alpha 0.28`），二级大字两行逐字 `outBack` 入场（每字 50ms），顶部两侧落 24 颗彩带（`lowFx` 8 颗，带 14px 正弦摆动与自转）。不读取任何引擎字段，文案通过 `meta.params.labels` 传入。
 
 生图提示词
 
-> Stylized cartoon card game table UI, dealing animation keyframe, cards flying in arcs from a glowing deck to player seats, golden motion trails, small spark particles, bold dark outline, flat saturated colors, playful party game aesthetic, dark teal felt table, centered composition, game UI motion study sheet --ar 16:9
+> Hand-drawn cartoon card game, opening ceremony keyframe: an oversized vintage TV set with a big orange cat sitting inside, warm spotlight and glowing halo, bold yellow two-line text with thick black outline across the top, rainbow streamers and confetti falling, wooden table with toy props below, flat saturated colors, thick ink outlines, playful chaotic party mood, 16:9
+
+生视频提示词
+
+> 2.5s cartoon game opening animation: camera pushes in on a glowing vintage TV box holding a chubby orange cat, warm orange light blooms, bold yellow headline text pops in letter by letter with bounce, colorful streamers fall from top, cat blinks and bounces once, then camera settles on a wooden card table, hand-drawn 2D style, thick black outlines, flat colors, snappy easing, 24fps
 
 ---
 
-### 3.2 抽牌 draw
+### 4.2 抽牌 draw
 
-参考演出
+实拍分镜（实况 02:37 - 02:38；截图 05）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 抓起 | 0 至 20% | 牌堆顶牌被「吸」起，伴随小尘团 |
-| 飞行 | 20% 至 75% | 卡牌面向持有者大幅弧线飞出，带 2 至 3 段残影 |
-| 落手 | 75% 至 100% | 落入手牌时轻微放大回弹，自己抽牌时翻面展示 |
+| 抓牌 | 0 - 25% | 牌堆顶牌被抽起，牌堆位置亮起一道竖直白色光柱，光柱上下延伸并带细射线 |
+| 飞行 | 25% - 75% | 卡牌沿弧线飞向抽牌者手牌，略微旋转回正 |
+| 落手 | 75% - 100% | 卡牌插入手牌，该张牌描一圈白色高亮边并短暂停留 |
 
-本仓库现状：`paintDraw` -> `flight`，卡背飞行到 50% 后翻正面，拖尾最多 3 颗，落点只做 6% 缩放脉冲。
+实拍要点
+
+1. 抽牌的视觉锚点是牌堆上的**白色光柱**，不是拖尾粒子。
+2. 落手后靠手牌高亮告诉玩家「抽到了哪张」，不需要额外大字。
+3. 若抽到的是炸弹猫，抽牌动作会直接接 4.6 的揭示段，不单独播完落手。
+
+本仓库现状：`paintDraw` 走 `flight`，卡背飞行到 50% 后翻正面，拖尾最多 3 颗，落点只有 6% 缩放脉冲。
 
 改造点
-1. 飞行初段加「蓄力收缩」：卡牌先 0.85 倍后弹到 1.15 倍飞出。
-2. 飞行弧线高度从 84 提到约 110，并让整张牌旋转 12 度回正。
-3. 落手瞬间在手牌位产生一次小冲击环 + 3 颗金色星点，配合手牌区整体下压 4px 再回弹。
-4. 抽牌本身不加专属大字，避免与出牌竞争视觉。
+
+1. 起手瞬间在牌堆位置画竖直光柱：宽 26px、高 120 至 180px，`outCubic` 展开，`alpha 0.9 -> 0`，叠加 4 条细射线。
+2. 飞行弧线高度由 84 提到约 110，初始旋转 -0.12 回正到 0。
+3. 落手后向 `env` 请求手牌槽位，给新牌描 2px 白色高亮边并保持到本次动作结束；`lowFx` 下改为 1px 静态描边。
+4. 抽到炸弹时由 `animAdapter` 直接转 `bomb`，`draw` 只演前 25%。
 
 代码提示词
 
-> 修改 `paintDraw` 与 `flight`（`effects.ts`）：飞行时间轴改为「0 至 12% 收缩到 0.85 倍 -> 12% 至 30% `outBack` 弹到 1.15 倍并起飞」。弧线高度提到 110，旋转角从 `0.28 * sin` 改为「初始 -0.12 回正到 0」。落点增加 `drawShockwave`（半径 10 到 30）与 3 颗金色星点（`lowFx` 关闭星点）。仅在自己为抽牌者且卡面可见时保留翻面逻辑，其他情况继续画卡背。
+> 修改 `paintDraw` 与 `flight`（`effects.ts`）：`seg(p, 0, 0.25)` 内在牌堆中心画竖直光柱（宽 26，高 `120 + 60 * outCubic(t)`，`alpha 0.9 * (1 - t)`）与 4 条旋转细射线（`lowFx` 关射线）。飞行弧高 110，旋转角改为 `-0.12 * (1 - ease)`。`seg(p, 0.75, 1)` 对新入手的牌调用 `env.handSlotOf(meta.targetPlayerId)` 描白色 2px 边（`lowFx` 1px 静态）。保持现有可见性判断：仅自己抽到且 `cards[0].visibility === 'self'` 时翻正面。
 
 生图提示词
 
-> Stylized cartoon card game UI, drawing a card animation keyframe, a single card arcing from the deck toward the player hand with golden trail and slight tilt, dark vignette focus, bold outlines, flat vibrant colors, playful party game, clean game UI motion study --ar 16:9
+> Cartoon card game draw keyframe: a vertical beam of white light rising from a deck of red card backs on a wooden table, one card lifting off along an arc, hand of cards at the bottom edge with one card glowing white outline, thick ink outlines, flat warm colors, 16:9
 
 ---
 
-### 3.3 通用出牌 play（出牌聚焦 + 专属台词）
+### 4.3 通用出牌 play（拖拽、落桌、caption、高亮）
 
-参考演出
+实拍分镜（实况 02:28 - 02:31、05:13 - 05:16、11:04 - 11:07；预告片 7.0s、11.0s；截图 05、13、14）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 入场 | 0 至 20% | 牌桌压暗约 35%，牌从出牌者座位沿弧线飞入舞台中央并放大到约 180px |
-| 定格 | 20% 至 62% | 卡牌有节奏地「呼吸」缩放（两次心跳），背后出现金色光晕与旋转光点 |
-| 台词 | 40% 至 90% | 卡牌下方砸下该牌专属的荒诞台词大字，逐字或整体 `outBack` 入场 |
-| 退场 | 78% 至 100% | 卡牌缩小飞向弃牌堆，压暗层淡出 |
+| 拖拽 | 玩家操作 | 手牌被角色化指针（自己为白手套，其他为绿色三指手）抓住，牌放大到约 1.4 倍并随指针倾斜，牌离开扇形队列 |
+| 落桌 | 0 - 20% | 牌飞到桌面中央，放大到约画面高度 26%，面朝上，轻微倾斜停留 |
+| 标记 | 0 - 100% | 出牌者头像上方弹出 `PLAYING...` 黑色小标签；底部 caption 条显示 `XXX PLAYS <牌名>` |
+| 聚焦 | 10% - 50% | 出牌者头像描一圈黄色高亮边，其余头像保持原样；画面不整体压暗 |
+| 退场 | 80% - 100% | 牌飞向弃牌堆，caption 淡出 |
 
-本仓库现状：`paintPlay` 已有压暗、幽灵残影、心跳、金色阴影与标题文字，但标题只显示牌名（如「攻击」），没有专属台词；聚焦背景只是纯色压暗，没有光晕与推镜。
+实拍要点
+
+1. **不压暗整屏**。实拍中出牌阶段牌桌亮度基本不变，靠「牌变大 + caption + 头像黄边」建立焦点；只有爆炸与 NOPE 这类打断事件才整屏压暗。
+2. 牌面中央停留时间较长，是给对手读牌的时间，不要急于飞走。
+3. 牌名只出现在 caption 与牌面上，**没有专属台词大字**。v1 文档提出的「每张牌一句荒诞台词」属于官方商店文案与预告片字幕，实况牌桌内并未出现，改造时不要照搬，否则会与 caption 体系冲突。
+4. 预告片中的 `THINK YOU'RE SAFE?` 等大字是宣传片字幕，不属于牌桌 UI。
+
+本仓库现状：`paintPlay` 已有压暗、幽灵残影、心跳、金色阴影与牌名标题文字。
 
 改造点
-1. 新增「台词」数据层：`cardLines.ts` 按卡牌 key 返回一句中文台词与一句英文台词（中英两版，示例见 3.4 至 3.9 各条），缺省用牌名。
-2. 入场时镜头轻微推近 1.0 -> 1.08（对中央区域整体缩放），退场回 1.0。
-3. 舞台中央加径向金色光晕与 8 颗环绕缓动光点，退场时同步淡出。
-4. 台词取代现状的牌名文字：字号 34 至 38、金色描边 9、整体 `outBack` + 逐字两段式，停留不少于 300ms。
-5. 组合牌（`comboCount > 1`）走 3.15 的独立分支，不进此分支。
+
+1. 去掉整屏压暗（或压到 `alpha <= 0.12`），改为中央径向暖光（半径 220，`alpha 0.16`）+ 出牌者头像黄色高亮边。
+2. 牌名标题文字替换为底部 caption 条：`XXX PLAYS <牌名>`，深色 70% 圆角条 + 白字，`outCubic` 上滑 8px 入场。
+3. 出牌者头像上方补 `PLAYING...` 小标签（700ms），与 caption 同时出现。
+4. 入场镜头缩放由 1.08 降到 1.04，避免整屏晃动的廉价感。
+5. 组合牌（`comboCount > 1`）走 4.10 分支。
 
 代码提示词
 
-> 修改 `paintPlay`（`effects.ts`）并新增 `apps/game-web/src/table/canvas/cardLines.ts`。`cardLines.ts` 只导出 `lineFor(key: string): { zh: string; en: string } | null`，不引用任何引擎类型。`paintPlay` 在入场时对中央区域做 `EASE.outCubic` 的 1.0 到 1.08 缩放（作用于光晕、卡牌与台词），舞台中央加一层径向金色光晕（半径 220，`alpha` 0.22）和 8 颗环绕光点；台词优先级为 `lineFor(meta.cards[0].key).zh`、`meta.params.labels[0]`、`titledCard(meta).label`。退场时台词与光晕一起淡出。`lowFx` 下减少光点数量并关闭阴影模糊。隐藏信息场景继续只画卡背与卡牌名，不显示台词。
+> 修改 `paintPlay`（`effects.ts`）：移除或把全屏压暗降到 `alpha <= 0.12`；`seg(p, 0.1, 0.5)` 内对出牌者头像（`env.seatOf(meta.sourcePlayerId)`）描 4px 黄色 `#ffdc59` 高亮边并做 1.02 倍脉冲；底部安全区绘制 caption 条（圆角 10、高 34、底色 `rgba(20,18,16,0.72)`、白字 18px，内容 `labels[0]` 或 `<名> PLAYS <牌名>`，`seg(p, 0, 0.15)` 上滑 8px 入场，`seg(p, 0.85, 1)` 淡出）；出牌者头像上方 12px 绘制 `PLAYING...` 黑底黄字小标签（700ms）。删除原牌名大字。保留现有退场飞向弃牌堆。
 
 生图提示词
 
-> Cartoon card game UI, a card spotlight reveal moment, single card enlarged in the center with golden halo and orbiting sparkles, dark teal table dimmed in background, bold chunky flavor text banner below the card, thick outlines, flat saturated retro party-game style, dramatic but goofy --ar 16:9
+> Hand-drawn cartoon card game table moment: a single card enlarged in the center of a warm wooden table, slight tilt, a player avatar framed in a vintage TV glowing with yellow outline, dark caption bar at the bottom reading "PLAYS ATTACK", thick ink outlines, flat saturated colors, cozy props around, 16:9
 
 ---
 
-### 3.4 攻击 attack
+### 4.4 回合 turn（YOUR TURN 横幅、回合标签、REDIRECT TURN）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 预备 | 0 至 18% | 出牌者方向出现红色三角指向箭头，目标头像微微上浮 |
-| 爪击 | 10% 至 50% | 三道红色猫爪抓痕自出牌者方向飞向目标，末端带白色高光芯 |
-| 命中 | 42% 至 62% | 目标位置爆发红色冲击环与四角金色火花，目标头像短促左右震动 3 次 |
-| 标记 | 44% 至 90% | 目标上方弹出红底金边 `×2` 徽章（`outBack`），下方两颗红点在 50ms 间隔内依次弹入 |
-| 退场 | 82% 至 100% | 徽章缩小淡出，屏幕整体回弹一次 |
+实拍分镜（实况 01:39、02:32、10:14 - 10:15、10:44、10:50、14:35；截图 04）
 
-参考台词：`DEPLOY THE THOUSAND-YEAR BACK HAIR`，中文化可写「释放千年背毛」「吃我一记猫爪连击」。
+| 变体 | 画面 |
+| --- | --- |
+| 自己回合 | 横向满宽的奶油黄横幅从画面中部滑入并轻微左倾，表面有浅色斜纹；左侧 `YOUR TURN!` 黄字黑粗描边（约 64px），右侧站着一个红色猫牌角色（红卡背 + 黄色猫脸 + 感叹号）；横幅上下边缘略透明，能透出桌面；约 0.6s 后向另一侧滑出 |
+| 对手回合 | 对方头像正上方弹出黑色圆角小标签 `XXX'S TURN`，黄字，下方一枚小箭头指向头像；约 0.8s 后消失 |
+| 被攻击 / 回合重定向 | 头像上方弹出黑色圆角标签 `REDIRECT TURN TO XXX`，样式同回合标签，停留更久（约 1.2s） |
+| 回合切换的其他变化 | 当前玩家头像轻微上浮 2px；无其他特效 |
 
-本仓库现状：`paintAction` 的 `attack` 分支已有红箭头、三道爪痕、命中环、金色火花与 `×2` 徽章，完成度最高；问题在命中时目标头像不震动、无屏幕回弹、无台词、叠层攻击（连续攻击回合累加）没有视觉区分。
+实拍要点
+
+1. `YOUR TURN!` 是唯一带插画的横幅：底色奶油黄、带斜纹、带角色，不是深色胶囊。
+2. 横幅是「滑过」而不是「展开再收合」，总时长控制在 0.6 至 0.8s。
+3. 对手回合只有一个四级小标签，非常克制。
+
+本仓库现状：`paintTurn` 只有 540px 胶囊横幅展开与文案，自己回合与对手回合没有层级差别。
 
 改造点
-1. 命中瞬间让目标头像位置做 3 次衰减水平抖动（幅度 6px、周期约 90ms）。
-2. 命中时全屏轻微回弹：整块舞台 `scale 1.0 -> 1.015 -> 1.0`（约 140ms）。
-3. 增加专属台词「释放千年背毛」，位置在 `×2` 徽章下方 40px，红底白字或金字描边。
-4. 连续攻击叠层：`params` 已有 `comboCount` 之外可在 `labels` 中传入叠层数时，`×2` 徽章改为 `×N` 并把爪痕数量按层数加色（二层偏橙、三层偏金）。
-5. 爪痕出现时加短促的白色速度线残影（2 条，紧跟爪痕尾部）。
+
+1. 自己回合改为实拍横幅：满宽、高 18%、左倾 2 度、奶油黄斜纹底、左侧 `YOUR TURN!` 逐字弹入、右侧绘制红色猫牌角色（简化矢量即可）。
+2. 横幅入场 `x: -100% -> 0`（`outCubic`，180ms），停留 320ms，出场 `x: 0 -> 100%`（`inCubic`，160ms）。
+3. 对手回合改为头像上方黑色小标签 + 下指箭头，时长 700ms。
+4. 新增 `redirect` 文案变体：同一标签组件，文案 `REDIRECT TURN TO XXX`，时长 1200ms。
+5. 删除原胶囊横幅分支。
 
 代码提示词
 
-> 修改 `paintAction` 的 `attack` 分支（`actionSequence.ts`）：命中窗口 `seg(p, 0.42, 0.62)` 内让目标头像做 3 次衰减水平抖动（幅度 6px × `(1-hit)`，`sin(hit * 3π)`），全屏 `scale 1.0 + 0.015 * sin(hit * π)`；徽章文字支持 `×N`（`N = max(2, comboCount)`），并在徽章下方 40px 渲染台词「释放千年背毛」（金色描边 8，`seg(p, 0.44, 0.58)` 弹入，`seg(p, 0.82, 0.96)` 淡出）。爪痕尾端各加 2 条 6px 白色残影线（`lowFx` 关闭）。保持 `CUES.attack` 的 0.4 拍击音不变。
+> 重写 `paintTurn`（`effects.ts`）：`meta.params.mine` 为真时绘制满宽横幅（`h = 0.18 * H`，整体 `rotate(-2deg)`，底色 `#f2e2b0`，叠 45 度浅色斜纹，`alpha 0.94`），左侧逐字 `outBack` 入场 `YOUR TURN!`（字号 64、填充 `#ffd23f`、描边 10 `#141210`），右侧绘制红色猫牌角色（圆角矩形 + 两只尖耳 + 黄色猫脸 + 感叹号）。时间轴：0-0.22 入场 `outCubic`，0.22-0.72 停留，0.72-1 出场 `inCubic`。非自己回合改画头像上方小标签（宽按文本、高 26、圆角 13、底色 `#141210`、黄字 14px、下方 6px 三角箭头指向头像），`outBack` 弹入。新增 `meta.params.redirectTo` 时使用 `REDIRECT TURN TO <名>` 文案并延长到 1200ms。移除原胶囊横幅。
 
 生图提示词
 
-> Cartoon card game attack effect keyframe, three bold red cat claw slashes flying from caster toward target avatar, hit burst ring and golden sparks, red badge "x2" with gold border bouncing over the target, thick dark outlines, speed lines, flat saturated colors, playful chaotic party game UI, dark table --ar 16:9
+> Hand-drawn cartoon card game UI: a wide cream-yellow diagonal-striped banner sliding across the middle of a warm wooden card table, bold yellow text "YOUR TURN!" with thick black outline on the left, a cute red card character with a yellow cat face standing on the right side of the banner, slight tilt, flat colors, thick ink outlines, playful party game, 16:9
 
 ---
 
-### 3.5 跳过 skip
+### 4.5 休想 nope（毛臂砸牌 + 大字 + 连锁）
 
-参考演出
+实拍分镜（实况 01:54 - 01:56、02:06 - 02:09、22:18 - 22:20；预告片 12.5s、13.0s；截图 06）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 挥爪 | 0 至 30% | 画面右下角一只卡通猫爪左右摇摆，旁边轻飘「拜拜」小字 |
-| 扫条 | 10% 至 45% | 一条青色能量横条扫过被跳过者的头像，条内显示 `SKIP` |
-| 脉冲 | 45% 至 72% | 目标头像外圈青色脉冲扩散，头像整体轻微下沉 3px |
-| 停顿 | 72% 至 100% | 横条淡出，猫爪收回 |
+| 伸手 | 0 - 30% | 一条紫粉色毛臂（带粉色毛边袖口）从画面上方或右侧伸入，手里捏着一张红色 `NOPE` 卡（红底、黄色放射纹、白字） |
+| 砸下 | 30 - 45% | 毛臂以 `inCubic` 砸向桌面中央，卡片拍在被取消的牌旁边，桌面产生一圈白色冲击线 |
+| 大字 | 40 - 100% | 画面中部偏左弹出 `NOPE!` 红色大字（白内描边 + 黑外描边，整体 -8 度旋转，`outBack` 1.6 -> 1.0），停留约 0.8s 后随毛臂一起消失 |
+| 留桌 | 全程 | 被取消的牌保留在桌面，`NOPE` 红卡停在它右侧；底部 caption 切为 `XXX PLAYS NOPE` |
+| 连锁 | 第二层起 | 再次出现毛臂与 `NOPE!`，字号与旋转略增；实拍中未出现颜色变化，连锁层级用字号与堆叠张数表达即可 |
 
-参考台词：`ENGAGE THE HYPERGOAT`，中文化可写「发动超级山羊」「这回合免了」。
+实拍要点
 
-本仓库现状：`skip` 分支已有挥爪 + 「拜拜～」+ 青色扫条 + 脉冲；缺台词、缺目标头像下沉与震动、扫条没有斜切速度感。
+1. NOPE 是**打断演出**：用一条夸张的毛臂把红卡「拍」到桌上，再补一个漫画大字，全程约 1.1s。
+2. 没有印章、没有撕裂纹、没有色散错位。
+3. 被取消的牌不被移除，只是旁边多了一张红卡。
+4. 预告片中同样镜头出现在 12.5s（粉色毛手拍下）与 13.0s（`NOPE!` 大字）。
+
+本仓库现状：`nope` 分支已有灰牌、斜线、冲击环、印章砸入、残影、抖动、色散（深度 > 1）；印章固定从右侧 `(900, 120)` 飞入。
 
 改造点
-1. 扫条改为右倾 12 度的斜切条，前后各加一条细白线残影，扫过速度加快（0.1 至 0.4）。
-2. 目标头像在扫条经过时下沉 3px 并在 0.45 后回弹。
-3. 扫条内部 `SKIP` 文字加 2px 深色描边与横向拉长（`scaleX 1.15`）。
-4. 增加台词「这回合免了」，位置在被跳过者头像下方 56px，青色描边。
-5. 猫爪挥动时增加 2 条弧形运动线，强化「挥手」动作。
+
+1. 用毛臂替代印章：绘制圆角粗臂（紫粉 `#d86ad8` 主体 + 粉色毛边袖口），起点取反制者座位方向，终点为桌面中央偏右 `(deck.x + 60, deck.y + 20)`。
+2. 毛臂到位后绘制 `NOPE!` 红色大字（字号 72，白描边 6 + 黑描边 10，旋转 -8 度），位置 `(cx - 120, cy - 40)`。
+3. 去掉灰牌与斜线，保留冲击环；去掉色散与屏幕撕裂。
+4. 连锁第二层起字号 +10%、旋转 -12 度，并在 `NOPE` 卡旁多叠一张红卡。
+5. caption 切为 `XXX PLAYS NOPE`。
 
 代码提示词
 
-> 修改 `paintAction` 的 `skip` 分支（`actionSequence.ts`）：扫条窗口改为 `seg(p, 0.1, 0.4)`，绘制时 `rotate(12deg)` 斜切，前后各画一条 2px 白色残影线；扫条经过时目标头像 `translateY(3px * sin(sw * π))` 并在 `seg(p, 0.42, 0.62)` 用 `outBack` 回位。`SKIP` 文字加 2px 深色描边并 `scale(1.15, 1)`。被跳过者头像下方 56px 渲染台词「这回合免了」（青色 `#5ef2ff`，描边 8，`seg(p, 0.38, 0.52)` 弹入，`seg(p, 0.8, 0.95)` 淡出）。猫爪左右两侧加 2 条弧形运动线（`lowFx` 关闭）。
+> 修改 `paintAction` 的 `nope` 分支（`actionSequence.ts`）：删除印章、灰牌、斜线、色散与横向撕裂。`seg(p, 0, 0.3)` 绘制毛臂从 `env.seatOf(meta.sourcePlayerId)` 方向（为空时从画面顶部中央）伸向桌面 `(deckX + 60, deckY + 20)`，用 `EASE.inCubic` 位移；毛臂为粗圆角路径，主色 `#d86ad8`，袖口一圈 `#ff9ad5` 毛边（三角锯齿 8 个）。`seg(p, 0.3, 0.45)` 在落点画一圈白色冲击线（半径 20 到 90，`alpha 0.9 -> 0`）。`seg(p, 0.4, 1)` 绘制 `NOPE!`（字号 72，填充 `#e8322a`，白描边 6，黑描边 10，整体 `rotate(-8deg)`，`outBack` 从 1.6 缩到 1.0）。`params.counterDepth > 1` 时字号乘 `1 + 0.1 * (depth - 1)`，旋转 `-8 - 4 * (depth - 1)` 度，并在红卡右侧叠画 `depth - 1` 张偏移 10px 的红卡。caption 用 `labels` 中的 `PLAYS NOPE`。
 
 生图提示词
 
-> Cartoon card game skip effect keyframe, a cyan diagonal energy bar sweeping across a player avatar with "SKIP" text, cute cartoon cat paw waving with "bye bye" motion lines, thick outlines, flat vibrant cyan accent on dark table, goofy party game UI, motion study --ar 16:9
+> Hand-drawn cartoon card game keyframe: a giant purple furry arm with a pink fluffy cuff slamming a red "NOPE" card onto a wooden table, huge red comic text "NOPE!" with white and black outline tilted slightly, shock lines around impact, a cancelled card sitting underneath, thick ink outlines, flat saturated colors, chaotic party mood, 16:9
+
+生视频提示词
+
+> 1.2s cartoon counter-attack animation: a huge purple furry arm swings in from the top right holding a red card, slams it down onto a wooden card table with a white impact ring, bold red "NOPE!" text pops with overshoot and slight rotation, arm retracts, card stays on table, hand-drawn 2D, thick black outlines, flat colors, snappy timing, 24fps
 
 ---
 
-### 3.6 洗牌 shuffle
+### 4.6 抽到炸弹 bomb（揭示段）
 
-参考演出
+实拍分镜（实况 12:45.0 - 12:47.0；截图 07、08）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 聚拢 | 0 至 15% | 两叠卡背从左右聚到中央 |
-| 模拟洗牌 | 15% 至 70% | 两叠牌上下交错抖动 3 至 4 个来回，带残影与旋转，中央有乱流粒子 |
-| 合拢 | 70% 至 86% | 两叠合成一叠并整体弹一下 |
-| 旋转标记 | 84% 至 100% | 牌堆上方出现旋转的金色循环箭头，最后一道扫光掠过 |
+| 抓牌 | 0 - 15% | 绿色三指手从牌堆顶抓出一张牌向上提起，牌堆顶露出红色牌背 |
+| 头像反应 | 10 - 25% | 抽牌者的电视猫头像整台弹到画面中央放大（约 1.8 倍），轻微前倾 |
+| 揭示 | 25 - 55% | 画面四周压暗到深棕（暗角收拢），黑底 `EXPLODING KITTEN` 卡以白框大卡形式出现在中央偏左（约画面高度 42%），右侧两行黄色黑描边大字 `XXX HAS DRAWN AN EXPLODING KITTEN!` |
+| 定格 | 55 - 70% | 大卡轻微呼吸缩放，暗角保持，等待玩家反应 |
+| 衔接 | 70 - 100% | 直接进入 4.7 的爆炸段，不单独退场 |
 
-参考台词：`A PLAGUE OF BAT FARTS DESCENDS FROM THE SKY.`，中文化可写「蝙蝠屁风暴降临」。
+实拍要点
 
-本仓库现状：`shuffle` 分支有合拢、交错、合拢弹跳与旋转循环箭头，已接近对标；缺台词、缺乱流粒子、交错阶段节奏略僵硬。
+1. 抽到炸弹是**「暗角 + 大卡 + 两行大字」**的定格画面，而不是抖动与闪白。
+2. 头像先整台弹出来做「啊哦」的反应，再揭示卡片。
+3. 暗角是深棕色而不是纯黑，保留桌面木纹的暖调。
+
+本仓库现状：`paintBombSequence` 的 `bomb` 分支已实现抽出、暗角、抖动、闪白、放射线、冲击环、炸弹回弹与标题。
 
 改造点
-1. 交错阶段每次换位加 `outBack` 的 6% 过冲，帧间用残影保留上一位置的淡影（2 帧）。
-2. 中央生成 8 至 12 颗金色/紫色小方粒随机向上飘散（确定性种子）。
-3. 旋转循环箭头出现时牌堆下方 70px 渲染台词「蝙蝠屁风暴降临」，逐字入场 40ms。
-4. 合拢瞬间牌堆底座压扁 4% 再弹回。
+
+1. 暗角改为深棕 `rgba(40, 22, 12, 0.78)`，中心留出椭圆亮区给大卡与文案。
+2. 抽牌者头像整台弹出：`scale 1.0 -> 1.8`（`outBack`），位置移到中央上方，持续到爆炸段。
+3. 大卡入场：`scale 0.6 -> 1.0` + 轻微 `rotate(-3deg)`，白框 6px，卡下方投影加重。
+4. 二级大字两行右对齐排在卡片右侧，逐字入场。
+5. 删除抖动、闪白、放射线与「炸弹来袭！」标题，这些由 4.7 承担。
 
 代码提示词
 
-> 修改 `paintAction` 的 `shuffle` 分支（`actionSequence.ts`）：交错摆动增加 `outBack` 过冲与 2 帧淡残影；在中央 `(530, 205)` 用确定性种子生成 8 颗（`lowFx` 2 颗）金紫小方粒向上飘散（`alpha` 随 p 衰减）。`seg(p, 0.84, 1)` 时在牌堆下方 `y + 70` 逐字渲染台词「蝙蝠屁风暴降临」（金色，描边 8，每字延迟 40ms，`outBack`）。合拢时牌堆 `scale(1.04, 0.96)` 一帧后回正。保持 `CUES.shuffle` 的 0.76 洗牌音不变。
+> 修改 `paintBombSequence` 的 `bomb` 分支（`bombSequence.ts`）：`seg(p, 0, 0.15)` 画绿色三指手从牌堆提牌；`seg(p, 0.1, 0.25)` 把 `meta.sourcePlayerId` 对应头像以 `EASE.outBack` 从 1.0 弹到 1.8 并移到中央偏上；`seg(p, 0.2, 0.55)` 画深棕径向暗角（`rgba(40,22,12,0.78)`，椭圆中心留空）；`seg(p, 0.25, 0.55)` 大卡从 0.6 弹到 1.0、`rotate(-3deg)`、白框 6px；`seg(p, 0.3, 0.6)` 在卡片右侧逐字渲染两行大字（内容取 `meta.params.labels[0]`，黄字黑描边 10）。`seg(p, 0.55, 0.7)` 大卡做 `1 + 0.03 * sin(π * t)` 呼吸。删除抖动、闪白、放射线与标题。
 
 生图提示词
 
-> Cartoon card game shuffle animation keyframe, two stacks of purple card backs riffle-interleaving with motion trails and floating sparkle particles, golden circular shuffle arrows above the deck, bold outlines, flat playful party game UI, dark teal table, energetic composition --ar 16:9
+> Hand-drawn cartoon card game reveal: dark brown vignette closing around a wooden table, a black "EXPLODING KITTEN" card with white border floating at center-left, two lines of bold yellow text with thick black outline on the right reading "HAS DRAWN AN EXPLODING KITTEN!", an oversized vintage TV with a shocked cat peeking from the top, thick ink outlines, flat warm colors, 16:9
 
 ---
 
-### 3.7 预见未来 seeFuture
+### 4.7 爆炸淘汰 boom（五段整屏切换，不可跳过）
 
-参考演出
+实拍分镜（实况 12:46.6 - 12:51.8、10:42.8 - 10:45.2；预告片 22.0 - 27.0；截图 08）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 开场 | 0 至 15% | 全屏压暗至约 62%，紫色雾光从中央散开 |
-| 发牌 | 8% 至 36% | 三张牌自中央依次飞向三个卡位（中、左、右略高），错开 75ms |
-| 翻面 | 36% 至 52% | 三张牌依次由卡背翻成正面，翻面是水平缩放穿过 0 的 3D 翻转 |
-| 静止 | 52% 至 85% | 牌面保持展示，卡位外圈紫色圆环扩散一次，上方飘起星点 |
-| 收起 | 86% 至 100% | 三张牌向中央收拢缩小，压暗淡出 |
+| 1 星爆 | 0 - 8% | 亮黄橙色星形爆裂填满中央，外圈粗黄描边，速度线向四周放射 |
+| 2 云团 | 8% - 30% | 巨大橙色漫画云团（粗黄色描边）膨胀铺满整屏，云团内部为纯橙 |
+| 3 速度线 | 30% - 42% | 画面切为红橙放射速度线，中央爆炸猫卡以橙色发光边框居中，随后拉近 |
+| 4 火焰框 | 42% - 78% | 四周升起粗描边火焰边框；背景为压暗的棕褐桌面；中央左侧是带橙色发光边的爆炸猫卡，右侧是一只黑白死猫（X 眼、白描边、龇牙）；底部居中二级大字 `XXX EXPLODED!`（黄字黑描边） |
+| 5 去饱和 | 78% - 100% | 画面整体去饱和成棕褐（约 20% 饱和度），死猫与卡片保留；底部 caption 切为 `XXX HAS BEEN ELIMINATED!`；被淘汰者座位头像换成白框黑猫遗像，左上角玩家条头像同步换成黑猫 X 眼；火焰框淡出 |
 
-本仓库现状：`seeFuture` 分支已具备上述全部环节，并带「仅你可见」徽章；主要问题是三张牌的翻面是纯水平缩放（无背面厚度感），没有从卡背到正面的高光扫过，台词缺失。
+实拍要点
+
+1. 五段全部是**整屏状态切换**，每段 0.2 至 0.8s，靠色块与描边区分，不依赖粒子。
+2. 火焰边框只包住画面四边，不遮挡中央主体。
+3. 淘汰文案分两条：先 `EXPLODED!`（二级大字），再 `HAS BEEN ELIMINATED!`（三级 caption），两条不同时出现。
+4. 死猫是固定的黑白立绘，不是被炸碎的头像碎片。
+5. 预告片 26.0s 还给了死猫面部特写推镜，可作为可选强化。
+
+本仓库现状：`boom` 分支已有闪白、震屏、火核、48 粒子、手牌散落、印章与标题「轰！被淘汰了」。
 
 改造点
-1. 翻面时给卡牌加一条高光扫带（宽度约 26px，随 `flip` 从左到右移动），强化翻牌质感。
-2. 每张牌翻正后下方 12px 出现该牌名小标（14px，紫色），停留至收起。
-3. 顶部渲染台词「窥探命运三张牌」，紫色描边，逐字入场。
-4. 三张牌全部翻完后，中央牌位外圈扩散一圈较大的紫色冲击环。
-5. 非自己视角（`cards` 为空）只显示紫色卡背，不加载任何牌面 sprite，保持现有防泄密逻辑。
+
+1. 按五段重排时间轴，删除闪白、震屏、印章、粒子飞溅与「轰！被淘汰了」。
+2. 段 2 云团用多圆叠加路径 + 12px 黄色描边，`inOutCubic` 膨胀到覆盖整屏。
+3. 段 4 火焰边框：沿四边绘制锯齿火焰带（高 60 至 90px），双色（外 `#ff8a1e`、内 `#ffc93c`），带 2 帧抖动。
+4. 段 5 去饱和：对已绘制的牌桌层整体降饱和（`ctx.filter = 'saturate(0.2)'` 或叠加半透明棕褐层），保持到下一动作。
+5. 座位头像切换为白框黑猫遗像（X 眼、龇牙），左上角玩家条同步。
+6. 不可跳过，`skippable=false` 保持。
 
 代码提示词
 
-> 修改 `paintAction` 的 `seeFuture` 分支（`actionSequence.ts`）：在 `back`（翻面）窗口内给当前牌面加一条随 `flip` 移动的高光扫带（宽 26px、`alpha` 0.35、`lowFx` 关闭），翻正后在牌下方 12px 显示牌名小标（14px、`#dba8ff`）。`seg(p, 0.08, 0.24)` 起在顶部逐字渲染台词「窥探命运三张牌」。三张牌全部翻完后在中央牌位补一圈紫色冲击环（半径 60 到 150，`alpha` 0.6 到 0）。`meta.cards` 为空时保持仅画卡背。
+> 重写 `paintBombSequence` 的 `boom` 分支（`bombSequence.ts`），时间轴：`0-0.08` 星爆（中央 12 尖星路径，填充 `#ffb347`，描边 `#ffd84a` 10px，外圈速度线 16 条）；`0.08-0.30` 云团（8 个圆叠加成云形，填充 `#ff8a1e`，描边 `#ffd84a` 12px，`inOutCubic` 从 0.2 倍放大到覆盖整屏）；`0.30-0.42` 红橙放射速度线背景 + 爆炸猫卡居中带橙色发光边；`0.42-0.78` 火焰边框（四边锯齿火焰带，外 `#ff8a1e` 内 `#ffc93c`，高 60 至 90px，`lowFx` 用平滑波浪替代锯齿）+ 棕褐压暗桌面 + 左侧爆炸猫卡（橙色发光边）+ 右侧黑白死猫立绘（X 眼、龇牙、白描边）+ 底部二级大字 `labels[0]`（`EXPLODED!`）；`0.78-1` 对背景层降饱和（叠加 `rgba(90,60,35,0.35)` 或 `filter: saturate(0.2)`），底部 caption 切为 `labels[1]`（`HAS BEEN ELIMINATED!`），被淘汰者头像与玩家条切换为黑猫遗像（`scale` 从 1.1 弹到 1.0）。删除闪白、震屏、粒子、印章与旧标题。`skippable=false`。
 
-生图提示词
+生图提示词（阶段 4）
 
-> Cartoon card game "see the future" reveal screen, three cards floating in a row in purple mystic spotlight, flipping from card backs to faces with glow and sparkles, "only you can see this" badge, dark vignette, thick outlines, flat saturated party game UI --ar 16:9
+> Hand-drawn cartoon card game elimination keyframe: thick orange and yellow comic flames framing the screen edges, dark sepia wooden table behind, an "EXPLODING KITTEN" card with glowing orange border on the left, a black-and-white dead cat with X eyes and fangs on the right, bold yellow text "EXPLODED!" with heavy black outline at the bottom, thick ink outlines, flat colors, dramatic but goofy, 16:9
+
+生视频提示词
+
+> 2.4s cartoon explosion sequence: bright yellow starburst flash, orange comic explosion cloud with yellow outline fills the screen, red-orange speed lines, then thick cartoon flames rise around the frame revealing a sepia table, a glowing bomb card and a dead black cat with X eyes, bold yellow "EXPLODED!" text pops at bottom, finally the scene desaturates and a caption reads "HAS BEEN ELIMINATED!", hand-drawn 2D, thick outlines, flat colors, 24fps
 
 ---
 
-### 3.8 恩惠 favor
+### 4.8 拆除 defuse 与 放回 insert
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 光束 | 0 至 25% | 一条金橙色曲线光束从出牌者射向目标，光束边缘有细密光点流动 |
-| 角色 | 20% 至 80% | 画面下方探出一只卡通猫头（左右微摆），两侧猫爪张开求助 |
-| 爱心 | 25% 至 70% | 目标位置向外炸开一圈粉色爱心 |
-| 停顿 | 70% 至 100% | 光束淡出，猫爪收回 |
+实拍分镜（实况 10:42 - 10:54；截图 09）
 
-参考台词：`ASK FOR A BACK HAIR SHAMPOO`，中文化可写「给我交出一张牌吧」。
+| 阶段 | 画面 |
+| --- | --- |
+| 拆除（未取到完整帧） | 实拍中爆炸后玩家使用拆除卡，画面从火焰框直接进入放回流程；牌面为绿色 `DEFUSE` 卡。具体剪线 / 吸火演出待补帧 |
+| 放回提示 | 底部 caption 显示 `XXX IS PLAYING THE <牌> BACK IN THE DECK`；桌面中央放大展示炸弹卡，手牌区亮起可用位置 |
+| 放回交互 | 玩家把炸弹卡拖到牌堆的某个位置，牌堆在插入点裂开一条缝，卡片滑入后牌堆合拢 |
+| 完成 | 被淘汰状态不出现，火焰框淡出，画面恢复饱和 |
 
-本仓库现状：`favor` 分支已有光束、流动光点、12 颗爱心、猫头与双爪；缺台词、猫头没有表情反馈、爱心数量偏多且是字符。
+实拍要点
+
+1. 放回阶段是「拖拽插入牌堆」，不是独立的全屏槽位面板。
+2. 文案用三级 caption 说明动作，不弹大字。
+
+本仓库现状：`defuse` 分支与 `paintInsert`（调用 `insertion`）均已实现完整流程；`insert` 为横向槽位面板。
 
 改造点
-1. 光束起点加一次小范围橙色闪光（展示「发出请求」）。
-2. 爱心改为桃心路径绘制（或保留字符但减少到 8 颗，按 `lowFx` 减半），并保证颜色在 `#ff7ea9` 与 `#ffb347` 间交替。
-3. 猫头在 0.45 至 0.8 区间做轻微点头 2 次。
-4. 目标下方 60px 渲染台词「给我交出一张牌吧」，橙色描边。
-5. 注意 0.4 秒后把台词与爱心层次放在闹场猫头之后，避免遮挡。
+
+1. `insert` 保留现有面板，但把文案改为三级 caption 风格（深色圆角条 + 白字），并显示 `正在放回第 X 张`。
+2. 插入瞬间牌堆在插入点做 4% 横向压缩回弹，新插入的牌描金色脉冲边 2 次。
+3. 选中槽位上方加金色倒三角指针，槽位下方加 1 到 N 的刻度数字（10px，`alpha 0.55`）。
+4. `defuse` 保留现有剪线与仪表盘，但把转色改为实拍的「火焰框淡出 + 恢复饱和」，并去掉 `DEFUSED!` 大字的投影，改成黄字黑描边。
 
 代码提示词
 
-> 修改 `paintAction` 的 `favor` 分支（`actionSequence.ts`）：光束起点 `(530, 438)` 在 `seg(p, 0, 0.12)` 画一次橙色闪光（半径 10 到 40）；爱心数量改为 8 颗（`lowFx` 4 颗），颜色按 `i % 2` 在 `#ff7ea9` 与 `#ffb347` 间交替；猫头在 `seg(p, 0.45, 0.8)` 内叠加 2 次点头（`y` 位移 4px）。目标头像下方 60px 渲染台词「给我交出一张牌吧」（橙色 `#ffb347`，描边 8，`seg(p, 0.3, 0.45)` 弹入，`seg(p, 0.82, 0.95)` 淡出），台词绘制顺序放到猫头之后。
+> 修改 `paintInsert`（`effects.ts`）与 `insertion.ts`：槽位上方绘制金色倒三角指针（`y` 偏移 3px 正弦轻浮），槽位下方绘制 1 到 N 刻度数字（10px、`alpha 0.55`）；`p >= 0.8` 时槽位整体 `scaleX(0.96) -> 1` 的 `outBack` 回弹，新插入卡牌描边做 2 次金色脉冲；顶部与底部文字改用 caption 条样式（圆角 10、高 30、底色 `rgba(20,18,16,0.72)`、白字 16px）。`defuse` 分支保留剪线与仪表盘，`DEFUSED!` 改为 `#ffd23f` 填充 + 10px 黑色描边、去掉 `shadowBlur`；`t` 越过 0.44 时让火焰框 `alpha` 在 300ms 内降到 0，并把背景饱和度恢复。不改变任何槽位几何与判定。
 
 生图提示词
 
-> Cartoon card game favor effect keyframe, golden request beam flying from caster to target, cute cat head peeking from bottom with paws up, pink and orange hearts bursting at target, thick outlines, flat warm saturated palette, playful party game UI on dark table --ar 16:9
+> Hand-drawn cartoon card game insert screen: a row of red card backs as insertion slots on a wooden table, one slot highlighted with a golden triangle pointer and small numbers under each slot, a black bomb card sliding into the gap, dark caption bar below, thick ink outlines, flat warm colors, 16:9
 
 ---
 
-### 3.9 交牌 give / 取回 recover
+### 4.9 洗牌 shuffle（漫画云团）
 
-参考演出
+实拍分镜（实况 06:42 - 06:46、05:13 - 05:16；预告片 14.5 - 16.0；截图 10、13）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 弧线飞行 | 0 至 90% | 卡牌沿贝塞尔弧线从交牌者飞向收牌者，带 3 个递减金色圆点拖尾，弧顶旋转 |
-| 落地 | 76% 至 100% | 落点扩散金色冲击环，接收方头像轻微弹跳 |
-| 秘密收牌 | 特殊 | 当交牌双方都不应看到牌面时，全程使用卡背 |
+| 预告 | 0 - 20% | 底部 caption `XXX IS ABOUT TO SHUFFLE!`，绿色三指手在牌堆上做抓取动作 |
+| 云团 | 20% - 55% | 牌堆上方直接长出一朵白色漫画云团（多个圆叠加、粗黑描边、底部投影），`outBack` 膨胀到约牌堆 2.5 倍 |
+| 消散 | 55% - 100% | 云团缩小并轻微上飘后消失，牌堆弹一下 |
+| 预告片变体 | — | 预告片 14.5 至 16.0s 出现多只带眼睛的白色云团生物从桌面飞过，可作为可选强化 |
 
-本仓库现状：`paintTransfer` 已实现弧线、拖尾、落地冲击环；缺少收牌者头像弹跳、缺少「取回三条（recover）」时的文案层次与小图标。
+实拍要点
+
+1. 没有两叠牌交错，也没有循环箭头；视觉记忆点就是那朵白云。
+2. 云团是纯白填充 + 纯黑描边，与场景色板形成强对比。
+
+本仓库现状：`shuffle` 分支有合拢、交错、合拢弹跳与旋转循环箭头。
 
 改造点
-1. 落地冲击环加 4 颗金色角星（`lowFx` 2 颗）。
-2. 接收方头像在 0.76 至 1.0 区间上弹 5px（`outBack`）。
-3. 飞行过程中卡牌下方全程弱显示所属牌名的小字（12px、半透明），避免只看到牌飞不知道是什么（交牌/偷牌这类隐藏场景不显示）。
-4. `recover` 分支顶部标签「取回牌」配一枚小号回收箭头图标，文案停留到 75%。
+
+1. 用云团替代交错洗牌与循环箭头：8 个圆叠加成云形，纯白填充 `#ffffff`，黑色描边 8px，底部加深灰投影。
+2. 云团中心在牌堆上方 20px，`outBack` 从 0.2 倍膨胀到 2.5 倍，停留 200ms 后 `inCubic` 缩回 0.6 倍并上飘 24px 淡出。
+3. 云团内部加 2 至 3 条淡灰弧线表示翻滚（`lowFx` 关闭）。
+4. 云团出现时牌堆做一次 6% 压缩回弹。
+5. caption 用 `XXX IS ABOUT TO SHUFFLE!`。
 
 代码提示词
 
-> 修改 `paintTransfer`（`effects.ts`）：`land` 窗口内在落点补 4 颗（`lowFx` 2 颗）金色角星；接收方头像 `layout` 对应座位在 `seg(p, 0.76, 1)` 用 `outBack` 上移 5px 后回位。`meta.effect === 'give'` 且 `meta.cards[0]?.visibility === 'self'` 时，在飞行卡下方显示牌名小字（12px、`alpha` 0.55）。`recover` 分支顶部文字改为「取回牌」并在左侧加 12px 回收箭头。保持现有隐藏信息逻辑不显示牌面。
+> 修改 `paintAction` 的 `shuffle` 分支（`actionSequence.ts`）：删除交错摆动与循环箭头。`seg(p, 0.2, 0.55)` 在牌堆上方 20px 绘制云团（8 个半径 26 至 44 的圆按固定偏移叠加，填充 `#ffffff`，描边 `#141210` 8px，`outBack` 从 0.2 倍放大到 2.5 倍），内部画 3 条淡灰弧线（`lowFx` 关闭）；`seg(p, 0.55, 1)` 缩回 0.6 倍、上飘 24px、`alpha -> 0`。云团膨胀时牌堆 `scale(1.06, 0.94) -> 1` 回弹。caption 用 `labels[0]`（`IS ABOUT TO SHUFFLE!`）。
 
 生图提示词
 
-> Cartoon card game card transfer keyframe, one card flying along a golden arc with dot trail from one player to another, landing shock ring and gold stars at the receiver, thick outlines, flat saturated party game UI, dark table background --ar 16:9
+> Hand-drawn cartoon card game keyframe: a fluffy white comic cloud with thick black outline puffing up on top of a deck of red card backs on a wooden table, tiny motion arcs inside the cloud, soft shadow, flat colors, thick ink outlines, playful party game, 16:9
 
 ---
 
-### 3.10 休想 nope（含连锁反制）
+### 4.10 偷牌与猫咪组合 combo / steal
 
-参考演出
+实拍分镜（实况 03:10 - 03:12.5、17:41 - 17:45、19:13 - 19:20；截图 10、11）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 被取消的牌 | 5% 至 90% | 底下被取消的牌变灰，随后一道红色斜线划过 |
-| 砸入 | 0 至 22% | 反制印章从反制者座位方向或画面右侧以 `inCubic` 加速砸向中央，由 1.7 倍缩到 1.0，带 3 帧残影 |
-| 命中 | 22% 至 50% | 全屏冲击环（红色），印章位置高频抖动（7px），屏幕整体横向撕裂 2 帧 |
-| 连锁 | 深度 > 1 | 二层起加色散错位（红蓝分离 2 到 6px），颜色按深度切换：一层红、二层紫、三层橙 |
-| 退场 | 62% 至 90% | 被取消的牌缩小淡出，印章停留后淡出 |
+| 选中 | 0 - 15% | 目标头像叠一枚粉色甜甜圈贴纸（粉色糖霜 + 彩色糖粒），底部 caption `XXX STEALS A CARD FROM YYY` |
+| 悬停 | 15 - 45% | 一张超大卡背（约画面高度 38%）出现在目标头像上方，轻微上下浮动 |
+| 翻面 | 45 - 65% | 卡背水平翻转成正面（偷到的牌），卡面亮起白边，停留约 400ms |
+| 飞入 | 65 - 100% | 卡片缩小沿弧线飞入偷牌者手牌，手牌该张牌描白边高亮；甜甜圈贴纸消失 |
 
-参考台词：`NOPE NINJA DELIVERS A WICKED DRAGON KICK.`，中文化可写「休想！忍者飞踢」。
+实拍要点
 
-本仓库现状：`nope` 分支已具备灰牌、斜线、冲击环、印章砸入、残影、抖动、色散（深度 > 1）。主要差距：印章固定从右侧 (900, 120) 飞入，而不是从反制者方向；缺台词；缺屏幕横向撕裂。
+1. 偷牌与查看类动作统一用「大卡悬停 + 翻面」表达，而不是三张牌排开。
+2. 偷到什么是公开的：翻面时所有人都能看到牌面（实拍中翻出的是彩虹 `SHUFFLE` 卡）。
+3. 目标头像用贴纸而不是描边做标记。
+
+本仓库现状：`paintPlay` 的 `comboCount > 1` 分支是扇形展开 + 回收 + 飞向目标；`paintTransfer` 负责交牌弧线。
 
 改造点
-1. 印章起点改为反制者座位方向（`meta.sourcePlayerId` 可解时用其座位坐标，否则回退到右侧）。注意当前公开视图下 `sourcePlayerId` 可能为空，需要保持回退。
-2. 命中瞬间全屏水平位移 2 帧（±10px 衰减），模拟「画面被撕了一下」。
-3. 连锁层次加深时，背景压暗从 0 提到 0.35，并让画面整体放大 3%（`lowFx` 关闭）。
-4. 印章下方 64px 渲染台词：一层「休想！」、二层「我偏要休想！」、三层「休想你的休想！」，按深度对应颜色。
-5. 动词分词：印章内文字保持「休 想」。
+
+1. 两张相同猫牌组合改为上述四段；三张与五张组合沿用同一套，仅在悬停时并排多张卡背（最多 3 张）。
+2. 目标头像贴纸：粉色圆环 + 白色高光 + 8 颗彩色糖粒，`outBack` 弹入。
+3. 翻面用 `scaleX` 过 0 实现，翻到正面时叠加 26px 高光扫带。
+4. 偷到的牌面仅在 `meta.cards[0].visibility !== 'hidden'` 时显示，否则翻面后仍为卡背并加一个问号。
+5. caption 使用 `XXX STEALS A CARD FROM YYY`。
 
 代码提示词
 
-> 修改 `paintAction` 的 `nope` 分支（`actionSequence.ts`）：印章起点改为 `env.seatOf(meta.sourcePlayerId)` 方向（为空时回退 `(900, 120)`），其余砸入、残影、抖动保持。命中窗口 `seg(p, 0.22, 0.42)` 内对整块舞台加水平撕裂偏移（`±10px * (1 - seg(p, 0.22, 0.34)) * sin(p * 260)`，`lowFx` 关闭）。`depth > 1` 时在 `inT` 完成后加大盘压暗到 0.35 并整体 `scale 1.03`。印章下方 64px 按深度渲染台词：1「休想！」、2「我偏要休想！」、3「休想你的休想！」，颜色 `['#ff3045','#a855f7','#ff9f0a'][depth-1]`。
+> 修改 `paintPlay` 的组合分支（`effects.ts`）与 `paintTransfer`：组合出牌改为四段：`0-0.15` 在目标头像画甜甜圈贴纸（外径 30、内径 12、粉色 `#ff7ea9`、8 颗糖粒，`outBack` 弹入）；`0.15-0.45` 在目标上方画超大卡背（高 `0.38 * H`，白边 6px，`y` 做 ±6px 正弦浮动）；`0.45-0.65` 用 `scaleX` 过 0 翻面，翻正时叠加 26px 高光扫带，牌面仅在 `visibility !== 'hidden'` 时绘制，否则画卡背加问号；`0.65-1` 缩小沿弧线飞入 `meta.sourcePlayerId` 手牌并高亮。caption 用 `labels[0]`。删除原扇形展开与飞向目标逻辑。
 
 生图提示词
 
-> Cartoon card game "NOPE" counter keyframe, bold red stamp with Chinese characters slamming down over a greyed-out cancelled card, red slash across the card, shockwave ring, chromatic aberration on the text, motion trail, thick outlines, flat saturated party game UI, dark table --ar 16:9
+> Hand-drawn cartoon card game keyframe: an oversized card floating above a player's vintage TV avatar and flipping from back to face, a pink frosted donut sticker on the avatar, dark caption bar reading "STEALS A CARD FROM", wooden table with toys, thick ink outlines, flat saturated colors, 16:9
 
 ---
 
-### 3.11 抽到炸弹 bomb（关键演出，不可跳过）
+### 4.11 攻击 attack（实拍仅见结果标签，爪击演出待补帧）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 抽出 | 0 至 20% | 炸弹牌从牌堆飞出到中央，带红色外发光 |
-| 屏息 | 17% 至 25% | 深红暗角收拢，卡牌放大并高频小幅抖动，抖动幅度随时间递增 |
-| 闪白 | 25% 至 32% | 全屏白闪约 110ms（`flash` 关闭时改用白边框脉冲） |
-| 爆炸 | 32% 至 100% | 金色放射线旋转爆发 + 冲击环 + 炸弹卡放大回弹 + 震屏衰减 |
-| 标题 | 36% 至 98% | 「炸弹来袭！」大字砸下 |
+实拍分镜（实况 10:50 - 10:51；截图 04）
 
-本仓库现状：`paintBombSequence` 的 `bomb` 分支已完整实现抽出、暗角、抖动、闪白、放射线、冲击环、炸弹回弹与标题；节拍与对标接近。差距在于缺乏屏息段的「倒计时/心跳」强化与爆炸瞬间的卡牌碎片四散。
+| 阶段 | 画面 |
+| --- | --- |
+| 出牌 | 黄色爆炸纹 `ATTACK` 卡落在桌面中央，caption `XXX PLAYS ATTACK` |
+| 结果标签 | 目标头像上方弹出黑色圆角标签 `REDIRECT TURN TO XXX`，停留约 1.2s，同时目标头像轻微上浮 |
+| 爪击 / 拍打演出 | 待补帧。预告片与商店文案提到「拍打对手屏幕」，实况取样窗口内未命中 |
+
+本仓库现状：`paintAction` 的 `attack` 分支已有红箭头、三道爪痕、命中环、金色火花与 `×2` 徽章。
 
 改造点
-1. 屏息段增加屏幕整体轻微内缩（暗角同时向内收 4%），以及 2 次心跳式亮度脉冲（暗角 `alpha` 0.35 到 0.6 到 0.35 两轮）。
-2. 爆炸瞬间生成 6 至 8 片卡牌碎片（白边矩形）从中心向四周飞散并旋转（`lowFx` 关闭）。
-3. 标题增加 3 度斜切与逐字弹入。
-4. 暗角中心加一颗呼吸的红点，强化「引信在烧」。
+
+1. 保留现有爪痕与徽章，但把结尾统一到实拍的 `REDIRECT TURN TO XXX` 标签，与 4.4 共用组件。
+2. 目标头像受击时做 3 次衰减水平抖动（幅度 6px、周期 90ms）。
+3. 去掉「释放千年背毛」这类台词，改为 caption `XXX PLAYS ATTACK`。
+4. 连击层数用徽章 `×N` 表达，不加额外颜色。
 
 代码提示词
 
-> 修改 `paintBombSequence` 的 `bomb` 分支（`bombSequence.ts`）：屏息段 `seg(p, 0.05, 0.25)` 内让暗角半径按 `1 - 0.04 * sin(π * t)` 内收，并以 `0.5 + 0.5 * sin(t * 4π)` 调制暗角 `alpha`（0.35 到 0.6 两轮心跳）；中央添加半径 6 的呼吸红点。爆炸段 `p >= 0.32` 时用确定性种子生成 8 片（`lowFx` 关闭）白边矩形碎片向外飞散（速度 240 到 520、重力 420、旋转 4 到 9 rad/s、`alpha` 线性衰减）。标题「炸弹来袭！」改逐字 `outBack` 弹入并整体 `rotate(-3deg)`。
+> 修改 `paintAction` 的 `attack` 分支（`actionSequence.ts`）：保留爪痕、命中环与金色火花；命中窗口 `seg(p, 0.42, 0.62)` 内让目标头像做 3 次衰减水平抖动（`6px * (1 - hit) * sin(hit * 3π)`）；徽章文字改为 `×N`（`N = max(2, comboCount)`）；`seg(p, 0.6, 1)` 在目标头像上方绘制与 `paintTurn` 共用的黑色小标签 `REDIRECT TURN TO <名>`（时长 1200ms）；删除原台词逻辑。caption 用 `labels[0]`。
 
 生图提示词
 
-> Cartoon card game exploding kitten reveal keyframe, a bomb card enlarged in the center with red glow and jitter, dark red vignette closing in, golden radial burst lines and shock ring, bold text "BOMB INCOMING", thick outlines, flat saturated palette, dramatic chaotic party game UI --ar 16:9
+> Hand-drawn cartoon card game attack keyframe: three bold red cat claw slashes flying across a wooden table toward a player's vintage TV avatar, hit burst ring and golden sparks, red "x2" badge bouncing above the avatar, thick ink outlines, speed lines, flat saturated colors, 16:9
 
 ---
 
-### 3.12 拆除 defuse（关键演出，不可跳过）
+### 4.12 跳过 skip（待补帧）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 剪线 | 0 至 44% | 剪刀从下向上切入，两道引线向两侧弹开，红橙色警示光；仪表盘指针摆动 |
-| 吸火 | 44% 至 86% | 画面色调由红转薄荷绿，火焰被吸入卡牌，扫描线自上而下扫过牌面，扩散冲击环与放射火花 |
-| 成功 | 68% 至 100% | 中央弹入 `DEFUSED!` 与底部「拆除成功！」 |
+实拍分镜：未取到完整帧。实拍中跳过牌为青色牌面，出牌后直接切换回合标签。
 
-本仓库现状：`defuse` 分支已实现上述全部（仪表盘、引线剪断、剪刀、射线收拢、扫描线、冲击环、火花、DEFUSED 文字、底部文案），完成度最高。差距在于转色瞬间缺少一次全屏闪色、仪表指针没有回摆细节。
+本仓库现状：`skip` 分支已有挥爪 + 「拜拜～」+ 青色扫条 + 脉冲。
 
 改造点
-1. `t` 过 0.44 的瞬间加一次薄荷绿全屏闪色（`alpha` 0.18，约 100ms），替代白闪更贴合「解除」语义。
-2. 仪表指针在前后两段做 `outBack` 回摆（前段偏红区、后段回到绿区）。
-3. 底部文案「拆除成功！」保持，上方 `DEFUSED!` 外增加一圈金色描边光晕。
-4. 剪刀剪断的两根引线断口补 4 颗橙色火花点。
+
+1. 保留挥爪与青色扫条，但把台词「拜拜～」去掉，改为 caption `XXX PLAYS SKIP`。
+2. 扫条改为右倾 12 度的斜切条，前后各一条 2px 白色残影线。
+3. 目标头像在扫条经过时下沉 3px 后 `outBack` 回位。
+4. 结束后直接接 `YOUR TURN!` 或对手回合标签。
 
 代码提示词
 
-> 修改 `paintBombSequence` 的 `defuse` 分支（`bombSequence.ts`）：在 `t` 刚越过 0 的位置（`t = clamp01((p - 0.44) / 0.42)`，即 `p ≈ 0.44`）叠加 100ms 薄荷绿 `#79ffdb` 全屏闪色（`alpha` 0.18，`flash` 关闭时改为画面边框脉冲）。仪表指针角度改为按 `t` 做 `outBack`：前段 `+0.5 rad`、后段回到 `-0.2 rad`。`DEFUSED!` 文字叠加 `shadowColor #ffdc59, shadowBlur 18`（`lowFx` 关闭）。剪断处 `(530 ± 245, 233 ± 74)` 生成 4 颗橙色火花点。
+> 修改 `paintAction` 的 `skip` 分支（`actionSequence.ts`）：删除「拜拜～」文字；扫条窗口 `seg(p, 0.1, 0.4)`，绘制时 `rotate(12deg)`，前后各画一条 2px 白色残影线；扫条经过时目标头像 `translateY(3 * sin(sw * π))`，`seg(p, 0.42, 0.62)` 用 `outBack` 回位。caption 用 `labels[0]`。保留挥爪动作与青色 `#5ef2ff` 主色。
 
 生图提示词
 
-> Cartoon card game defuse keyframe, oversized scissors cutting a fuse on a bomb card, fuse halves snapping apart with orange sparks, color shifting from warning red to mint green, scanning line over the card face, shock ring and sparkles, bold "DEFUSED!" text, thick outlines, flat party game UI --ar 16:9
+> Hand-drawn cartoon card game skip keyframe: a cyan diagonal energy bar sweeping across a player's vintage TV avatar with bold "SKIP" text, a cute cartoon cat paw waving with motion lines, thick ink outlines, flat vibrant cyan accent on a warm wooden table, 16:9
 
 ---
 
-### 3.13 放回 insert（插牌预览）
+### 4.13 预见未来 seeFuture（实拍仅见大卡牌面，翻牌过程待补帧）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 全景 | 全程 | 独立暗色面板，左侧是横向展开的牌堆槽位（N 个卡背），右侧是当前第几张的计数与提示 |
-| 选择 | 交互 | 指针/高亮在槽位间移动，目标槽位放大并出现金色指示箭头 |
-| 放入 | 80% 至 100% | 牌滑入槽位，槽位合拢，文案切为「已放回牌堆」 |
+实拍分镜（预告片 10.0 - 10.5s；截图 14）
 
-本仓库现状：`paintInsert` 调用 `insertion(ctx, atlas, n, index, p)` 完整实现，顶部文字「从牌顶数第 X 张」，底部「正在放回… / 已放回牌堆」。基本满足；可增强：插入瞬间槽位两侧弹出 2 条白色速度线，以及槽位序号刻度。
+| 阶段 | 画面 |
+| --- | --- |
+| 大卡展示 | 粉色 `SEE THE FUTURE` 卡（三只眼睛图案）以白框大卡形式出现在画面左侧，约画面高度 40% |
+| 三张牌翻面 | 待补帧 |
+
+本仓库现状：`seeFuture` 分支已具备压暗、三张牌飞位、翻面、静止、收起，并带「仅你可见」徽章。
 
 改造点
-1. 选中槽位上方显示金色倒三角指针，随进度上下轻浮。
-2. 槽位下方加 1 到 N 的小刻度数字（10px，半透明），让「第几张」更直观。
-3. 插入成功时槽位整体做一次 4% 宽度压缩回弹，并给新插入的牌加金色描边脉冲 2 次。
+
+1. 保持三张牌流程，压暗改为深棕暗角（与 4.6 一致），不用紫色雾光。
+2. 翻面加 26px 高光扫带；翻正后牌下方 12px 显示牌名小标（14px）。
+3. 顶部不加大字，底部用 caption `XXX PLAYS SEE THE FUTURE`。
+4. 三张牌全部翻完后在中央补一圈白色冲击环。
+5. 非本人视角只画卡背，保持现有防泄密逻辑。
 
 代码提示词
 
-> 修改 `paintInsert`（`effects.ts`）与其调用的 `insertion.ts`：选中槽位上方绘制金色倒三角指针（`y` 偏移 3px 正弦轻浮）；槽位下方绘制 1 到 N 的刻度数字（10px、`alpha` 0.55）；`p` 超过 0.8 后对槽位整体做 `scaleX(0.96) -> 1` 的 `outBack` 回弹，并对新插入卡牌描边做 2 次金色脉冲。不改变 `insertion` 的现有槽位几何与文案。
+> 修改 `paintAction` 的 `seeFuture` 分支（`actionSequence.ts`）：背景压暗改为深棕径向暗角（`rgba(40,22,12,0.7)`）；在翻面窗口内给当前牌加随 `flip` 移动的高光扫带（宽 26、`alpha 0.35`、`lowFx` 关闭）；翻正后牌下方 12px 显示牌名（14px、`#fff3da`）；三张翻完后中央补一圈白色冲击环（半径 60 到 150）；底部 caption 用 `labels[0]`。`meta.cards` 为空时保持只画卡背。
 
 生图提示词
 
-> Cartoon card game insert-screen UI, horizontal row of card backs as insertion slots, one highlighted slot with golden arrow pointer, small numbered ticks below each slot, dark panel with gold trim, flat playful party game style, thick outlines --ar 16:9
+> Hand-drawn cartoon card game "see the future" moment: three cards floating in a row over a dark sepia wooden table, flipping from red backs to faces with a moving highlight band, one pink card with three eyes glowing, thick ink outlines, flat saturated colors, mysterious but playful, 16:9
 
 ---
 
-### 3.14 爆炸淘汰 boom（关键演出，不可跳过）
+### 4.14 恩惠 favor 与交牌 give（待补帧）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 闪白 + 震屏 | 0 至 36% | 开场白闪，随后强震屏衰减；中央火核由白到橙到红向外爆开 |
-| 飞溅 | 8% 至 60% | 48 颗粒子（火花 / 猫毛 / 卡牌碎片）抛物线飞散并重力下落 |
-| 手牌散落 | 10% 至 62% | 被淘汰者的手牌从座位呈抛物线翻滚飞向弃牌堆 |
-| 印章 | 45% 至 100% | 倾斜的 `ELIMINATED` 红色印章由 1.6 倍砸到 1.0，停留后淡出 |
-| 标题 | 30% 至 100% | 「轰！被淘汰了」 |
+实拍分镜：未取到完整帧。可参考的相邻画面只有偷牌类动作中绿色三指手从对方手牌抽走一张并飞向施放者（06:53 - 06:54），未见光束或爱心特效。
 
-本仓库现状：`boom` 分支已有闪白、震屏、火核、48 粒子、手牌散落、印章与标题。与对标差距：被淘汰者头像本身没有「被炸飞 / 变灰 / 离线」的明确过程，观众需要自己在座位边找答案；缺少震屏时整桌物品（牌堆、手牌）抖动。
+本仓库现状：`favor` 分支有光束、流动光点、12 颗爱心、猫头与双爪；`paintTransfer` 有弧线、拖尾、落地冲击环。
 
 改造点
-1. 在 0 至 30% 内，把被淘汰者头像画成先放大 1.2 倍并高亮，再被炸成 6 片圆形碎片向四周飞出并淡出（`lowFx` 下改为整体缩小淡出）。
-2. 现场座位名牌同步做翻转（`rotateX` 近似：纵向压缩过 0）并切换为灰紫色死亡样式（沿用 `plateDeadBorder` 与 `deadStampFill`）。
-3. 爆炸瞬间给全桌元素（牌堆、弃牌堆、对手头像）加 2 次 8px 衰减抖动。
-4. 标题「轰！被淘汰了」与印章保持。
-5. 观战者视角下同样播完整演出，不可点击跳过。
+
+1. 删除光束、爱心与猫头：实拍中恩惠是「一只绿手伸进对方手牌拿走一张」，与偷牌共用飞行逻辑。
+2. 保留 `paintTransfer` 弧线与落地冲击环，落点补 4 颗金色角星（`lowFx` 2 颗）。
+3. 接收方头像在 0.76 至 1.0 区间上弹 5px。
+4. caption 用 `XXX ASKS YYY FOR A CARD` / `YYY GIVES A CARD TO XXX`。
 
 代码提示词
 
-> 修改 `paintBombSequence` 的 `boom` 分支（`bombSequence.ts`）：在 `seg(p, 0, 0.3)` 内对被淘汰者头像先 `scale 1.0 -> 1.2` 并提升亮度，随后在 `seg(p, 0.08, 0.34)` 用确定性种子切为 6 片（`lowFx` 改为整体缩小淡出）圆形碎片向外飞散（速度 380 到 620、旋转）。同一窗口内，让牌桌背景层的牌堆、弃牌堆和其余头像做 2 次 8px 衰减抖动。座位名牌在 `seg(p, 0.08, 0.24)` 内纵向压缩穿过 0 后切换为灰紫样式。保持闪白、火核、粒子、手牌散落、ELIMINATED 印章与标题不变。
+> 修改 `paintAction` 的 `favor` 分支（`actionSequence.ts`）：删除光束、爱心、猫头与双爪；改为绿色三指手从目标手牌位置抓出一张卡（`0-0.3`），随后交给 `paintTransfer` 沿弧线飞向施放者（`0.3-0.9`），落点补 4 颗金色角星（`lowFx` 2 颗），接收方头像 `outBack` 上弹 5px。caption 用 `labels[0]`。
 
 生图提示词
 
-> Cartoon card game elimination explosion keyframe, huge orange-white explosion at the center of a card table, a player avatar blown apart into pieces, fur and card shards flying outward, tilted red "ELIMINATED" stamp, bold Chinese text "boom, eliminated", thick outlines, flat saturated palette, dramatic party game UI --ar 16:9
+> Hand-drawn cartoon card game keyframe: a green three-fingered cartoon hand pulling one card out of another player's fanned hand on a wooden table, card arcing toward the caster with a golden dot trail, thick ink outlines, flat warm colors, 16:9
 
 ---
 
-### 3.15 回合切换 turn（含 YOUR TURN! 横幅）
+### 4.15 胜利 win（WINNER 领奖台）
 
-参考演出
+实拍分镜（实况 15:18 - 15:21；截图 12）
+
 | 阶段 | 时间 | 画面 |
 | --- | --- | --- |
-| 展开 | 0 至 28% | 横向胶囊横幅自中线向两侧展开（`outCubic`），深色底 + 金色描边 |
-| 文案 | 即开即显 | 对手回合：`XXX 行动中`；自己回合：`轮到你出牌` 并加重一层金色脉冲 |
-| 自己回合加强版 | 额外 500ms | 全屏 `YOUR TURN!` 逐字砸下 + 一圈金环扫过自己头像 + 手牌区上浮 6px |
-| 收起 | 78% 至 100% | 横幅向中线收合（`inCubic`） |
+| 背景 | 0 - 100% | 暗红散景背景（`#6e1414` 至 `#3a0b0b`，散布虚化圆点），底部一排橙黄火焰 |
+| 标题 | 0 - 15% | 顶部居中 `WINNER` 白色粗体大字，黑描边，整体略上浮 |
+| 领奖台 | 10 - 70% | 四条竖向旗帜领奖台依次弹入：`1ST` 最高居中（金黄旗面，胜者电视猫站在顶端），`2ND` 左侧（银蓝旗面），`3RD` 右侧（铜橙旗面），`4TH` 最左（深灰旗面，黑猫）；每条旗面印名次白字，底部带三角缺口 |
+| 退场 | 80 - 100% | 右下角出现绿色 `BACK TO MAIN MENU` 按钮，停留等待 |
 
-本仓库现状：`paintTurn` 仅有 540px 胶囊横幅展开与文案，自己回合与对手回合没有层级差别，也没有 `YOUR TURN!` 的仪式感。
+实拍要点
+
+1. 胜利不是「头像飞到中央」，而是**名次领奖台**：所有玩家的猫按名次站上旗面。
+2. 配色是暗红 + 金黄 + 火焰，与牌桌的木色完全不同，形成「谢幕」感。
+3. 没有彩带、没有皇冠。
+
+本仓库现状：`paintWin` 有压暗、头像飞行与光晕、逐字 WINNER、胜者名条。
 
 改造点
-1. 自己回合时，横幅文字改为金色高亮并加 1.06 倍脉冲；同时叠加全屏 `YOUR TURN!`（字号 56，金色描边 10，逐字 `outBack`，整体 -3 度斜切）与自己头像外围一圈金环扩张。
-2. 自己回合时手牌区短促上浮 6px 再落回（`outBack`）。
-3. 对手回合保持轻量，避免拖慢对局节奏；时长压到 700ms。
+
+1. 背景改为暗红散景（`#6e1414` 径向渐变 + 24 个虚化圆点），底部火焰带高 90px。
+2. 顶部 `WINNER` 白色 96px，黑描边 12，逐字 `outBack` 入场。
+3. 四条旗帜按名次排布：`1ST` 居中最高（高 200px、宽 86px），`2ND` 左（高 160），`3RD` 右（高 140），`4TH` 最左（高 120）；旗面颜色金黄 / 银蓝 / 铜橙 / 深灰，旗面底部 V 形缺口，名次白字居中。
+4. 每只猫的头像从对应旗帜顶端弹出（延迟 80ms 递增）。
+5. 无彩带、无皇冠；保留不可跳过。
 
 代码提示词
 
-> 修改 `paintTurn`（`effects.ts`）：`meta.params.mine` 为真时，横幅文字使用金色并按 `1 + 0.06 * sin(π * seg(p, 0.2, 0.5))` 脉冲；额外绘制全屏 `YOUR TURN!`（字号 56、描边 10、逐字延迟 50ms 的 `outBack` 入场、整体 `rotate(-3deg)`、`seg(p, 0.15, 0.8)` 可见）与自己头像处金环扩张（半径 34 到 96，`alpha` 0.8 到 0）；`env.scene` 提供手牌区中心时对其做 6px 的 `outBack` 上浮回位。非自己回合仅保留横幅，时长控制在 700ms 左右。`lowFx` 下省略 `YOUR TURN!` 的色散。
+> 重写 `paintWin`（`effects.ts`）：背景为径向渐变（中心 `#6e1414`，边缘 `#3a0b0b`）+ 24 个确定性虚化圆点（`alpha 0.08 至 0.16`）+ 底部 90px 火焰带（`lowFx` 用两色波浪）。`seg(p, 0, 0.2)` 顶部逐字 `outBack` 绘制 `WINNER`（白色、字号 96、描边 12 `#141210`）。`seg(p, 0.1, 0.7)` 绘制四条旗帜：`1ST` 居中（宽 86、高 200、`#ffc93c`），`2ND` 左侧（高 160、`#9fc4e8`），`3RD` 右侧（高 140、`#d98a4a`），`4TH` 最左（高 120、`#4a4a55`），旗面底部 V 形缺口，名次白字 28px；每只猫头像在对应旗帜顶端延迟 80ms 以 `outBack` 弹出（`scale 0.4 -> 1.0`）。`seg(p, 0.85, 1)` 右下绘制绿色圆角按钮 `BACK TO MAIN MENU`。删除皇冠、彩带与原名条逻辑，保持 `skippable=false`。
 
 生图提示词
 
-> Cartoon card game "YOUR TURN!" banner keyframe, bold golden chunky text slamming across a dark teal card table, golden ring expanding around the player avatar, soft vignette, thick outlines, flat saturated party game UI, celebratory but punchy --ar 16:9
+> Hand-drawn cartoon card game winner screen: dark red bokeh background with flames along the bottom, huge white "WINNER" title with thick black outline at the top, four vertical podium banners labeled 1ST 2ND 3RD 4TH in gold silver bronze and grey, cute cat avatars inside vintage TVs standing on top of each banner, flat saturated colors, thick ink outlines, celebratory finale, 16:9
 
 ---
 
-### 3.16 组合 combo（两张 / 三张 / 汉堡猫等）
+### 4.16 外围界面（主菜单、模式选择、加载页、倒计时）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 展开 | 0 至 16% | N 张同名牌扇形展开，带金色光晕与 `outBack` 弹入 |
-| 齐聚 | 16% 至 24% | 展开回收到中央叠放，外圈金色冲击环 |
-| 发射 | 24% 至 50% | 卡组沿抛物线飞向目标，2 张以上时留金色残影拖尾 |
-| 命中 | 46% 至 70% | 目标位置白色冲击环 + 8 颗金色四角星 |
-| 标记与台词 | 16% 至 100% | 中央显示 `×N 组合`，下方台词（如汉堡猫「汉堡猫合体！」） |
+实拍分镜（实况 00:00 - 00:16、01:22 - 01:24、16:16 - 16:18；截图 01、02、12）
 
-本仓库现状：`paintPlay` 的 `comboCount > 1` 分支已实现扇形展开、回收、飞向目标、残影、命中冲击环、8 颗星与「×N 组合」文字。差距在于缺台词与命中时目标头像弹跳，以及 5 张（汉堡猫系列）未做专属演出。
+| 界面 | 画面 |
+| --- | --- |
+| 主菜单 | 手绘客厅场景（暖黄墙、沙发、盆栽、地毯），黑猫坐在红色坐垫上；左侧竖排卡牌按钮：红色 `PLAY`（带黑猫与卡牌插画）、灰色 `LEARN TO PLAY`、灰色 `SETTINGS`；右侧宣传卡与绿色 `SHOP` 按钮；按钮悬停时爆出彩纸 |
+| 模式选择 | 顶部 `SELECT A GAME MODE`；三张倾斜的卡牌按钮：蓝色 `PLAY WITH FRIENDS`、橙色 `PLAY WITH STRANGERS`、绿色 `PLAY WITH ROBOTS`，每张带一只猫插画；黑猫仍在坐垫上 |
+| 加载页 | 暗红底 + 火焰 + 黑猫坐姿 + 两行斜排标题 `EXPLODING KITTENS 2`（白字黄描边） |
+| 倒计时 | 中央放大自己的电视猫头像，白色数字 `5` 至 `0` 叠在头像上，右下红色 `CANCEL`，右侧轮次信息框 |
 
-改造点
-1. 中央台词文案按组合类型：通用「×N 组合」、同名猫牌（汉堡猫/冰淇淋猫/薯条猫/炸鸡猫/卷饼猫）显示各自喊话，如「汉堡猫合体！」。
-2. 命中时目标头像做 6px 上弹回位 + 2 次衰减抖动。
-3. 5 张组合（`n === 5`）命中后补一次全屏金边脉冲（`alpha` 0.25 边框）并延长 150ms。
-4. 命中星点从 4 角改为 6 颗（`lowFx` 3 颗）。
+改造点（仅表现层）
+
+1. 按钮统一为「卡牌造型」：圆角 14、粗描边 4、底部 4px 深色厚边模拟卡片厚度，悬停上浮 4px 并喷 6 颗彩纸。
+2. 所有按钮主色沿用现有 token，不新增色板。
+3. 倒计时数字使用标题黄或纯白 + 黑描边 8px，叠在头像上而非独立居中。
 
 代码提示词
 
-> 修改 `paintPlay` 的组合分支（`effects.ts`）：`hit` 窗口内让目标头像 `translateY(-6 * sin(π * hit))` 并叠加 2 次 5px 衰减水平抖动；星点数量改为 6 颗（`lowFx` 3 颗）。台词优先取 `cardLines.ts` 中组合牌的 `comboZh`（汉堡猫「汉堡猫合体！」、冰淇淋猫「冰淇淋猫合体！」、薯条猫「薯条猫合体！」、炸鸡猫「炸鸡猫合体！」、卷饼猫「卷饼猫合体！」），缺省为 `×N 组合`。`n === 5` 时命中后追加一次 150ms 全屏金色边框脉冲。
-
-生图提示词
-
-> Cartoon card game combo keyframe, five identical cat cards fanning out in the center with golden glow, then flying as a pack toward a target avatar, impact shock ring and golden star sparkles, bold "x5 COMBO" label, thick outlines, flat saturated party game UI --ar 16:9
+> 只修改样式层与 `visual` 层，不触碰状态机：按钮类名统一加 `card-btn`，样式为圆角 14、边框 4px `#141210`、底部阴影 `0 4px 0 #141210`，`:hover` 时 `translateY(-4px)` 并用确定性随机喷出 6 颗彩纸（`prefers-reduced-motion` 下关闭）。倒计时数字使用 `#ffffff` 填充与 8px `#141210` 描边并绝对定位在头像中心。其余文案与布局不改。
 
 ---
 
-### 3.17 胜利 win（关键演出，不可跳过）
+### 4.17 细节反馈（准星、选牌、淘汰头像、计数令牌）
 
-参考演出
-| 阶段 | 时间 | 画面 |
-| --- | --- | --- |
-| 压暗 | 0 至 50% | 全屏压暗至 90%，胜者头像从座位放大飞到中央，外圈金色光晕 |
-| 逐字 | 15% 至 70% | `WINNER` 六个字母逐个 `outBack` 砸下（每字延迟 60ms，总宽约 250px） |
-| 皇冠与名条 | 50% 至 100% | 头像上方出现皇冠或星冠，下方名条「XXX 获胜」 |
-| 彩带 | 60% 至 100% | 金色纸屑 / 彩色星星从顶部两侧向下飘落 |
+实拍分镜（实况 03:10、10:42、16:45、16:50；截图 05、09）
 
-本仓库现状：`paintWin` 有压暗、头像飞行与光晕、逐字 WINNER、胜者名条；缺皇冠、彩带与胜者头像回弹。
-
-改造点
-1. 胜者头像入场后弹一下（`outBack` 1.0 -> 1.1 -> 1.0）。
-2. 头像上方绘制一顶金色皇冠（三尖三角 + 三颗宝石），延迟到 0.5 入场。
-3. 顶部落下 18 至 24 颗（`lowFx` 8 颗）金色/粉色小纸屑，带水平摆动与旋转，持续到结束。
-4. `WINNER` 字样下方名条改成金底深字或加大字号（22 -> 24），避免在大屏上显得弱。
-5. 保留现有不可跳过与完整播放。
-
-代码提示词
-
-> 修改 `paintWin`（`effects.ts`）：头像 `ease` 到位后在 `seg(p, 0.4, 0.6)` 做一次 `outBack` 1.0 -> 1.1 -> 1.0 回弹；`seg(p, 0.45, 0.65)` 在头像上方绘制金色皇冠（三尖、宽 86、三颗 `#fc416a` 宝石）；`seg(p, 0.55, 1)` 从顶部两侧用确定性种子落下 20 颗（`lowFx` 8 颗）金粉纸屑（带左右 14px 正弦摆动与自转）。名条文字字号提到 24。保持压暗、头像飞行、逐字 WINNER 与不可跳过约束。
-
-生图提示词
-
-> Cartoon card game winner celebration keyframe, winning avatar enlarged in the center with golden halo and crown, bold "WINNER" letters popping one by one, gold and pink confetti falling, dark vignette, thick outlines, flat saturated party game UI, joyful chaotic finale --ar 16:9
-
----
-
-### 3.18 细节反馈 tap / 选牌 / 头像反应
-
-参考演出
 | 动作 | 画面 |
 | --- | --- |
-| 轻点 tap | 手牌区一圈小冲击环（半径 10 到 60，`lowFx` 关闭阴影） |
-| 选牌 | 选中卡牌上浮 12px 并放大 1.08 倍，外圈金色描边脉冲；再次点击回落 |
-| 可出牌高亮 | 手牌可交互时牌底描边做 1.2s 周期的金色呼吸 |
-| 头像反应 | 受击时头像窗口抖动 + 红色边缘闪 1 帧；淘汰时头像变灰并叠淘汰印章 |
-| 倒计时 | 回合剩余时间低于 5 秒时，进度条转红并开始脉冲；归零时头像旁出现红色感叹号气泡 |
-
-本仓库现状：`paintTap` 已有冲击环；选牌上浮与手牌高亮由 DOM 层负责；头像受击与倒计时需要以现有 UI 状态为准。
+| 选目标 | 目标头像上叠一枚红白准星：外圈白环 + 红色十字线 + 中心红点，准星轻微呼吸缩放；底部 caption `MATCHING FOR XXX` |
+| 选牌 | 手牌被指针抓住后上浮放大（约 1.4 倍）并随指针倾斜，未选中牌保持在扇形原位 |
+| 可出牌 | 可交互手牌底边有一条细金线提示，无呼吸发光 |
+| 淘汰头像 | 座位头像换成白框黑猫遗像（X 眼、龇牙），左上角玩家条头像同步换成黑猫 X 眼 |
+| 计数令牌 | 牌桌左侧沿弧线排列 4 至 6 枚黑色 X 眼猫头令牌，已消耗的变暗，当前激活的描白边（实拍中用途待确认，先按「剩余次数 / 数量计数」实现） |
 
 改造点（仅表现层，不改任何计时或判定）
 
-1. 选牌上浮幅度与放大系数统一为 12px / 1.08，回落用 `outCubic`。
-2. 回合倒计时最后 5 秒进度条换 `#fc416a` 并以 0.5s 周期脉冲。
-3. 可出牌高亮时，手牌描边亮度在 `#ffdc59` 与 `#fff1a7` 间循环。
+1. 选牌上浮幅度与放大系数统一为 14px / 1.4（与实拍一致），回落用 `outCubic`。
+2. 目标准星用画布或 DOM 覆盖层实现：白环半径 22、红色十字长 34、中心点半径 3，1.2s 呼吸周期。
+3. 淘汰头像替换为黑猫遗像资产，切换时 `scale 1.1 -> 1.0`。
+4. 计数令牌按弧线排布，每枚直径 26px，已消耗 `alpha 0.35`。
 
 代码提示词
 
-> 只修改手牌与头像的样式层代码，不触碰状态机与计时逻辑：选中卡牌 `translateY(-12px) scale(1.08)`，回落 `cubic-bezier(0.33, 1, 0.68, 1)`；回合剩余时间 ≤ 5 秒时进度条颜色改为 `#fc416a` 并加 0.5s 透明度脉冲动画；可出牌手牌描边在 `#ffdc59` 与 `#fff1a7` 间做 1.2s 循环。所有动画在 `prefers-reduced-motion` 与 `lowFx` 下停用。
-
-生图提示词
-
-> Cartoon card game hand UI state sheet, one card selected and floating above the fan with golden outline glow, other cards resting with subtle breathing glow, dark teal table, thick outlines, flat playful style --ar 16:9
+> 只修改手牌、头像与覆盖层样式，不触碰状态机与计时：选中卡牌 `translateY(-14px) scale(1.4)` 并跟随指针 `rotate(±6deg)`，回落 `cubic-bezier(0.33, 1, 0.68, 1)`；目标头像覆盖准星（白环 22px、红十字 34px、中心点 3px、1.2s 呼吸）；淘汰头像切换为黑猫遗像并做 `scale 1.1 -> 1.0`；计数令牌沿弧线排布，每枚 26px，已消耗 `alpha 0.35`。所有动画在 `prefers-reduced-motion` 与 `lowFx` 下停用。
 
 ---
 
-## 4. 与现有实现的差距与改造优先级
+## 5. 与现有实现的差距与改造优先级
 
-| 优先级 | 动作 | 现状 | 差距 | 改造文件 |
+| 优先级 | 动作 | 现状 | 实拍差距 | 改造文件 |
 | --- | --- | --- | --- | --- |
-| P0 | 出牌 play | 只有牌名文字 | 缺专属台词、光晕、推镜 | `effects.ts`、新增 `cardLines.ts` |
-| P0 | 淘汰 boom | 中央爆炸 + 印章 | 被淘汰者头像没有炸飞 / 变灰过程，缺整桌抖动 | `bombSequence.ts`、`renderer.ts`（头像层） |
-| P0 | 胜利 win | 头像 + WINNER | 缺皇冠、彩带、回弹 | `effects.ts` |
-| P0 | 回合 turn | 简单横幅 | 自己回合无区分、缺 YOUR TURN | `effects.ts` |
-| P1 | 休想 nope | 右侧飞入 | 起点不从反制者方向来、缺台词、缺画面撕裂 | `actionSequence.ts` |
-| P1 | 抽牌 draw | 基础弧线 | 缺蓄力收缩、落点反馈、手牌下压 | `effects.ts` |
-| P1 | 预见未来 seeFuture | 三张翻牌 | 缺翻面高光、牌名小标、台词 | `actionSequence.ts` |
-| P1 | 攻击 attack | 爪痕 + x2 | 缺目标震动、屏幕回弹、台词、叠层显示 | `actionSequence.ts` |
-| P2 | 发牌 deal | 连续飞行 | 缺牌堆泵动、落点环、扫光 | `effects.ts` |
-| P2 | 跳过 skip | 扫条 + 猫爪 | 缺斜切速度感、目标下沉、台词 | `actionSequence.ts` |
-| P2 | 洗牌 shuffle | 交错 + 箭头 | 缺残影、乱流粒子、台词 | `actionSequence.ts` |
-| P2 | 恩惠 favor | 光束 + 爱心 | 缺台词、猫头点头、爱心颜色交替 | `actionSequence.ts` |
-| P2 | 拆除 defuse | 已完整 | 缺转色闪屏、指针回摆 | `bombSequence.ts` |
-| P2 | 放回 insert | 已完整 | 缺指针、刻度、回弹 | `effects.ts`、`insertion.ts` |
-| P2 | 组合 combo | 已完整 | 缺台词、目标弹跳、五张加强 | `effects.ts` |
-| P2 | 交牌 give | 已完整 | 缺角星、接收方弹跳、牌名小字 | `effects.ts` |
-| P3 | 抽到炸弹 bomb | 已完整 | 缺心跳暗角、卡牌碎片、标题斜切 | `bombSequence.ts` |
+| P0 | 出牌 play | 压暗 + 牌名大字 | 实拍不压暗、无台词大字，只有 caption 与头像黄边 | `effects.ts`（`paintPlay`） |
+| P0 | 爆炸淘汰 boom | 闪白 + 震屏 + 印章 + 粒子 | 实拍是五段整屏切换 + 火焰框 + 死猫立绘 + 去饱和 | `bombSequence.ts`（`boom`） |
+| P0 | 回合 turn | 深色胶囊横幅 | 实拍是奶油黄斜纹满宽横幅 + 红猫牌角色 + 四级小标签 | `effects.ts`（`paintTurn`） |
+| P0 | 胜利 win | 头像 + WINNER + 名条 | 实拍是暗红散景 + 1ST 至 4TH 旗帜领奖台 | `effects.ts`（`paintWin`） |
+| P1 | 休想 nope | 印章从右侧飞入 | 实拍是紫粉毛臂砸红卡 + 红色大字，无印章与色散 | `actionSequence.ts`（`nope`） |
+| P1 | 抽到炸弹 bomb | 抖动 + 闪白 + 放射线 | 实拍是暗角 + 大卡 + 两行大字 + 头像弹出 | `bombSequence.ts`（`bomb`） |
+| P1 | 偷牌 / 组合 combo | 扇形展开飞向目标 | 实拍是大卡悬停翻面 + 甜甜圈贴纸 + 飞入手牌 | `effects.ts`、`paintTransfer` |
+| P1 | 抽牌 draw | 弧线 + 拖尾 | 缺牌堆白色光柱与落手白边高亮 | `effects.ts`（`paintDraw`） |
+| P2 | 洗牌 shuffle | 交错 + 循环箭头 | 实拍是白色漫画云团，无交错 | `actionSequence.ts`（`shuffle`） |
+| P2 | 攻击 attack | 爪痕 + x2 徽章 | 缺 `REDIRECT TURN TO` 收尾标签；爪击本身待补帧 | `actionSequence.ts`（`attack`） |
+| P2 | 恩惠 favor | 光束 + 爱心 + 猫头 | 实拍是绿手取牌 + 弧线飞行，无光束爱心 | `actionSequence.ts`（`favor`） |
+| P2 | 发牌 deal | 交错飞行 | 缺牌堆泵动、手牌落点回弹、开局仪式 | `effects.ts`（`paintDeal`） |
+| P2 | 预见未来 seeFuture | 三张翻牌 | 缺高光扫带与深棕暗角；三张翻牌过程待补帧 | `actionSequence.ts`（`seeFuture`） |
+| P2 | 放回 insert | 槽位面板 | 文案改为 caption 风格，补指针、刻度、回弹 | `effects.ts`、`insertion.ts` |
+| P3 | 跳过 skip | 扫条 + 猫爪 | 去掉台词文字，改为 caption；演出待补帧 | `actionSequence.ts`（`skip`） |
+| P3 | 细节反馈 | 手牌与头像样式 | 选牌放大 1.4、准星、黑猫遗像、计数令牌 | 样式层与覆盖层 |
 
-说明：P0 是与对标产品体感差距最大的四项；P1 为机制类动作的明确缺口；P2 为锦上添花；P3 为锦上细节。
+说明：P0 是观感差距最大的四项，全部与「文案层级」和「整屏状态切换」两条规律有关；P1 是打断类与揭示类动作；P2 是补完类；P3 为细节。
 
 ---
 
-## 5. 可直接复用的通用提示词
+## 6. 可直接复用的通用提示词
 
-### 5.1 给生图 / 生视频模型的风格系统提示词
+### 6.1 生图 / 生视频风格系统提示词
 
-> Stylized cartoon party card game UI animation keyframe, flat saturated colors, thick dark ink outlines (6-12px), chunky rounded shapes, golden accent (#ffdc59), bold impact text with heavy outline, comic speed lines, shockwave rings and radial burst rays, sparkles and confetti, dark teal felt table background, centered dramatic composition, playful chaotic mood, clean vector-like rendering, no photorealism, game UI motion study, 16:9
+> Hand-drawn 2D cartoon party card game UI, flat saturated colors, thick black ink outlines 6-12px, chunky rounded shapes, warm wooden table with cozy props, cream-yellow striped banners, bold yellow headline text with heavy black outline, red comic impact text with white outline, comic explosion clouds, flame frame borders, sepia desaturated aftermath state, vintage TV sets with cats as player avatars, oversized cartoon hands as pointers (white glove for self, green three-finger hand for others, purple furry arm for NOPE), motion study keyframe, 16:9, no photorealism, no 3D render
 
-### 5.2 给编码 AI 的改造系统提示词
+### 6.2 编码 AI 的改造系统提示词
 
-> 你在改造一个网页卡牌游戏（React + TypeScript + Canvas 2D）的牌桌演出。约束如下：1）只改表现层文件（`apps/game-web/src/table/canvas/*`、`apps/game-web/src/visual/*` 与样式层），不触碰规则引擎、服务端协议与状态机；2）绘制代码只读取 `AnimMeta` 的公开字段与进度 p，不读取任何引擎状态，隐藏信息场景（预见未来、偷牌、交牌）只画卡背；3）所有随机效果使用确定性种子函数，不接受同帧漂移；4）`lowFx` 下减少粒子数量并关闭阴影模糊与色散，`flash` 关闭时禁止全屏白闪改用边框脉冲；5）动画时长不得拖慢对局，除 `bomb`/`boom` 外均允许点击跳过；6）沿用现有色板与缓动（`EASE.outCubic/outBack/inCubic/inOutCubic`）；7）改完运行 `pnpm --filter @bombcat/game-web test`、`typecheck`、`build`，全部通过后才算完成，并单独提交一次 commit。
+> 你在改造一个网页卡牌游戏（React + TypeScript + Canvas 2D）的牌桌演出。约束：1）只改表现层（`apps/game-web/src/table/canvas/*`、`src/visual/*` 与样式层），不触碰规则引擎、服务端协议与状态机；2）绘制只读 `AnimMeta` 公开字段与进度 p，隐藏信息场景只画卡背；3）随机效果用确定性种子；4）`lowFx` 减少粒子并关闭模糊与色散，但保留整屏状态切换；5）`flash` 关闭时禁用全屏白闪；6）`bomb`、`boom`、`win` 不可跳过，其余可跳过；7）文案统一走四级组件（全屏横幅 / 中屏大字 / 底部 caption / 头像小标签），不要各分支自写字号；8）沿用现有色板与 `EASE`；9）改完运行 `pnpm --filter @bombcat/game-web test`、`typecheck`、`build`，全绿后单独提交一次 commit。
 
-### 5.3 单动作改造任务模板
+### 6.3 单动作改造任务模板
 
-> 【动作】<动作名>（选择器 `<EffectKind>`）
-> 【目标】参考 Exploding Kittens 2 的演出节拍，把现有 `paint*` 分支补齐为「预备 -> 爆发 -> 余韵」三段。
-> 【文件】<具体文件与函数名>
-> 【要求】<从第 3 节对应条目摘录 2 至 4 条改造点>
-> 【验收】`effect-gallery` 中示例可完整播放；`lowFx` 与 `flash` 两种设置下均不报错且信息可读；现有测试全绿；不出现牌面泄露。
+> 【动作】<动作名>（`<EffectKind>`）
+> 【参考】本文第 4 节对应条目的实拍分镜（见 `./截图/` 对应编号）
+> 【文件】<具体文件与函数>
+> 【要求】<摘录 2 至 4 条改造点>
+> 【验收】`effect-gallery` 中可完整播放；`lowFx` 与 `flash` 两种设置下不报错且信息可读；现有测试全绿；不出现牌面泄露；文案只出现在四级组件规定的位置。
+
+---
+
+## 7. 参考截图索引
+
+| 文件 | 覆盖内容 | 看什么 |
+| --- | --- | --- |
+| `截图/01-主菜单与模式选择.jpg` | 实况 00:00 - 00:12 | 卡牌造型按钮、悬停彩纸、黑猫坐垫 |
+| `截图/02-开局倒计时与发牌.jpg` | 实况 01:20 - 01:27 | 加载页、`GAME STARTING 5..0`、发牌飞行、牌堆落位 |
+| `截图/03-开局仪式与先手大字.jpg` | 实况 16:28 - 16:38 | 先手仪式大字、发光电视框大猫、彩带、caption |
+| `截图/04-YOUR-TURN横幅与回合标签.jpg` | 实况 10:09 - 10:15 | 奶油黄斜纹横幅、红猫牌角色、`XXX'S TURN` 标签 |
+| `截图/05-手牌拖拽与出牌聚焦.jpg` | 实况 05:09 - 05:25 | 绿手拖牌、牌放大跟手、落桌、`PLAYING...` |
+| `截图/06-NOPE砸牌与反制.jpg` | 实况 22:18 - 22:21 | 紫粉毛臂、红卡砸桌、`NOPE!` 大字、caption |
+| `截图/07-抽到炸弹猫揭示.jpg` | 实况 12:45 - 12:48 | 绿手抓牌、暗角、黑卡大卡、两行大字 |
+| `截图/08-爆炸淘汰全流程.jpg` | 实况 12:44 - 12:50 | 星爆、云团、速度线、火焰框、死猫、`EXPLODED!`、淘汰 caption |
+| `截图/09-淘汰后状态与放回牌堆.jpg` | 实况 10:42 - 10:54 | 黑猫遗像、放回牌堆提示、caption 切换 |
+| `截图/10-洗牌云团与偷牌.jpg` | 实况 06:38 - 06:48 | 白云团、`IS ABOUT TO SHUFFLE!`、绿手偷牌 |
+| `截图/11-偷牌翻面与目标选择.jpg` | 实况 19:08 - 19:20 | 大卡悬停翻面、彩虹牌面、飞入手牌 |
+| `截图/12-胜利领奖台与主菜单.jpg` | 实况 15:17 - 15:25 | `WINNER`、1ST 至 4TH 旗帜、火焰、返回按钮 |
+| `截图/13-官方预告片关键帧A.jpg` | 预告片 0 - 10.5s | 加载页、白色手套指针、大字字幕、大卡展示 |
+| `截图/14-官方预告片关键帧B.jpg` | 预告片 10.5 - 20s | `SEE THE FUTURE` 大卡、毛手拍牌、`NOPE!`、带眼睛云团 |
+
+---
+
+## 8. 待补帧清单
+
+以下动作在本次取样中未命中完整过程，建议后续在实况视频中按关键词定位（如 `STEALS`、`SHUFFLE`、`MATCHING`、`EXPLODED`）后补 4 至 5fps 抽帧，再回填第 4 节对应条目：
+
+1. 攻击 `attack` 的爪击 / 拍打演出（目前只核对到 `REDIRECT TURN TO` 标签）。
+2. 跳过 `skip` 的完整过程。
+3. 预见未来 `seeFuture` 的三张牌翻面过程。
+4. 恩惠 `favor` 的取牌与交牌完整过程。
+5. 拆除 `defuse` 的剪线 / 吸火演出。
+6. 计数令牌弧的语义（剩余次数还是炸弹数量）需结合规则或官方说明确认。
