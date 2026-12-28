@@ -315,6 +315,21 @@ function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
   const mine = meta.sourcePlayerId === env.scene.me.id && meta.cards[0]?.visibility === 'self';
   const target = mine && env.landing ? env.landing : env.seatOf(meta.sourcePlayerId);
   flight(env, target, p / .9, mine ? titledCard(meta).sprite : null);
+  const t = p / .9;
+  if (!env.lowFx && t > .12 && t < .92) {
+    const trail = Math.max(0, t - .08);
+    for (let i = 0; i < 4; i += 1) {
+      const alpha = .28 - i * .05;
+      drawStar(env.ctx, {
+        x: env.layout.drawPile.x + (target.x - env.layout.drawPile.x) * Math.min(1, trail - i * .055),
+        y: env.layout.drawPile.y + (target.y - env.layout.drawPile.y) * Math.min(1, trail - i * .055) - 26,
+        radius: 3 - i * .35,
+        points: 4,
+        color: PALETTE.gold,
+        alpha,
+      });
+    }
+  }
 }
 
 function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {
@@ -374,6 +389,19 @@ function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
   }
   const name = env.scene.winnerName ?? '对局结束';
   text(env.ctx, name ? `${name} 获胜` : '对局结束', cx, cy + 176, 22, PALETTE.white, 500, 5);
+  const rng = createSeedRng(808);
+  for (let i = 0; i < (env.lowFx ? 10 : 28); i += 1) {
+    const angle = rng() * Math.PI * 2;
+    const radius = 80 + rng() * 260 * ease;
+    drawStar(env.ctx, {
+      x: cx + Math.cos(angle) * radius,
+      y: cy + Math.sin(angle) * radius * .62,
+      radius: 3 + rng() * 4,
+      points: 4,
+      color: i % 2 ? PALETTE.goldSoft : PALETTE.gold,
+      alpha: .8 * (1 - ease * .55),
+    });
+  }
 }
 
 function paintClear(p: number, env: EffectEnv): void {

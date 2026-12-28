@@ -2285,6 +2285,47 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
     var(--bc-paper-white);
 }
 
+.bc-result-page .result-hero {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--bc-orange);
+  animation: bc-result-enter 620ms var(--bc-ease) both;
+}
+
+.bc-result-page .result-hero::before,
+.bc-result-page .result-hero::after {
+  content: '';
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 216, 107, .34), transparent 68%);
+  pointer-events: none;
+  animation: bc-result-glow 1.8s ease-in-out infinite alternate;
+}
+
+.bc-result-page .result-hero::before { left: -70px; top: -80px; }
+.bc-result-page .result-hero::after { right: -70px; bottom: -80px; animation-delay: 260ms; }
+
+.bc-result-page .result-hero > * { position: relative; z-index: 1; }
+
+.bc-results .seat { animation: bc-result-row 420ms var(--bc-ease) both; }
+
+@keyframes bc-result-enter {
+  from { opacity: 0; transform: translateY(18px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes bc-result-row {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes bc-result-glow {
+  from { transform: scale(.82); opacity: .55; }
+  to { transform: scale(1.16); opacity: 1; }
+}
+
 .result-hero__label {
   font-size: var(--bc-fs-xs);
   letter-spacing: 0.2em;

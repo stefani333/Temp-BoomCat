@@ -38,7 +38,7 @@ export function ResultScreen({
   const keyEvents = view.events.filter(event => ['elimination', 'finish', 'bomb', 'counter'].includes(event.kind));
 
   return (
-    <div className="bc-page" style={{ maxWidth: 760 }}>
+    <div className={`bc-page bc-result-page${abandoned ? ' bc-result-page--abandoned' : ''}`} style={{ maxWidth: 760 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">
@@ -50,7 +50,7 @@ export function ResultScreen({
         <Pill>第 {view.turnNumber} 回合</Pill>
       </header>
 
-      <section className="panel result-hero" role="status">
+      <section className="panel result-hero" role="status" aria-label="对局结算">
         {winner && !abandoned && <Avatar name={winner.name} seat={winner.seat} size="lg" />}
         <p className="result-hero__label">{abandoned ? '对局结果' : '获胜者'}</p>
         <h1>{abandoned ? '对局已中止' : winner?.name ?? '胜者信息暂不可用'}</h1>
