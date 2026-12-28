@@ -183,8 +183,11 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
     return;
   }
   const { ctx, layout } = env;
-  const shade = .35 * (p < .78 ? EASE.outCubic(seg(p, 0, .2)) : 1 - EASE.outCubic(seg(p, .78, .92)));
-  box(ctx, 0, 0, layout.logicalWidth, layout.logicalHeight, 0, `rgba(5,15,33,${shade})`);
+  const source = env.seatOf(meta.sourcePlayerId);
+  if (p < .46) {
+    drawShockwave(ctx, { ...source, radius: 36 + 12 * EASE.outCubic(seg(p, 0, .46)),
+      alpha: 1 - seg(p, .18, .46), color: PALETTE.gold, thickness: 4 });
+  }
   const enter = EASE.outCubic(seg(p, 0, .2));
   const out = EASE.inCubic(seg(p, .78, 1));
   const beat = .035 * Math.sin(Math.PI * seg(p, .2, .326)) + .07 * Math.sin(Math.PI * seg(p, .62, .78));
@@ -214,9 +217,10 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
     }
     drawFlyingCard(env, meta, 0, 0, size, PALETTE.gold);
   });
-  if (p >= .62 && p < .9) {
-    ctx.globalAlpha = 1 - seg(p, .78, .9);
-    text(ctx, titledCard(meta).label, center.x, center.y + 116, 34, PALETTE.gold, layout.logicalWidth * .71, 9);
+  const captionStart = meta.effect === 'play' ? .18 : .62;
+  if (p >= captionStart && p < .9) {
+    ctx.globalAlpha = seg(p, captionStart, captionStart + .06) * (1 - seg(p, .78, .9));
+    text(ctx, titledCard(meta).label, center.x, center.y + 116, 21, PALETTE.white, layout.logicalWidth * .71, 5);
   }
 }
 
@@ -267,7 +271,7 @@ function paintTransfer(p: number, env: EffectEnv, meta: AnimMeta): void {
     alpha: .8 * (1 - land), thickness: 4, color: '#fff6cf' });
 }
 
-function flight(env: EffectEnv, to: Point, t: number, sprite: number | null): void {
+function flight(env: EffectEnv, to: Point, t: number, sprite: number | null, sparkle = false): void {
   const { ctx, layout } = env;
   const from = layout.drawPile;
   const at = (time: number) => {
@@ -282,7 +286,11 @@ function flight(env: EffectEnv, to: Point, t: number, sprite: number | null): vo
       const trail = at(t - i * .075);
       withCanvasState(ctx, () => {
         ctx.globalAlpha = .34 - .09 * i;
-        box(ctx, trail.x - 4 + i, trail.y - 4 + i, 9 - i * 1.6, 9 - i * 1.6, 3, PALETTE.gold);
+        if (sparkle) {
+        drawStar(ctx, { ...trail, radius: 9 - i * 1.6, points: 4, color: PALETTE.white, alpha: .9 - .17 * i });
+        return;
+      }
+      box(ctx, trail.x - 4 + i, trail.y - 4 + i, 9 - i * 1.6, 9 - i * 1.6, 3, PALETTE.gold);
       });
     }
   }
@@ -314,36 +322,38 @@ function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
   if (p >= .9) return;
   const mine = meta.sourcePlayerId === env.scene.me.id && meta.cards[0]?.visibility === 'self';
   const target = mine && env.landing ? env.landing : env.seatOf(meta.sourcePlayerId);
-  flight(env, target, p / .9, mine ? titledCard(meta).sprite : null);
-  const t = p / .9;
-  if (!env.lowFx && t > .12 && t < .92) {
-    const trail = Math.max(0, t - .08);
-    for (let i = 0; i < 4; i += 1) {
-      const alpha = .28 - i * .05;
-      drawStar(env.ctx, {
-        x: env.layout.drawPile.x + (target.x - env.layout.drawPile.x) * Math.min(1, trail - i * .055),
-        y: env.layout.drawPile.y + (target.y - env.layout.drawPile.y) * Math.min(1, trail - i * .055) - 26,
-        radius: 3 - i * .35,
-        points: 4,
-        color: PALETTE.gold,
-        alpha,
-      });
-    }
+  if (p > .72) {
+    const hit = seg(p, .72, .9);
+    drawShockwave(env.ctx, { ...target, radius: (mine ? 50 : 25) + 14 * hit,
+      color: PALETTE.white, alpha: Math.sin(Math.PI * hit), thickness: 3 });
   }
+  flight(env, target, p / .9, mine ? titledCard(meta).sprite : null, true);
 }
 
 function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const open = EASE.outCubic(seg(p, 0, 0.28));
-  const close = EASE.inCubic(seg(p, 0.78, 1));
-  const width = 540 * open * (1 - close);
-  if (width < 2) return;
-  const y = env.layout.portrait ? 300 : 268;
-  const cx = env.layout.logicalWidth / 2;
-  box(env.ctx, cx - width / 2, y - 26, width, 52, 26, 'rgba(17,32,54,0.92)', PALETTE.gold, 2);
-  env.ctx.globalAlpha = open * (1 - close);
-  const name = meta.params.mine ? '轮到你出牌' : `${env.scene.turn.currentName} 行动中`;
-  text(env.ctx, name, cx, y, 22, PALETTE.gold, Math.max(40, width - 30));
-  env.ctx.globalAlpha = 1;
+  const { ctx, layout } = env;
+  const mine = meta.params.mine;
+  const enter = EASE.outCubic(seg(p, 0, .25));
+  const exit = EASE.inCubic(seg(p, .76, 1));
+  const width = mine ? layout.logicalWidth + 32 : Math.min(360, layout.logicalWidth - 32);
+  const h = mine ? 76 : 46;
+  const y = layout.portrait ? 300 : 268;
+  const offset = env.lowFx ? 0 : (enter - 1 + exit) * 66;
+  withLocal(ctx, layout.logicalWidth / 2 + offset, y, mine ? -.035 : 0, () => {
+    ctx.globalAlpha = enter * (1 - exit);
+    box(ctx, -width / 2, -h / 2 + 5, width, h, 12, PALETTE.ink);
+    box(ctx, -width / 2, -h / 2, width, h, 12, mine ? '#ffebaa' : PALETTE.ink, PALETTE.gold, 3);
+    if (mine) {
+      for (let x = 124; x < width / 2 - 20; x += 26) {
+        for (const side of [-1, 1]) {
+          withLocal(ctx, x * side, 0, .34, () => box(ctx, -6, -34, 12, 68, 2, '#ffd467'));
+        }
+      }
+      text(ctx, '轮到你出牌', 0, 0, 34, PALETTE.ink, Math.min(width - 48, 210));
+    } else {
+      text(ctx, `${env.scene.turn.currentName} 行动中`, 0, 0, 21, PALETTE.gold, width - 32);
+    }
+  });
 }
 
 function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {
