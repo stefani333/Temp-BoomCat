@@ -1,3 +1,4 @@
+import { transferRecord } from '../TransferLog';
 import { GameEngine, getGameView, type GameView } from '@bombcat/game-core';
 import { describe, expect, it } from 'vitest';
 import { AnimationQueue } from '../../visual/anim/lifecycle';
@@ -285,6 +286,9 @@ describe('AnimMeta 适配层', () => {
     expect(moved).toBeDefined();
     after.forEach((view, i) => {
       const plan = planAnimations(before[i]!, view);
+      const history = transferRecord(before[i]!, view);
+      if (i === 2) expect(history).toBeNull();
+      else expect(history).toMatchObject({ received: i === 0, who: i === 0 ? giver!.name : actor.name });
       const transfer = plan.events.find(event => event.type === 'give');
       expect(transfer).toMatchObject({ sourcePlayerId: giver!.id, targetPlayerId: actor.id });
       if (view.myPlayerId === actor.id) {
