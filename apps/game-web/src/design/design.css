@@ -1959,6 +1959,39 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   margin-top: var(--bc-space-4);
 }
 
+/* 对局内弹层沿用 V8 的深蓝舞台面板，页面级表单继续使用原有纸张样式。 */
+.table-page ~ .bc-backdrop .modal,
+body:has(.table-page) .bc-backdrop .modal {
+  background: #10263b;
+  color: #fff9e9;
+  border-color: #ffd86b;
+  box-shadow: 0 0 0 1px rgba(255, 216, 107, .18), 0 20px 70px rgba(0, 0, 0, .55);
+}
+
+body:has(.table-page) .bc-backdrop .modal h3,
+body:has(.table-page) .bc-backdrop .modal strong {
+  color: #ffd86b;
+}
+
+body:has(.table-page) .bc-backdrop .modal .modal__desc,
+body:has(.table-page) .bc-backdrop .modal .hint,
+body:has(.table-page) .bc-backdrop .modal .field > span {
+  color: #c2dce5;
+}
+
+body:has(.table-page) .bc-backdrop .modal .field input,
+body:has(.table-page) .bc-backdrop .modal .future-list li,
+body:has(.table-page) .bc-backdrop .modal .bomb-choice {
+  background: #19344b;
+  border-color: #507687;
+  color: #fff9e9;
+}
+
+body:has(.table-page) .bc-backdrop .modal .event {
+  border-color: #365364;
+  color: #d7edf2;
+}
+
 .modal__actions .btn {
   flex: 1 1 140px;
 }
