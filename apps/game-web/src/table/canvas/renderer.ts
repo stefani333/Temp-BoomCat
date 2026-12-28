@@ -51,7 +51,7 @@ export class TableRenderer {
   private theme: VisualTheme = getTheme(0);
   private settings: RendererSettings = { lowFx: false, flash: true };
   private hoverKey: string | null = null;
-  private motions = new Map<string, { x: number; y: number; vx: number; vy: number; w: number }>();
+  private motions = new Map<string, { x: number; y: number; vx: number; vy: number; w: number; vw: number; sp: number; hv: number }>();
   private lastDraw = 0;
   private zoom = 1;
   private launch: Point | undefined;
@@ -97,7 +97,7 @@ export class TableRenderer {
     if (this.scene.selectedIds.length && !scene.selectedIds.length) {
       const key = this.scene.groups.find(group => group.selected)?.key;
       const slot = key && this.motions.get(key);
-      if (slot) this.selectedOrigin = { x: slot.x, y: slot.y };
+      if (slot) this.selectedOrigin = { x: slot.x, y: slot.y - 22 * slot.sp - 12 * slot.hv };
     }
     this.scene = scene;
     this.layout = computeLayout(this.cssWidth, this.cssHeight, scene.opponents.length);
@@ -412,30 +412,38 @@ export class TableRenderer {
     const { ctx, layout, scene } = this;
     const draw = layout.drawPile;
     const discard = layout.discardPile;
-    const pulse = scene.turn.canAct ? 0.35 + 0.25 * Math.sin((typeof performance === 'undefined' ? 0 : performance.now()) / 700) : 0;
-    if (pulse > 0) {
-      ctx.globalAlpha = pulse * 0.5;
-      box(ctx, draw.x - 58, draw.y - 50, 116, 106, 20, PALETTE.gold);
-      ctx.globalAlpha = 1;
-    }
-    box(ctx, draw.x - 48, draw.y - 47, 96, 94, 15, PALETTE.pileFill, PALETTE.pileBorder, 1.5);
-    const remaining = scene.piles.draw + (this.effect?.meta.type === 'deal' ? this.effect.meta.count - this.arrivals() : 0);
-    const depth = Math.min(42, remaining);
-    for (let i = 0; i < depth; i++) {
-      box(ctx, draw.x - 45 - .24 * i, draw.y - 43 - .87 * i, 90, 88, 12, i % 2 ? '#c2a585' : '#fff2cb');
-    }
-    if (depth) drawCardBack(ctx, draw.x - depth * .24, draw.y - depth * .87, 88, 86);
+    const deal = this.effect?.meta.type === 'deal' ? this.effect : null;
+    const remaining = scene.piles.draw + (deal ? Math.max(0, deal.meta.count - this.arrivals()) : 0);
+    const stack = (point: Point, count: number, discardStack: boolean) => {
+      const hot = this.hoverKey === (discardStack ? 'discard' : 'draw');
+      if (hot) box(ctx, point.x - 56, point.y - 54, 112, 112, 20, 'rgba(255,216,107,.22)');
+      withLocal(ctx, point.x, point.y - (hot ? 4 : 0), discardStack ? .035 : -.045, () => {
+        if (!discardStack && this.effect && (deal || this.effect.meta.effect === 'draw')) {
+          const pop = 1 + .14 * Math.sin(Math.PI * Math.min(1, this.effect.progress / .9));
+          ctx.scale(pop, pop);
+        }
+        box(ctx, -48, -46, 96, 94, 15, '#092631', '#528989', 1.5);
+        if (!count) text(ctx, '◇', 0, -6, 40, '#759593');
+        for (let i = 0; i < count; i++) {
+          const x = -.24 * i, y = -.87 * i;
+          box(ctx, x - 45, y - 43, 90, 88, 12, i % 5 === 0 ? '#735343' : i % 2 ? '#c2a585' : '#fff2cb');
+          if (i !== count - 1) continue;
+          const card = scene.piles.discard[i];
+          if (!discardStack) drawCardBack(ctx, x, y, 90, 88);
+          else if (card) {
+            const sprite = spriteIndexOf(card.cat ?? card.type);
+            if (sprite === null) drawTile(ctx, this.atlas, null, labelOf(card), x, y, 88);
+            else drawSprite(ctx, this.atlas, sprite, x, y, 88, 12, PALETTE.gold);
+          }
+        }
+      });
+    };
+    stack(draw, remaining, false);
     box(ctx, draw.x - 53, draw.y + 43, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
     text(ctx, `抽牌堆 ${remaining}`, draw.x, draw.y + 56, 16, PALETTE.white, 100);
     this.regions.push({ kind: 'draw', id: 'draw', x: draw.x - 58, y: draw.y - 91, w: 116, h: 164 });
 
-    box(ctx, discard.x - 48, discard.y - 47, 96, 94, 15, PALETTE.pileFill, PALETTE.pileBorder, 1.5);
-    const top = scene.piles.discard[scene.piles.discard.length - 1];
-    if (top) {
-      drawTile(ctx, this.atlas, spriteIndexOf(top.cat ?? top.type), labelOf(top), discard.x, discard.y - 2, 74, PALETTE.white);
-    } else {
-      text(ctx, '暂无弃牌', discard.x, discard.y - 2, 15, PALETTE.white, 90);
-    }
+    stack(discard, scene.piles.discard.length, true);
     box(ctx, discard.x - 53, discard.y + 43, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
     text(ctx, `弃牌堆 ${scene.piles.discard.length}`, discard.x, discard.y + 56, 16, PALETTE.white, 100);
     this.regions.push({ kind: 'discard', id: 'discard', x: discard.x - 58, y: discard.y - 52, w: 116, h: 130 });
@@ -446,6 +454,12 @@ export class TableRenderer {
     const portrait = layout.portrait;
     const x = portrait ? 60 : 53;
     const y = portrait ? layout.handRowY.single - 128 : 301;
+    if (scene.turn.mine && scene.me.alive) {
+      const glow = ctx.createRadialGradient(x, y, 20, x, y, 48);
+      glow.addColorStop(0, 'rgba(255,216,107,.46)');
+      glow.addColorStop(1, 'rgba(255,216,107,0)');
+      box(ctx, x - 48, y - 48, 96, 96, 48, glow);
+    }
     ctx.globalAlpha = scene.me.alive ? 1 : 0.55;
     drawSprite(ctx, this.atlas, avatarForSeat(scene.me.seat), x, y, 43, 21, scene.me.alive ? PALETTE.white : PALETTE.plateDeadText);
     ctx.globalAlpha = 1;
@@ -474,50 +488,63 @@ export class TableRenderer {
       ? [groups.filter((group) => !group.cards[0]?.cat), groups.filter((group) => !!group.cards[0]?.cat)]
       : [groups];
     const slots = handSlots(layout, rows.map((row) => row.length));
+    const tiles: { order: number; paint: () => void }[] = [];
     rows.forEach((row, rowIndex) => {
       const rowSlots = slots[rowIndex] ?? [];
       row.forEach((group, index) => {
         const target = rowSlots[index];
         if (!target) return;
         const selected = group.selected > 0;
-        const hovered = this.hoverKey === group.key;
-        const rise = (selected ? 22 : 0) + (hovered ? 12 : 0);
-        const slot = this.motions.get(group.key) ?? { ...target, vx: 0, vy: 0 };
-        slot.w = target.w;
+        const hovered = scene.turn.canAct && this.hoverKey === group.key;
+        const slot = this.motions.get(group.key) ?? { ...target, vx: 0, vy: 0, vw: 0, sp: 0, hv: 0 };
+        const fraction = group.selected / group.cards.length;
+        const ease = 1 - Math.exp(-dt / .048);
+        slot.sp += (fraction - slot.sp) * ease;
+        slot.hv += (Number(hovered) - slot.hv) * ease;
+        slot.vw += (260 * (target.w - slot.w) - 18 * slot.vw) * dt;
+        slot.w += slot.vw * dt;
+        if (Math.abs(fraction - slot.sp) + Math.abs(Number(hovered) - slot.hv) > .01 ||
+          Math.abs(slot.vw) + Math.abs(target.w - slot.w) > .4) this.dirty = true;
         slot.vx += (260 * (target.x - slot.x) - 18 * slot.vx) * dt;
-        slot.vy += (260 * (target.y - rise - slot.y) - 18 * slot.vy) * dt;
+        slot.vy += (260 * (target.y - slot.y) - 18 * slot.vy) * dt;
         slot.x += slot.vx * dt;
         slot.y += slot.vy * dt;
         this.motions.set(group.key, slot);
         if (Math.abs(slot.vx) + Math.abs(slot.vy) > .5) this.dirty = true;
-        const lift = Math.max(0, target.y - slot.y);
+        const lift = 22 * slot.sp + 12 * slot.hv;
         const visible = dealing ? Math.min(group.cards.length, arrived - ordinal) : group.cards.length;
         ordinal += group.cards.length;
         if (visible <= 0) return;
         if (this.effect && ['draw', 'give'].includes(this.effect.meta.effect) &&
           this.effect.progress < .9 && group.cards.length === 1 &&
           group.cards[0]?.id === this.effect.meta.cards[0]?.cardId) return;
-        const scale = 1 + (selected ? 0.07 : 0) + (hovered && !selected ? 0.03 : 0);
+        const scale = 1 + .07 * slot.sp + .03 * slot.hv;
         const card = group.cards[0];
         const key = card ? (card.cat ? card.cat : card.type) : group.key;
-        withLocal(ctx, slot.x, slot.y, 0, () => {
-          ctx.scale(scale, scale);
-          drawTile(ctx, this.atlas, spriteIndexOf(key), group.shortLabel, 0, 0, slot.w, selected ? PALETTE.gold : PALETTE.white);
-          if (visible > 1 || selected) {
-            box(ctx, slot.w / 2 - 35, -slot.w / 2 - 3, 39, 22, 10, selected ? PALETTE.gold : PALETTE.ink, selected ? PALETTE.gold : PALETTE.white, 2);
-            text(ctx, selected ? `${group.selected}/${group.cards.length}` : `×${visible}`, slot.w / 2 - 15, -slot.w / 2 + 9, 14, selected ? PALETTE.ink : PALETTE.white, 35);
-          }
-        });
-        this.regions.push({
-          kind: 'card',
-          id: group.key,
-          x: slot.x - slot.w / 2 - 2,
-          y: slot.y - slot.w / 2 - 6,
-          w: slot.w + 4,
-          h: slot.w * 0.8 + 32 + lift,
-        });
+        tiles.push({ order: slot.hv + slot.sp * .6, paint: () => {
+          const p = this.launch && this.effect ? this.effect.progress : 1;
+          const dim = Math.min(1, p / .2, (1 - p) / .1);
+          withLocal(ctx, slot.x, slot.y - lift + 12 * dim, 0, () => {
+            ctx.globalAlpha = 1 - .45 * dim;
+            ctx.scale(scale, scale);
+            drawTile(ctx, this.atlas, spriteIndexOf(key), group.shortLabel, 0, 0, slot.w, selected ? PALETTE.gold : PALETTE.white);
+            if (visible > 1 || selected) {
+              box(ctx, slot.w / 2 - 35, -slot.w / 2 - 3, 39, 22, 10, selected ? PALETTE.gold : PALETTE.ink, selected ? PALETTE.gold : PALETTE.white, 2);
+              text(ctx, selected ? `${group.selected}/${group.cards.length}` : `×${visible}`, slot.w / 2 - 15, -slot.w / 2 + 9, 14, selected ? PALETTE.ink : PALETTE.white, 35);
+            }
+          });
+          this.regions.push({
+            kind: 'card',
+            id: group.key,
+            x: slot.x - slot.w / 2 - 2,
+            y: slot.y - lift - slot.w / 2 - 6,
+            w: slot.w + 4,
+            h: slot.w * 0.8 + 32 + lift,
+          });
+        }});
       });
     });
+    tiles.sort((a, b) => a.order - b.order).forEach(tile => tile.paint());
   }
 
   private drawTurnBanner(): void {

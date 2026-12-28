@@ -422,7 +422,7 @@ export function TableScreen({
 
         <section className="bc-hand hand-zone" aria-label="我的手牌">
           <div className="stage-tip" aria-hidden="true">
-            <strong>{selectedCards.length ? '已选 · ' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
+            <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!) + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
             {note || (selectedCards.length
               ? selectedCards[0]?.cat
                 ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
@@ -465,7 +465,7 @@ export function TableScreen({
                 onClick={handlePlayClick}
                 disabled={!canAct || selectedCards.length === 0 || busy}
               >
-                出牌
+                {selectedCards.length > 1 ? '组合出牌 × ' + selectedCards.length : '出牌'}
               </Button>
               <Button
                 variant="accent"

@@ -268,7 +268,7 @@ export function TableCanvas({
     const renderer = rendererRef.current;
     if (!renderer) return;
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    renderer.setHover(hit?.kind === 'card' ? hit.id : null);
+    renderer.setHover(hit?.id ?? null);
   }, []);
 
   return (
@@ -280,7 +280,7 @@ export function TableCanvas({
         onClick={handleClick}
         onPointerDown={handleMove}
         onPointerMove={event => { if (event.pointerType === 'mouse') handleMove(event); }}
-        onPointerUp={() => rendererRef.current?.setHover(null)}
+        onPointerUp={event => { if (event.pointerType !== 'mouse') rendererRef.current?.setHover(null); }}
         onPointerCancel={() => rendererRef.current?.setHover(null)}
         onPointerLeave={() => rendererRef.current?.setHover(null)}
       />
