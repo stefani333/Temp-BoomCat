@@ -31,7 +31,7 @@ export default function EffectGallery() {
       me: { id: 'self', name: '我', seat: 1, alive: true, handCount: 5, defuseCount: 1, spectator: false },
       opponents: [2, 3].map(seat => ({ id: String(seat), seat, avatarIndex: 5 + seat, name: '玩家 ' + seat,
         alive: true, current: false, offline: false, handCount: 5 })),
-      groups: [], piles: { draw: 24, discard: [] }, pending: null, winnerName: '我', selectedIds: [],
+      groups: [], piles: { draw: 24, discard: [] }, pending: null, winnerName: '我', selectedIds: [], targets: [],
     });
     renderer.current = table;
     return () => { renderer.current = null; table.dispose(); };

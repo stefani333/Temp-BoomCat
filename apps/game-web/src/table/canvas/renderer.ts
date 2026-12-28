@@ -17,7 +17,7 @@ import { box, drawCardBack, drawSprite, drawTile, text, withLocal } from './prim
 import { avatarForSeat, type SceneHandGroup, type TableScene } from './scene';
 
 export interface HitRegion {
-  kind: 'card' | 'draw' | 'discard';
+  kind: 'card' | 'draw' | 'discard' | 'seat';
   id: string;
   x: number;
   y: number;
@@ -40,6 +40,7 @@ const EMPTY_SCENE: TableScene = {
   pending: null,
   winnerName: null,
   selectedIds: [],
+  targets: [],
 };
 
 export class TableRenderer {
@@ -357,11 +358,15 @@ export class TableRenderer {
   }
 
   private drawOpponents(): void {
-    const { ctx, layout } = this;
-    const breathe = 0.5 + 0.5 * Math.sin((typeof performance === 'undefined' ? 0 : performance.now()) / 620);
+    const { ctx, layout, scene } = this;
+    const now = typeof performance === 'undefined' ? 0 : performance.now();
+    const breathe = 0.5 + 0.5 * Math.sin(now / 620);
+    const targeting = scene.targets.length > 0;
     this.scene.opponents.forEach((opponent, index) => {
       const base = layout.seats[index];
       if (!base) return;
+      const targetable = scene.targets.includes(opponent.id);
+      const targetHover = this.hoverKey === `seat:${opponent.id}`;
       const hit = this.effect?.meta.targetPlayerId === opponent.id &&
         ['attack', 'favor', 'play'].includes(this.effect.meta.effect) ? this.effect.progress : 0;
       const recoil = Math.max(0, 1 - Math.abs(hit - .56) * 10);
@@ -372,9 +377,10 @@ export class TableRenderer {
         glow.addColorStop(1, 'rgba(255,216,107,0)');
         box(ctx, seat.x - 66, seat.y - 66, 132, 132, 66, glow);
       }
-      ctx.globalAlpha = opponent.alive ? 1 : 0.55;
+      // 选目标阶段：可选对手保持全亮并加瞄准环，其余座位压暗，避免误点。
+      ctx.globalAlpha = opponent.alive ? (targeting && !targetable ? 0.5 : 1) : 0.55;
       drawSprite(ctx, this.atlas, opponent.avatarIndex, seat.x, seat.y, 74, 37, opponent.current ? PALETTE.gold : PALETTE.white);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = targeting && !targetable ? 0.5 : 1;
       if (recoil && this.settings.flash) box(ctx, seat.x - 36, seat.y - 36, 72, 72, 36, 'rgba(255,50,80,.45)');
 
       const plateY = seat.y + 28;
@@ -403,6 +409,23 @@ export class TableRenderer {
         ctx.lineWidth = 2 + 2 * breathe;
         ctx.stroke();
       }
+      if (targetable) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+        ctx.save();
+        ctx.setLineDash([8, 6]);
+        ctx.lineDashOffset = -now / 60;
+        ctx.beginPath();
+        ctx.arc(seat.x, seat.y, 46 + 3 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.globalAlpha = (targetHover ? 1 : 0.78 + 0.22 * pulse);
+        ctx.lineWidth = targetHover ? 5 : 3;
+        ctx.stroke();
+        ctx.restore();
+        box(ctx, seat.x - 48, plateY + 34, 96, 24, 12, targetHover ? PALETTE.gold : 'rgba(13,24,50,.92)', PALETTE.gold, 1.5);
+        text(ctx, '选为目标', seat.x, plateY + 46, 13, targetHover ? PALETTE.ink : PALETTE.gold, 84);
+        this.regions.push({ kind: 'seat', id: opponent.id, x: seat.x - 64, y: seat.y - 58, w: 128, h: 144 });
+      }
+      ctx.globalAlpha = 1;
     });
   }
 

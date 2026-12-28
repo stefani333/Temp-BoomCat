@@ -45,6 +45,7 @@ function createEnv(lowFx = false): { env: EffectEnv; mock: ReturnType<typeof cre
       pending: null,
       winnerName: '乙',
       selectedIds: [],
+      targets: [],
     },
     lowFx,
     flash: true,

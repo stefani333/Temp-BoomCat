@@ -55,7 +55,7 @@ interface TableScreenProps {
   meta?: TableMeta;
   onPlay: (cardIds: string[], extras: PlayExtras) => boolean;
   onDraw: () => boolean;
-  onCounter: (useNope: boolean) => void;
+  onCounter: (useNope: boolean) => boolean | void;
   onFavorGive: (cardId: string) => void;
   onResolveBomb: (useDefuse: boolean) => void;
   onInsertBomb: (index: number) => void;
@@ -71,11 +71,16 @@ type PlayStep =
 
 type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
+/** 选牌上限与手牌组合张数保持一致。 */
+const MAX_SELECTION = 5;
+/** 休想非阻塞提示条的自动放弃时限。 */
+const NOPE_WINDOW_MS = 8000;
+
 function classify(cards: Card[]): Classification {
   if (cards.length === 0) return { error: '请先选择要打出的卡牌' };
   if (cards.length === 1) {
     const card = cards[0] as Card;
-    if (card.type === 'cat') return { error: '特殊猫咪不能单独打出，请组合使用' };
+    if (card.type === 'cat') return { error: '猫咪需组合：再点同名或开「连选」' };
     if (card.type === 'bomb' || card.type === 'defuse' || card.type === 'nope') {
       return { error: '该卡牌不能主动打出' };
     }
@@ -91,7 +96,7 @@ function classify(cards: Card[]): Classification {
     if (new Set(cards.map(c => c.cat)).size !== 5) return { error: '五张组合需要名称各不相同' };
     return { kind: 'comboFive' };
   }
-  return { error: '无效的组合数量' };
+  return { error: '组合需要 2、3 或 5 张猫咪' };
 }
 
 function kindText(kind: PlayKind): string {
@@ -146,8 +151,12 @@ export function TableScreen({
   onAckFuture,
 }: TableScreenProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [additiveSelection, setAdditiveSelection] = useState(false);
   const [playStep, setPlayStep] = useState<PlayStep | null>(null);
   const [note, setNote] = useState('');
+  const [noteSeq, setNoteSeq] = useState(0);
+  const [handledCounter, setHandledCounter] = useState('');
+  const [nopeLeft, setNopeLeft] = useState(0);
   const [revealing, setRevealing] = useState<number | null>(null);
   // A stalled canvas must never prevent a player from responding.
   useEffect(() => {
@@ -191,12 +200,91 @@ export function TableScreen({
   const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
   const voteRemaining = vote ? Math.max(0, vote.deadlineAt - (now + (meta?.serverOffset ?? 0))) : 0;
 
+  // 休想响应不阻塞牌桌：只在手牌里有休想时弹出顶部倒计时条，其余情况直接代玩家放弃。
+  const counterKey = myAlive && pending?.awaiting === 'counter' && pending.counterResponderId === me
+    ? `${view.gameId}:${pending.id}:${pending.counterDepth}`
+    : '';
+  const hasNope = view.myHand.some(c => c.type === 'nope');
+  const showNopePrompt = Boolean(counterKey) && hasNope && handledCounter !== counterKey;
+  const nopeSeconds = Math.max(1, Math.ceil(nopeLeft / 1000));
+
+  const awaitingTarget = playStep?.phase === 'target';
+  const targetPlayers = useMemo(
+    () => (awaitingTarget ? opponents.filter(p => p.alive && p.handCount > 0) : []),
+    [awaitingTarget, opponents],
+  );
+  const targetIds = useMemo(() => targetPlayers.map(p => p.id), [targetPlayers]);
+
+  const playError = 'error' in classification
+    ? classification.error
+    : classification.kind === 'comboFive' && view.discardPile.length === 0
+      ? '弃牌堆为空，无法取回卡牌'
+      : '';
+  const selectionStatus = playError || ('error' in classification ? '' : `可打出：${kindText(classification.kind)}`);
+
+  const onCounterRef = useRef(onCounter);
+  onCounterRef.current = onCounter;
+  const counterAutoRef = useRef('');
+
   useEffect(() => {
     setSelectedIds([]);
+    setAdditiveSelection(false);
     setPlayStep(null);
     setNote('');
     setConfirmAbandon(false);
   }, [view.gameId, view.stateVersion]);
+
+  useEffect(() => {
+    if (selectedIds.length === 0 && additiveSelection) setAdditiveSelection(false);
+  }, [selectedIds, additiveSelection]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(''), 2800);
+    return () => window.clearTimeout(timer);
+  }, [note, noteSeq]);
+
+  // 手里没有休想时直接放弃，不再弹出必点确认；
+  // 有休想时由提示条倒计时，超时同样自动放弃，原效果继续结算。
+  // counterAutoRef 防止同一次待决因 busy 抖动或重渲染被重复提交。
+  useEffect(() => {
+    if (!counterKey || hasNope || actionBusy) return;
+    if (counterAutoRef.current === counterKey) return;
+    counterAutoRef.current = counterKey;
+    setHandledCounter(counterKey);
+    if (onCounterRef.current(false) === false) {
+      counterAutoRef.current = '';
+      setHandledCounter('');
+    }
+  }, [counterKey, hasNope, actionBusy]);
+
+  useEffect(() => {
+    if (!counterKey || !hasNope || handledCounter === counterKey) {
+      setNopeLeft(0);
+      return;
+    }
+    const key = counterKey;
+    const deadline = Date.now() + NOPE_WINDOW_MS;
+    let shown = Math.ceil(NOPE_WINDOW_MS / 1000);
+    setNopeLeft(NOPE_WINDOW_MS);
+    const ticker = window.setInterval(() => {
+      const left = Math.max(0, deadline - Date.now());
+      const secs = Math.max(1, Math.ceil(left / 1000));
+      if (secs === shown) return;
+      shown = secs;
+      setNopeLeft(left);
+    }, 200);
+    const timeout = window.setTimeout(() => {
+      window.clearInterval(ticker);
+      setNopeLeft(0);
+      setHandledCounter(key);
+      if (onCounterRef.current(false) === false) setHandledCounter('');
+    }, NOPE_WINDOW_MS);
+    return () => {
+      window.clearInterval(ticker);
+      window.clearTimeout(timeout);
+    };
+  }, [counterKey, hasNope, handledCounter]);
 
   useEffect(() => {
     setOverlay('none');
@@ -224,16 +312,67 @@ export function TableScreen({
     element.scrollTop = element.scrollHeight;
   }, [latestSeq]);
 
+  const notify = (text: string) => {
+    setNote(text);
+    setNoteSeq(seq => seq + 1);
+  };
+
+  /** 读屏与键盘通道：逐张切换选择，保持与旧逻辑一致。 */
   const toggleCard = (cardId: string) => {
     if (!canAct) return;
-    setSelectedIds(prev => {
-      if (prev.includes(cardId)) return prev.filter(id => id !== cardId);
-      if (prev.length >= 5) {
-        setNote('最多一次选择 5 张卡牌');
-        return prev;
+    setNote('');
+    if (selectedIds.includes(cardId)) {
+      setSelectedIds(selectedIds.filter(id => id !== cardId));
+      return;
+    }
+    if (selectedIds.length >= MAX_SELECTION) {
+      notify(`最多一次选择 ${MAX_SELECTION} 张卡牌`);
+      return;
+    }
+    setSelectedIds([...selectedIds, cardId]);
+  };
+
+  /**
+   * 牌桌点牌：单击只保留这一张（重复点同名牌逐张累加，选满再点取消整组）；
+   * 长按、Shift 点击或打开「连选」时按追加处理，用来拼五张不同猫咪。
+   */
+  const pickGroup = (groupIds: string[], mode: 'replace' | 'add') => {
+    if (!canAct || playStep) return;
+    setNote('');
+    const groupSelected = groupIds.filter(id => selectedIds.includes(id));
+    const next = groupIds.find(id => !selectedIds.includes(id));
+    if (mode === 'add') {
+      if (!next) return;
+      if (selectedIds.length >= MAX_SELECTION) {
+        notify(`最多一次选择 ${MAX_SELECTION} 张卡牌`);
+        return;
       }
-      return [...prev, cardId];
-    });
+      setSelectedIds([...selectedIds, next]);
+      return;
+    }
+    if (groupSelected.length === 0) {
+      setSelectedIds([groupIds[0] as string]);
+      setPlayStep(null);
+      return;
+    }
+    if (next) {
+      if (selectedIds.length >= MAX_SELECTION) {
+        notify(`最多一次选择 ${MAX_SELECTION} 张卡牌`);
+        return;
+      }
+      setSelectedIds([...selectedIds, next]);
+      return;
+    }
+    setSelectedIds(selectedIds.filter(id => !groupIds.includes(id)));
+  };
+
+  const respondCounter = (useNope: boolean) => {
+    if (!counterKey) return;
+    setHandledCounter(counterKey);
+    if (onCounter(useNope) === false) {
+      setHandledCounter('');
+      notify(useNope ? '现在无法使用休想，请稍后再试' : '现在无法响应，请稍后再试');
+    }
   };
 
   const commit = (extras: PlayExtras) => {
@@ -241,21 +380,22 @@ export function TableScreen({
     const ok = onPlay(selectedIds, extras);
     if (ok && !meta?.roomCode) {
       setSelectedIds([]);
+      setAdditiveSelection(false);
       setPlayStep(null);
       setNote('');
     }
   };
 
   const handlePlayClick = () => {
-    if (!canAct) return;
+    if (!canAct || playStep) return;
     const cards = selectedCards;
     if ('error' in classification) {
-      setNote(classification.error);
+      notify(classification.error);
       return;
     }
     if (classification.kind === 'comboFive') {
       if (view.discardPile.length === 0) {
-        setNote('弃牌堆为空，不能打出五张不同猫咪组合');
+        notify('弃牌堆为空，无法取回卡牌');
         return;
       }
       setPlayStep({ phase: 'discard' });
@@ -370,15 +510,59 @@ export function TableScreen({
             dealOnMount={meta?.dealOnMount}
             themeId={settings.theme}
             view={view}
-            disabled={!canAct}
+            disabled={!canAct || Boolean(playStep)}
             isSpectator={!myAlive}
             onIntroDone={meta?.onIntroDone}
             onDiscard={() => setOverlay('info')}
             selectedIds={selectedIds}
-            onToggleCard={toggleCard}
+            onSelectGroup={pickGroup}
+            additiveSelection={additiveSelection}
             onDraw={() => onDraw()}
             offlinePlayerIds={offlineIds}
+            targetIds={targetIds}
+            onPickTarget={handleTarget}
           />
+          {playStep?.phase === 'target' ? (
+            <div className="bc-promptbar bc-promptbar--target" role="group" aria-label="选择目标玩家">
+              <span className="bc-promptbar__text">
+                {playStep.kind === 'single'
+                  ? '恩惠：点击对手'
+                  : playStep.kind === 'comboTwo'
+                    ? '两张相同猫咪：点对手抽牌'
+                    : '三张相同猫咪：点对手后指定'}
+              </span>
+              <Button size="sm" variant="muted" onClick={() => setPlayStep(null)}>
+                取消
+              </Button>
+              <div className="sr-only">
+                {targetPlayers.map(player => (
+                  <button
+                    key={player.id}
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => handleTarget(player.id)}
+                  >
+                    {player.name}（手牌 {player.handCount} 张）
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {pending && showNopePrompt ? (
+            <div className="bc-promptbar bc-promptbar--nope" role="group" aria-label="是否使用休想">
+              <span className="bc-promptbar__text">
+                {pending.sourceName} 打出{pending.playedCardLabels.join('、') || '卡牌'}
+                {pending.counterDepth > 0 ? ` · 第 ${pending.counterDepth + 1} 层反制` : ''}
+              </span>
+              <span className="bc-promptbar__count" aria-hidden="true">{nopeSeconds}</span>
+              <Button size="sm" variant="primary" disabled={!hasNope || actionBusy} onClick={() => respondCounter(true)}>
+                使用休想
+              </Button>
+              <Button size="sm" variant="muted" disabled={actionBusy} onClick={() => respondCounter(false)}>
+                放弃
+              </Button>
+            </div>
+          ) : null}
         </div>
 
         {/* Canvas 只承担视觉，牌桌信息必须同时存在于 DOM，供读屏与键盘操作 */}
@@ -448,11 +632,11 @@ export function TableScreen({
         <section className={`bc-hand hand-zone${selectedCards.length ? ' bc-hand--selecting' : ''}`} aria-label="我的手牌">
           <div className="stage-tip" aria-hidden="true">
             <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!).replace(/（[^）]*）/g, '') + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
-            {note || (selectedCards.length
-              ? selectedCards[0]?.cat
+            {note ? <span className="stage-tip__warn">{note}</span> : selectedCards.length ? (
+              playError ? <span className="stage-tip__warn">{playError}</span> : selectedCards[0]?.cat
                 ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
                 : CARD_OVERVIEW.find(card => card.type === selectedCards[0]?.type)?.effect
-              : myAlive ? <>点牌查看效果<br/>同名猫牌连点多选<br/>选满再点取消</> : '观战中')}
+            ) : myAlive ? <>点牌选择<br/>再点同名累加<br/>Shift 点击或长按加选其他猫</> : '观战中'}
           </div>
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>
@@ -462,7 +646,7 @@ export function TableScreen({
           </div>
 
           {myAlive ? (
-            <p className="hint bc-hand__hint">点牌选择，长按可多选；也可以直接点抽牌堆。</p>
+            <p className="hint bc-hand__hint">点牌选择，再点同名累加；长按或「连选」可加选其他牌；也可以直接点抽牌堆。</p>
           ) : (
             <div className="bc-empty">
               <strong>已淘汰，保留观战视角</strong>
@@ -471,17 +655,28 @@ export function TableScreen({
           )}
 
           {selectedCards.length > 0 ? (
-            <div className="bc-selection">
-              <span>
+            <div
+              key={selectedCards.map(card => card.id).join(',')}
+              className={`bc-selection${playError ? ' bc-selection--invalid' : ''}`}
+              aria-live="polite"
+            >
+              <span className="bc-selection__names">
                 已选 {selectedCards.length} 张：{selectedCards.map(cardDisplayName).join('、')}
               </span>
-              <span className={'error' in classification ? 'hint hint--warn' : 'hint hint--ok'}>
-                {'error' in classification ? classification.error : `可打出：${kindText(classification.kind)}`}
-              </span>
+              <span className={playError ? 'hint hint--warn' : 'hint hint--ok'}>{selectionStatus}</span>
+              <button
+                type="button"
+                className="bc-pickmode"
+                aria-pressed={additiveSelection}
+                title="开启后点击其他牌会累加到当前选择，用于五张不同猫咪"
+                onClick={() => setAdditiveSelection(value => !value)}
+              >
+                {additiveSelection ? '连选中' : '连选'}
+              </button>
             </div>
           ) : null}
 
-          {note ? <p className="bc-note" role="alert">{note}</p> : null}
+          {note ? <p key={noteSeq} className="bc-note" role="alert">{note}</p> : null}
 
           {myAlive ? (
             <div className="bc-actions">
@@ -489,15 +684,19 @@ export function TableScreen({
                 className="bc-action bc-action--play"
                 variant="primary"
                 onClick={handlePlayClick}
-                disabled={!canAct || selectedCards.length === 0 || busy}
+                disabled={!canAct || selectedCards.length === 0 || busy || Boolean(playError) || Boolean(playStep)}
               >
-                {selectedCards.length > 1 ? '组合出牌 × ' + selectedCards.length : '出牌'}
+                {playStep?.phase === 'target'
+                  ? '请点击对手'
+                  : selectedCards.length > 1
+                    ? '组合出牌 × ' + selectedCards.length
+                    : '出牌'}
               </Button>
               <Button
                 className="bc-action bc-action--draw"
                 variant="accent"
                 onClick={() => onDraw()}
-                disabled={!canAct || view.drawPileCount === 0 || busy}
+                disabled={!canAct || view.drawPileCount === 0 || busy || Boolean(playStep)}
               >
                 抽牌并结束回合
               </Button>
@@ -506,6 +705,7 @@ export function TableScreen({
                 variant="ghost"
                 onClick={() => {
                   setSelectedIds([]);
+                  setAdditiveSelection(false);
                   setPlayStep(null);
                   setNote('');
                 }}
@@ -538,41 +738,7 @@ export function TableScreen({
       {overlay === 'tracker' && (
         <TransferLog records={records} close={() => setOverlay('none')} />
       )}
-      {/* 操作浮层链 */}
-      {playStep?.phase === 'target' ? (
-        <Modal title="选择目标玩家" onClose={() => setPlayStep(null)} sheet>
-          <p className="modal__desc">
-            {playStep.kind === 'single'
-              ? '恩惠：目标玩家需自行选择一张手牌交给你。'
-              : playStep.kind === 'comboTwo'
-                ? '两张相同猫咪：从目标手牌中随机抽取一张。'
-                : '三张相同猫咪：先选择目标，再指定卡牌名称。'}
-          </p>
-          <div className="target-list">
-            {opponents
-              .filter(p => p.alive)
-              .map(player => (
-                <button
-                  key={player.id}
-                  type="button"
-                  className="target"
-                  disabled={actionBusy || player.handCount === 0}
-                  onClick={() => handleTarget(player.id)}
-                >
-                  <strong>{player.name}</strong>
-                  <span>{player.handCount === 0 ? '无手牌，不可选择' : `手牌 ${player.handCount}`}</span>
-                </button>
-              ))}
-            {opponents.filter(p => p.alive).length === 0 ? <p className="hint">没有可选目标。</p> : null}
-          </div>
-          <div className="modal__actions">
-            <Button variant="muted" onClick={() => setPlayStep(null)}>
-              取消
-            </Button>
-          </div>
-        </Modal>
-      ) : null}
-
+      {/* 操作浮层链：选目标直接点牌桌对手（提示条与隐藏目标按钮在舞台上），只剩指定名称与取回弃牌 */}
       {playStep?.phase === 'name' ? (
         <Modal title="指定卡牌名称" onClose={() => setPlayStep(null)} sheet>
           <p className="modal__desc">目标：{playerName(view, playStep.targetPlayerId)}</p>
@@ -614,30 +780,6 @@ export function TableScreen({
           <div className="modal__actions">
             <Button variant="muted" onClick={() => setPlayStep(null)}>
               取消
-            </Button>
-          </div>
-        </Modal>
-      ) : null}
-
-      {myAlive && pending?.awaiting === 'counter' && pending.counterResponderId === me ? (
-        <Modal title="是否使用休想">
-          <p className="modal__desc">
-            {pending.sourceName} 打出 {pending.playedCardLabels.join('、') || '卡牌效果'}，当前反制层数{' '}
-            {pending.counterDepth}。休想可以取消该效果，也可以被另一张休想反制。
-          </p>
-          {view.myHand.some(c => c.type === 'nope') ? null : (
-            <p className="hint hint--warn">你手牌中没有休想，只能放弃。</p>
-          )}
-          <div className="modal__actions">
-            <Button
-              variant="primary"
-              disabled={!view.myHand.some(c => c.type === 'nope') || actionBusy}
-              onClick={() => onCounter(true)}
-            >
-              使用休想
-            </Button>
-            <Button variant="muted" onClick={() => onCounter(false)} disabled={actionBusy}>
-              放弃
             </Button>
           </div>
         </Modal>

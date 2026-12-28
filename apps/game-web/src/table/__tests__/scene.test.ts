@@ -89,6 +89,15 @@ describe('牌桌画面数据', () => {
     expect(scene.groups).toHaveLength(0);
     expect(scene.opponents).toHaveLength(3);
   });
+
+  it('选目标阶段只把可选对手 ID 下发给画布，不额外暴露手牌', () => {
+    const engine = createGame(3);
+    const view = getGameView(engine, HOST);
+    const scene = buildScene(view, { targetIds: [GUEST] });
+    expect(scene.targets).toEqual([GUEST]);
+    expect(buildScene(view).targets).toEqual([]);
+    expect(scene.opponents.every(opponent => !('cards' in opponent))).toBe(true);
+  });
 });
 
 describe('牌桌布局', () => {

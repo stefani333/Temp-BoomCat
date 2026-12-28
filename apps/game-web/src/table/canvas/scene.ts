@@ -63,6 +63,8 @@ export interface TableScene {
   } | null;
   winnerName: string | null;
   selectedIds: string[];
+  /** 当前需要玩家在牌桌上直接点选的对手 ID；为空表示不在选目标状态。 */
+  targets: string[];
 }
 
 export function cardKey(card: Card): string {
@@ -91,6 +93,7 @@ export function buildScene(
     selectedIds?: readonly string[];
     offlinePlayerIds?: readonly string[];
     isSpectator?: boolean;
+    targetIds?: readonly string[];
   } = {},
 ): TableScene {
   const selected = options.selectedIds ?? [];
@@ -161,5 +164,6 @@ export function buildScene(
       : null,
     winnerName: view.winnerName,
     selectedIds: hand.filter(card => selected.includes(card.id)).map(card => card.id),
+    targets: options.targetIds ? [...options.targetIds] : [],
   };
 }

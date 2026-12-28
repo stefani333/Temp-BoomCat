@@ -8,7 +8,14 @@
  * 不订阅 socket、不读取引擎、不修改任何游戏状态。
  */
 
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { AudioScheduler } from '../visual/anim/audio';
 import { bgmUrl } from '../visual/assets';
@@ -23,7 +30,10 @@ import { buildScene, cardKey } from './canvas/scene';
 export interface TableCanvasProps {
   view: GameView;
   selectedIds: readonly string[];
-  onToggleCard: (cardId: string) => void;
+  /** 手牌点击：replace 为单击替换单选并继续点同名累加，add 为长按/Shift/连选追加。 */
+  onSelectGroup: (cardIds: string[], mode: 'replace' | 'add') => void;
+  /** 底部「连选」开关：开启后所有手牌点击都按追加处理。 */
+  additiveSelection?: boolean;
   onDraw: () => void;
   themeId?: number;
   dealOnMount?: boolean;
@@ -34,12 +44,16 @@ export interface TableCanvasProps {
   onIntroDone?: () => void;
   isSpectator?: boolean;
   offlinePlayerIds?: readonly string[];
+  /** 选目标阶段可按的对手席位；画布据此绘制瞄准环与命中区。 */
+  targetIds?: readonly string[];
+  onPickTarget?: (playerId: string) => void;
 }
 
 export function TableCanvas({
   view,
   selectedIds,
-  onToggleCard,
+  onSelectGroup,
+  additiveSelection = false,
   onDraw,
   disabled = false,
   onDiscard,
@@ -50,6 +64,8 @@ export function TableCanvas({
   dealOnMount = false,
   isSpectator = false,
   offlinePlayerIds = [],
+  targetIds,
+  onPickTarget,
 }: TableCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TableRenderer | null>(null);
@@ -59,6 +75,8 @@ export function TableCanvas({
   const prevViewRef = useRef<GameView | null>(null);
   const reveal = useRef<string | null>(null);
   const lastEffectKey = useRef<string | null>(null);
+  const additiveRef = useRef(0);
+  const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
 
   // 初始化渲染器、动画队列与音频调度器；卸载时统一清理 RAF、队列与音频
@@ -261,16 +279,53 @@ export function TableCanvas({
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
-    renderer.setScene(buildScene(view, { selectedIds, offlinePlayerIds, isSpectator }));
+    renderer.setScene(buildScene(view, { selectedIds, offlinePlayerIds, isSpectator, targetIds }));
     if (!document.hidden) renderer.renderNow();
-  }, [view, selectedIds, offlinePlayerIds, isSpectator]);
+  }, [view, selectedIds, offlinePlayerIds, isSpectator, targetIds]);
+
+  const cancelLongPress = useCallback(() => {
+    const press = longPressRef.current;
+    if (!press) return;
+    window.clearTimeout(press.timer);
+    longPressRef.current = null;
+  }, []);
+
+  useLayoutEffect(() => cancelLongPress, [cancelLongPress]);
+
+  const hoverAt = useCallback((offsetX: number, offsetY: number) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const hit = renderer.hitTest(offsetX, offsetY);
+    renderer.setHover(hit ? (hit.kind === 'seat' ? `seat:${hit.id}` : hit.id) : null);
+  }, []);
+
+  // 触屏长按 = 追加选牌，避免不同牌被误累加；鼠标用 Shift/Ctrl 点击或底部「连选」。
+  const startLongPress = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'mouse') return;
+    cancelLongPress();
+    const { clientX, clientY } = event;
+    const timer = window.setTimeout(() => {
+      longPressRef.current = null;
+      // 长按触发后留一个短窗口给随后的 click 事件消费，避免离屏取消后污染下一次点击。
+      additiveRef.current = Date.now() + 1500;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12);
+    }, 420);
+    longPressRef.current = { timer, x: clientX, y: clientY };
+  }, [cancelLongPress]);
 
   const handleClick = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
     const renderer = rendererRef.current;
     if (!renderer) return;
+    const additive = additiveRef.current >= Date.now() || event.shiftKey || event.ctrlKey || event.metaKey;
+    additiveRef.current = 0;
+    cancelLongPress();
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
     if (!hit) {
       queueRef.current?.skip();
+      return;
+    }
+    if (hit.kind === 'seat') {
+      onPickTarget?.(hit.id);
       return;
     }
     if (hit.kind === 'discard') {
@@ -285,18 +340,9 @@ export function TableCanvas({
     if (hit.kind !== 'card') return;
     const group = view.myHand.filter((card) => cardKey(card) === hit.id);
     if (group.length === 0) return;
-    const next = group.find((card) => !selectedIds.includes(card.id));
     audioRef.current?.selectionFeedback();
-    if (next) onToggleCard(next.id);
-    else group.forEach((card) => onToggleCard(card.id));
-  }, [view, selectedIds, onDraw, onToggleCard, disabled, isSpectator, onDiscard]);
-
-  const handleMove = useCallback((event: MouseEvent<HTMLCanvasElement>) => {
-    const renderer = rendererRef.current;
-    if (!renderer) return;
-    const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    renderer.setHover(hit?.id ?? null);
-  }, []);
+    onSelectGroup(group.map((card) => card.id), additive || additiveSelection ? 'add' : 'replace');
+  }, [view, onDraw, onSelectGroup, additiveSelection, onPickTarget, disabled, isSpectator, onDiscard, cancelLongPress]);
 
   return (
     <div className="bc-canvas">
@@ -305,11 +351,29 @@ export function TableCanvas({
         className="bc-canvas__surface"
         aria-hidden="true"
         onClick={handleClick}
-        onPointerDown={handleMove}
-        onPointerMove={event => { if (event.pointerType === 'mouse') handleMove(event); }}
-        onPointerUp={event => { if (event.pointerType !== 'mouse') rendererRef.current?.setHover(null); }}
-        onPointerCancel={() => rendererRef.current?.setHover(null)}
-        onPointerLeave={() => rendererRef.current?.setHover(null)}
+        onContextMenu={event => event.preventDefault()}
+        onPointerDown={event => {
+          hoverAt(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+          startLongPress(event);
+        }}
+        onPointerMove={event => {
+          const press = longPressRef.current;
+          if (press && (Math.abs(event.clientX - press.x) > 12 || Math.abs(event.clientY - press.y) > 12)) cancelLongPress();
+          if (event.pointerType === 'mouse') hoverAt(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+        }}
+        onPointerUp={event => {
+          cancelLongPress();
+          if (event.pointerType !== 'mouse') rendererRef.current?.setHover(null);
+        }}
+        onPointerCancel={() => {
+          cancelLongPress();
+          additiveRef.current = 0;
+          rendererRef.current?.setHover(null);
+        }}
+        onPointerLeave={() => {
+          cancelLongPress();
+          rendererRef.current?.setHover(null);
+        }}
       />
     </div>
   );

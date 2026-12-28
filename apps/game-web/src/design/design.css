@@ -2925,6 +2925,32 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .table-page .bc-selection, .table-page .bc-hand > .hint {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
+  /* 横屏由 stage-tip 显示非法原因，多选走 Shift 点击或长按，隐藏的连选按钮不再占位 */
+  .table-page .bc-pickmode { display: none; }
+  /* 横屏提示条贴舞台底边：落在手牌下方窄带，不压对手头像与顶部按钮 */
+  .table-page .bc-promptbar {
+    font-size: clamp(12px, 1.05cqw, 14px);
+    padding: 0.4cqw 0.7cqw 0.4cqw 1cqw;
+    gap: 0.6cqw;
+    border-radius: 1cqw;
+  }
+  .table-page .bc-promptbar--nope,
+  .table-page .bc-promptbar--target {
+    top: auto;
+    bottom: 4px;
+  }
+  .table-page .bc-promptbar .btn {
+    min-height: 0;
+    height: max(30px, 2.4cqw);
+    padding: 0 0.9cqw;
+    font-size: inherit;
+    border-radius: 0.9cqw;
+  }
+  .table-page .bc-promptbar__count {
+    width: max(22px, 1.9cqw);
+    height: max(22px, 1.9cqw);
+    font-size: inherit;
+  }
   .table-page .bc-pending {
     position: absolute; z-index: 2; left: 2.5%; bottom: 13%; width: 17%; padding: .5cqw;
     max-height: 17%; overflow: auto; font-size: 1.2cqw; background: #10142ad9; border-radius: 1cqw;
@@ -3008,7 +3034,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   font-size: var(--bc-fs-sm);
   font-weight: var(--bc-fw-bold);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
-  animation: bc-note-in 240ms ease-out;
+  animation: bc-note-in 240ms ease-out, bc-shake 260ms ease-in-out 240ms 1;
 }
 
 .bc-note:empty {
@@ -3283,6 +3309,152 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 
   .table-page .bc-empty p {
+    font-size: 12px;
+  }
+}
+
+/* ============ 24. 牌桌非阻塞提示条与选牌反馈 ============ */
+
+.bc-canvas__surface {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.bc-selection {
+  align-items: center;
+}
+
+.bc-pickmode {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid #6f88a8;
+  border-radius: 999px;
+  background: #1c2f4a;
+  color: #fff5de;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bc-pickmode[aria-pressed='true'] {
+  background: #ffd86b;
+  border-color: #ffd86b;
+  color: #10263b;
+}
+
+.bc-selection--invalid .hint--warn {
+  animation: bc-shake 280ms ease-in-out 1;
+}
+
+.stage-tip__warn {
+  display: block;
+  color: #ffb198;
+}
+
+@keyframes bc-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+.bc-promptbar {
+  position: absolute;
+  left: 50%;
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 10px 8px 14px;
+  border: 1.5px solid #ffd86b;
+  border-radius: 14px;
+  background: rgba(13, 24, 50, 0.94);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  color: #fff5de;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.bc-promptbar--target { bottom: 10px; }
+.bc-promptbar--nope { top: 10px; border-color: #ffb198; }
+
+.bc-promptbar__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bc-promptbar__count {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffb198;
+  color: #3b1410;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.bc-promptbar .btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 719px) and (orientation: portrait) {
+  /* 竖屏：提示条落在牌堆与手牌之间的空毡面上，不压对手头像也不挡手牌 */
+  .bc-promptbar--target,
+  .bc-promptbar--nope {
+    top: auto;
+    bottom: 128px;
+  }
+
+  /* 竖屏：休想条文字独占一行，按钮换到下一行，避免挤掉提示内容 */
+  .bc-promptbar--nope {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    width: calc(100% - 16px);
+  }
+
+  .bc-promptbar--nope .bc-promptbar__text {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+
+  .bc-promptbar .btn,
+  .bc-pickmode {
+    min-height: 32px;
+  }
+
+  /* 底部操作坞两行状态区同高：未选牌与选中后切换时舞台不跳动 */
+  .table-page .bc-hand__hint,
+  .table-page .bc-selection {
+    min-height: 32px;
+    line-height: 32px;
+  }
+
+  .table-page .bc-selection > .hint {
+    flex: 0 0 auto;
+  }
+
+  /* 非法组合时隐藏名单，把整行让给原因 */
+  .table-page .bc-selection--invalid .bc-selection__names {
+    display: none;
+  }
+
+  .table-page .bc-pickmode {
+    padding: 0 10px;
     font-size: 12px;
   }
 }
