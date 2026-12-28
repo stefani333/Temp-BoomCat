@@ -376,7 +376,7 @@ function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {
 
 function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
   const ease = EASE.outCubic(seg(p, 0, 0.5));
-  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, `rgba(5,15,33,${(0.9 * ease).toFixed(3)})`);
+  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, `rgba(65,10,32,${(0.95 * ease).toFixed(3)})`);
   const from = env.seatOf(meta.sourcePlayerId);
   const cx = env.layout.logicalWidth / 2;
   const cy = env.layout.portrait ? 330 : 205;
@@ -384,9 +384,19 @@ function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
   const y = from.y + (cy - from.y) * ease;
   const d = 74 + 76 * ease;
   const avatarId = env.scene.opponents.find((op) => op.id === meta.sourcePlayerId)?.avatarIndex ?? avatarForSeat(env.scene.me.seat);
-  drawHalo(env.ctx, { x, y, radius: d * 0.9, color: PALETTE.goldGlow, alpha: 0.55 * ease });
-  drawSprite(env.ctx, env.atlas, avatarId, x, y, d, d * 0.5, PALETTE.gold);
-  box(env.ctx, cx - 96, cy + 58, 192, 34, 17, 'rgba(255,216,107,0.16)');
+  const lights = createSeedRng(129);
+  for (let i = 0; i < (env.lowFx ? 6 : 22); i++) {
+    drawDot(env.ctx, { x: lights() * env.layout.logicalWidth,
+      y: lights() * env.layout.logicalHeight - (env.lowFx ? 0 : p * 44),
+      radius: 8 + 32 * lights(), alpha: .12 * ease, color: PALETTE.gold });
+  }
+  drawHalo(env.ctx, { x, y, radius: d * .9, color: PALETTE.goldGlow, alpha: .55 * ease });
+  withLocal(env.ctx, cx, cy + 144 + 60 * (1 - ease), 0, () => {
+    env.ctx.globalAlpha = ease;
+    box(env.ctx, -152, -74, 304, 136, 18, '#821939', PALETTE.gold, 4);
+    box(env.ctx, -164, -82, 328, 20, 10, PALETTE.gold);
+  });
+  drawSprite(env.ctx, env.atlas, avatarId, x, y, d, d * .5, PALETTE.gold);
   const word = 'WINNER';
   for (let i = 0; i < word.length; i += 1) {
     const lt = seg(p, 0.15 + i * 0.06, 0.34 + i * 0.06);
@@ -397,8 +407,9 @@ function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
       text(env.ctx, word[i] ?? '', 0, 0, 46, PALETTE.gold, 60, 9);
     });
   }
-  const name = env.scene.winnerName ?? '对局结束';
-  text(env.ctx, name ? `${name} 获胜` : '对局结束', cx, cy + 176, 22, PALETTE.white, 500, 5);
+  const name = env.scene.winnerName;
+  env.ctx.globalAlpha = ease;
+  text(env.ctx, name ? `${name} 获胜` : '对局结束', cx, cy + 176, 22, PALETTE.white, 272, 5);
   const rng = createSeedRng(808);
   for (let i = 0; i < (env.lowFx ? 10 : 28); i += 1) {
     const angle = rng() * Math.PI * 2;

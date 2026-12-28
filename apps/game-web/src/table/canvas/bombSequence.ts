@@ -125,24 +125,13 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
           10 + (i % 4) * 5,
           i % 2 ? gold : mint,
         );
-      // 4) DEFUSED! pop text
-      const pt = t < 0.68 ? 1 : 1 - seg(t, 0.68, 0.92);
-      if (pt > 0.01) {
-        const sc = 0.5 + 0.68 * EASE.outBack(Math.min(1, t / 0.28));
-        C.save();
-        C.globalAlpha = pt;
-        withLocal(C, 530, 352 - 14 * seg(t, 0.72, 0.95), 0, () => {
-          C.scale(sc, sc);
-          text(C, 'DEFUSED!', 0, 0, 30, gold, 420, 6);
-        });
-        C.restore();
-      }
     }
     if (t) {
-      const bs = 0.85 + 0.15 * EASE.outBack(Math.min(1, t / 0.16));
-      withLocal(C, 530, 426, 0, () => {
-        C.scale(bs, bs);
-        text(C, '拆除成功！', 0, 0, 37, mint, 700, 5);
+      const pop = EASE.outBack(seg(t, 0, .24));
+      withLocal(C, 530, 420, -.045, () => {
+        C.scale(.72 + .28 * pop, .72 + .28 * pop);
+        box(C, -190, -42, 380, 84, 42, '#073934', mint, 5);
+        text(C, '拆除成功！', 0, 0, 48, mint, 330);
       });
     } else text(C, '剪断引线', 530, 426, 37, white, 700, 5);
   } else if (meta.effect === 'bomb') {
@@ -242,7 +231,7 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
       const fl = p < 0.07 ? (p < 0.035 ? seg(p, 0, 0.035) : 1 - seg(p, 0.035, 0.07)) : 0;
       if (fl > 0.002) screen('rgba(255,246,228,' + (0.92 * fl).toFixed(3) + ')');
     }
-    const dec = 1 - seg(p, 0.08, 0.36);
+    const dec = env.lowFx ? 0 : 1 - seg(p, 0.08, 0.36);
     const ox = 14 * dec * Math.sin(p * 210),
       oy = 10 * dec * Math.cos(p * 260);
     C.save();
@@ -326,7 +315,7 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
         C.globalAlpha = Math.min(1, (1 - st2) * 2.2);
         withLocal(C, px2, py2, (i % 2 ? 1 : -1) * e2 * 0.7, () => {
           C.shadowColor = '#ffd86b';
-          C.shadowBlur = 12 * (1 - e2);
+          C.shadowBlur = env.lowFx ? 0 : 12 * (1 - e2);
           {
             box(C, -dd / 2, -dd / 2, dd, dd, dd * 0.2, '#673ca7', gold, 2.5);
             text(C, '✦', 0, 0, dd * 0.42, gold);
@@ -347,26 +336,27 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
         C.restore();
       }
     }
-    // 45-75%: ELIMINATED stamp
-    const st = seg(p, 0.45, 0.62);
-    if (st > 0) {
-      const sc = 1 + 0.6 * (1 - EASE.inCubic(st));
-      C.save();
-      C.globalAlpha = seg(p, 0.45, 0.52) * (1 - seg(p, 0.88, 1));
-      withLocal(C, 530, 232, -0.175, () => {
-        C.scale(sc, sc);
-        box(C, -252, -48, 504, 96, 14, 'rgba(30,6,16,0.35)', '#ff3045', 9);
-        text(C, 'ELIMINATED', 0, 2, 58, '#ff4658', 470, 10);
+    const reveal = seg(p, .36, .55);
+    if (reveal > 0) {
+      C.globalAlpha = reveal * (1 - seg(p, .86, 1));
+      screen('#310e20eb');
+      const bottom = (layout.logicalHeight - top) / scale;
+      const step = env.lowFx ? 90 : 46;
+      for (let x = -left / scale; x < (layout.logicalWidth - left) / scale + step; x += step) {
+        const h = 95 + 43 * Math.sin(x * .09 + (env.lowFx ? 0 : p * 24));
+        withLocal(C, x, bottom, .24, () => {
+          box(C, -step, -h, step * 1.6, h + step, step * .65, '#b92d3e');
+          box(C, -step, -h * .56, step * 1.5, h + step, step * .5, '#ff963e');
+        });
+      }
+      const player = meta.sourcePlayerId === env.scene.me.id ? env.scene.me
+        : env.scene.opponents.find(op => op.id === meta.sourcePlayerId);
+      withLocal(C, 530, 232, -.08, () => {
+        const zoom = 1.35 - .35 * EASE.outBack(reveal);
+        C.scale(zoom, zoom);
+        text(C, '淘汰出局', 0, 0, 86, '#ff634e', 490, 14);
       });
-      C.restore();
-    }
-    // label
-    const la = seg(p, 0.3, 0.45) * (1 - seg(p, 0.88, 1));
-    if (la > 0.01) {
-      C.save();
-      C.globalAlpha = la;
-      text(C, '轰！被淘汰了', 530, 332, 44, gold, 800, 10);
-      C.restore();
+      if (player) text(C, player.name, 530, 334, 40, gold, 560, 8);
     }
   }
 }

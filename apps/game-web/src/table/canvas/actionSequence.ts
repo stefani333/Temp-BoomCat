@@ -308,64 +308,33 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       C.stroke();
       C.restore();
     }
-    // stamp slam
-    const inT = seg(p, 0, 0.22);
-    if (inT > 0) {
-      const tt = EASE.inCubic(inT);
-      const x = 900 + (530 - 900) * tt,
-        y = 120 + (205 - 120) * tt;
-      const sc = 1.7 - 0.7 * tt,
-        rot = ((-18 + 10 * tt) * Math.PI) / 180;
-      if (!env.lowFx && inT < 1) {
-        for (let i = 3; i >= 1; i--) {
-          const t2 = EASE.inCubic(seg(p - i * 0.03, 0, 0.22));
-          if (t2 <= 0) continue;
-          C.save();
-          C.globalAlpha = 0.1 / i;
-          withLocal(
-            C,
-            900 + (530 - 900) * t2,
-            120 + (205 - 120) * t2,
-            ((-18 + 10 * t2) * Math.PI) / 180,
-            () => {
-              const s2 = 1.7 - 0.7 * t2;
-              C.scale(s2, s2);
-              box(C, -146, -63, 292, 126, 12, null, col, 11);
-              text(C, '休 想', 0, 0, 66, col, 264, 9);
-            },
-          );
-          C.restore();
-        }
+    // 猫爪按下反制牌，触桌后收回，留下连锁层数。
+    const slam = EASE.inCubic(seg(p, 0, .22));
+    const lift = EASE.inCubic(seg(p, .29, .54));
+    C.globalAlpha = seg(p, 0, .1) * (1 - seg(p, .82, 1));
+    withLocal(C, 530 + 240 * (1 - slam), 205 - 260 * (1 - slam), -.14, () => {
+      const size = 164 + 52 * (1 - slam);
+      drawSprite(C, env.atlas, 15, 0, 0, size, 18, col);
+      if (lift < 1) {
+        withLocal(C, 390 * lift, -320 * lift, .72, () => {
+          box(C, -65, -750, 130, 742, 40, '#955bb9', PALETTE.ink, 7);
+          box(C, -91, -100, 182, 142, 68, '#cb93ed', PALETTE.ink, 7);
+          for (const i of [-1, 0, 1]) {
+            box(C, i * 51 - 28, -27, 56, i ? 68 : 78, 28, '#f4c7ec', PALETTE.ink, 5);
+          }
+        });
       }
-      const dec = 1 - seg(p, 0.22, 0.42);
-      const ox = 7 * dec * Math.sin(p * 200),
-        oy = 6 * dec * Math.cos(p * 240);
-      withLocal(C, x + ox, y + oy, rot, () => {
-        C.scale(sc, sc);
-        C.save();
-        C.globalAlpha = 0.22 * (1 - seg(p, 0.5, 0.95));
-        C.fillStyle = '#000';
-        box(C, -140, -58, 280, 126, 14, '#000');
-        C.restore();
-        drawSprite(C, env.atlas, 15, 0, 0, 138);
-        box(C, -146, -63, 292, 126, 12, null, col, 11);
-        text(C, '休 想', 0, 0, 66, col, 264, 9);
+    });
+    if (p >= .22) {
+      const pop = env.lowFx ? 1 : EASE.outBack(seg(p, .22, .36));
+      withLocal(C, 530, 338, -.08, () => {
+        C.scale(pop, pop);
+        text(C, '休想！', 0, 0, 78, '#ff4858', 340, 12);
+        if (depth > 1) {
+          box(C, -94, 50, 188, 46, 23, PALETTE.ink, col, 3);
+          text(C, `连锁 ×${meta.params.counterDepth}`, 0, 73, 28, PALETTE.white, 162);
+        }
       });
-      // chain nope: chromatic split
-      if (!env.lowFx && depth > 1 && inT >= 1) {
-        C.save();
-        C.globalCompositeOperation = 'screen';
-        for (const [dx, c] of [
-          [-2 * depth, '#ff3b5c'],
-          [2 * depth, '#39e6ff'],
-        ] as const) {
-          C.globalAlpha = 0.35;
-          withLocal(C, 530 + ox + dx, 205 + oy, (-8 * Math.PI) / 180, () =>
-            text(C, '休 想', 0, 0, 66, c, 264, 0),
-          );
-        }
-        C.restore();
-      }
     }
   } else if (k === 'seeFuture') {
     const sc = seg(p, 0, 0.15) * (1 - seg(p, 0.85, 1));
