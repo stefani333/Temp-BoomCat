@@ -77,7 +77,8 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
   withCanvasState(env.ctx, () => {
     if (meta.cards.length && ['attack', 'skip', 'shuffle'].includes(meta.effect)) {
       paintPlay(p, env, meta);
-      if (p < .24) return;
+      if (p >= .2 && p < .62) paintAction(seg(p, .2, .62), env, meta);
+      return;
     }
     switch (meta.effect) {
       case 'deal':
@@ -95,7 +96,7 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
       case 'favor':
       case 'seeFuture':
       case 'nope':
-        paintAction(p,env,meta);
+        paintAction(p, env, meta);
         break;
       case 'give':
         paintTransfer(p, env, meta);
@@ -208,6 +209,9 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
     ctx.globalAlpha = 1 - .85 * out;
     ctx.shadowColor = PALETTE.gold;
     ctx.shadowBlur = env.lowFx ? 0 : 22 * enter * (1 - out);
+    if (meta.effect === 'shuffle' && p < .62) {
+      ctx.globalAlpha *= 1 - seg(p, .284, .3932);
+    }
     drawFlyingCard(env, meta, 0, 0, size, PALETTE.gold);
   });
   if (p >= .62 && p < .9) {
@@ -218,7 +222,15 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
 
 function paintTransfer(p: number, env: EffectEnv, meta: AnimMeta): void {
   const { ctx } = env;
-  const from = env.seatOf(meta.sourcePlayerId);
+  const recover = meta.type === 'recover';
+  const returned = recover && meta.count === 3;
+  const from = recover ? (returned ? env.layout.center : env.layout.discardPile) : env.seatOf(meta.sourcePlayerId);
+  if (recover) {
+    withCanvasState(ctx, () => {
+      ctx.globalAlpha = 1 - seg(p, .75, 1);
+      text(ctx, meta.params.labels[0] ?? '', env.layout.center.x, env.layout.center.y + 82, 23, PALETTE.gold, 320, 4);
+    });
+  }
   const mine = meta.targetPlayerId === env.scene.me.id && meta.cards[0]?.visibility === 'self';
   const to = mine && env.landing ? env.landing : env.seatOf(meta.targetPlayerId);
   const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 86 };
@@ -237,6 +249,14 @@ function paintTransfer(p: number, env: EffectEnv, meta: AnimMeta): void {
       ctx.shadowColor = PALETTE.gold;
       ctx.shadowBlur = env.lowFx ? 0 : 18 * arc;
       const size = 56 + 26 * u;
+      if (returned) {
+        for (const dir of [-1, 1]) {
+          const spread = 1 - u;
+          withLocal(ctx, dir * 68 * spread, 8 * spread, dir * .2 * spread, () => {
+            drawCardBack(ctx, 0, 0, size, size);
+          });
+        }
+      }
       const sprite = mine ? titledCard(meta).sprite : null;
       if (sprite !== null) drawSprite(ctx, env.atlas, sprite, 0, 0, size, size * .24, PALETTE.gold);
       else drawCardBack(ctx, 0, 0, size, size);

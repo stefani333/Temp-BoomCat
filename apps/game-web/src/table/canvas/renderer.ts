@@ -530,9 +530,9 @@ export class TableRenderer {
           for (const _card of group.cards) this.dealSlots.push({ point: target, sprite });
         }
         const incoming = this.effect && ['draw', 'give'].includes(this.effect.meta.effect) &&
-          this.effect.progress < .9 ? this.effect.meta.cards[0]?.cardId : null;
+          this.effect.progress < .9 ? this.effect.meta.cards : [];
         const visible = dealing ? Math.min(group.cards.length, arrived - ordinal)
-          : group.cards.length - Number(group.cards.some(card => card.id === incoming));
+          : group.cards.filter(card => !incoming.some(flying => flying.cardId === card.id)).length;
         ordinal += group.cards.length;
         if (visible <= 0) return;
         const scale = 1 + .07 * slot.sp + .03 * slot.hv;

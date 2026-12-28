@@ -40,6 +40,7 @@ const EVENT_KIND_BY_TYPE: Partial<Record<AnimEventType, string>> = {
   play: 'play',
   counter: 'counter',
   give: 'effect',
+  recover: 'effect',
   defuse: 'bomb',
   favor: 'effect',
   seeFuture: 'effect',
@@ -159,7 +160,10 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
   const labels = played
     ? nextPending?.playedCardLabels ?? discarded.map(card => cardNameLabel(cardKey(card)))
     : prevPending?.playedCardLabels ?? [];
-  if (played && source) {
+  // An immediately failed request leaves no cards in the public discard pile.
+  const returned = serverEvents.some(event => event.kind === 'effect' &&
+    event.message.endsWith('三张相同猫咪组合失败，三张猫咪退回手牌'));
+  if (played && source && !returned) {
     const effect = first?.cat ?? 'play';
     push({
       type: 'play', effect, duration: DUR.play, cues: cuesFor(effect),
@@ -200,6 +204,20 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
         sourcePlayerId: source, targetPlayerId: nextPending.targetPlayerId,
         cards, visibility: cards.length ? 'self' : 'public', eventSeq: takeSeq(effect),
         params: { labels, mine: source === myId },
+      });
+    }
+
+    const removed = prev.discardPile.filter(card => !next.discardPile.some(now => now.id === card.id));
+    const retrieved = removed.length === 1 && (kind === 'comboFive' || (played && discarded.length === 5));
+    if (returned || retrieved) {
+      const mine = source === myId;
+      const restored = mine ? next.myHand.filter(card => removed.some(old => old.id === card.id)) : [];
+      push({
+        type: 'recover', effect: 'give', duration: DUR.give, cues: cuesFor('give'),
+        sourcePlayerId: null, targetPlayerId: source, eventSeq: takeSeq('recover'),
+        count: returned ? 3 : 1, visibility: restored.length ? 'self' : 'hidden',
+        cards: restored.map(card => toAnimCard(card, 'self')),
+        params: { mine, labels: [returned ? '索取失败，三张退回' : '取回弃牌'] },
       });
     }
 

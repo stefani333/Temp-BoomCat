@@ -67,6 +67,32 @@ describe('AnimMeta 适配层', () => {
     expect(plays[0]?.cards[0]?.cardId).toBe(card.id);
   });
 
+  it.each(['comboThree','comboFive'] as const)('%s 返牌只展示本人的手牌，旁观者仅有数量', kind => {
+    const engine = createGame(3, 7);
+    const count = kind === 'comboThree' ? 3 : 1;
+    const cards = Array.from({ length: count }, (_, i) =>
+      ({ type: 'cat', cat: 'burger', id: 'returned-' + i } as const));
+    for (const viewer of [HOST, IDS[1]]) {
+      const view = readonlyView(engine, viewer);
+      const before: GameView = {
+        ...view, discardPile: cards, pending: {
+          id: 'pending', kind, awaiting: 'counter', sourcePlayerId: HOST,
+          sourceName: '甲', counterDepth: 0, playedCardLabels: [],
+        },
+      };
+      const message = count === 3 ? '甲 的三张相同猫咪组合失败，三张猫咪退回手牌' : '甲 从弃牌堆获得「汉堡猫咪」';
+      const after: GameView = {
+        ...view, stateVersion: view.stateVersion + 1,
+        events: [...view.events, {seq: 1000, kind: 'effect', message}],
+        myHand: viewer === HOST ? [...view.myHand, ...cards] : view.myHand,
+      };
+      const event = planAnimations(before, after).events.find(e => e.type === 'recover');
+      expect(event).toMatchObject({ count, targetPlayerId: HOST, visibility: viewer === HOST ? 'self' : 'hidden' });
+      expect(event?.cards).toHaveLength(viewer === HOST ? count : 0);
+      expect(transferRecord(before, after)).toBeNull();
+    }
+  });
+
   it('首次视图、同版本重复、版本跳跃都只建立基线，不补播历史动画', () => {
     const engine = createGame(3, 7);
     const view = readonlyView(engine, HOST);

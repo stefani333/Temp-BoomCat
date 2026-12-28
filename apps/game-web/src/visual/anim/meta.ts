@@ -16,6 +16,7 @@ export type AnimEventType =
   | 'draw'
   | 'play'
   | 'counter'
+  | 'recover'
   | 'give'
   | 'defuse'
   | 'favor'
