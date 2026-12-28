@@ -1,3 +1,4 @@
+import { paintBombSequence } from './bombSequence';
 /**
  * V8 特效的 Canvas 绘制。
  *
@@ -13,12 +14,9 @@ import {
   drawDot,
   drawHeart,
   drawHalo,
-  drawRay,
-  drawShard,
   drawShockwave,
   drawStar,
   createSeedRng,
-  particleCount,
   withCanvasState,
 } from '../../visual/particles';
 import { PALETTE } from '../../visual/tokens';
@@ -120,16 +118,12 @@ export function paintEffect(meta: AnimMeta, progress: number, env: EffectEnv): v
         paintSeeFuture(p, env, meta);
         break;
       case 'bomb':
-        paintBomb(p, env, meta);
-        break;
+      case 'defuse':
       case 'boom':
-        paintBoom(p, env, meta);
+        paintBombSequence(p, env, meta);
         break;
       case 'nope':
         paintNope(p, env, meta);
-        break;
-      case 'defuse':
-        paintDefuse(p, env, meta);
         break;
       case 'insert':
         paintInsert(p, env, meta);
@@ -411,107 +405,6 @@ function paintSeeFuture(p: number, env: EffectEnv, meta: AnimMeta): void {
   }
 }
 
-function paintBomb(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const from = env.layout.drawPile;
-  const center = env.layout.center;
-  const t = EASE.outCubic(seg(p, 0, 0.2));
-  const pos = bezier(from, { x: from.x, y: from.y - 80 }, center, t);
-  const shade = env.ctx.createRadialGradient(center.x, center.y, 65, center.x, center.y, 560);
-  shade.addColorStop(0, '#55001100');
-  shade.addColorStop(1, '#920024dd');
-  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, shade);
-  if (env.flash && p >= .25 && p < .32) {
-    box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, 'rgba(255,243,206,.68)');
-  }
-  const shake = seg(p, 0.02, 0.25);
-  const jitter = shake * (1 - seg(p, 0.9, 1)) * 4;
-  withLocal(env.ctx, pos.x + Math.sin(p * 80) * jitter, pos.y + Math.cos(p * 74) * jitter, 0, () => {
-    drawFlyingCard(env, meta, 0, 0, 118 + 72 * t, '#ff9aa6');
-  });
-  if (shake > 0) {
-    drawShockwave(env.ctx, {
-      x: center.x,
-      y: center.y,
-      radius: 46 + 26 * shake,
-      color: '#ff6b7f',
-      thickness: 2 + 1.5 * shake,
-      alpha: 0.5 * (1 - seg(p, 0.8, 1)),
-    });
-    drawLabelChip(env, '炸弹猫', center.x, center.y + 84, '#ff9aa6');
-  }
-}
-
-function paintBoom(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const c = env.layout.center;
-  const isEliminate = meta.type === 'eliminate';
-  const rng = createSeedRng(17);
-  if (env.flash) {
-    const flashAlpha = 1 - seg(p, 0, 0.085);
-    if (flashAlpha > 0.01) {
-      box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, `rgba(255,246,220,${(0.72 * flashAlpha).toFixed(3)})`);
-    }
-  }
-  const rays = particleCount('bombRay', env.lowFx);
-  const rayProgress = EASE.outExpo(seg(p, 0.02, 0.5));
-  for (let i = 0; i < rays; i += 1) {
-    const angle = (i / rays) * Math.PI * 2 + 0.3;
-    drawRay(env.ctx, {
-      x: c.x,
-      y: c.y,
-      angle,
-      length: 40 + 240 * rayProgress,
-      color: i % 3 === 0 ? '#ffd86b' : '#ff8a6b',
-      width: 3 + (i % 4),
-      alpha: 0.85 * (1 - seg(p, 0.5, 0.95)),
-    });
-  }
-  const particles = particleCount('boom', env.lowFx);
-  const burst = EASE.outCubic(seg(p, 0.05, 0.8));
-  for (let i = 0; i < particles; i += 1) {
-    const angle = rng() * Math.PI * 2;
-    const speed = 60 + rng() * 190;
-    const radius = 12 + speed * burst;
-    const x = c.x + Math.cos(angle) * radius;
-    const y = c.y + Math.sin(angle) * radius * 0.78;
-    const alpha = 1 - seg(p, 0.55, 1);
-    if (i % 5 === 0) drawStar(env.ctx, { x, y, radius: 5 + rng() * 5, color: '#ffd86b', alpha, rotation: angle });
-    else if (i % 3 === 0) drawShard(env.ctx, { x, y, size: 4 + rng() * 5, color: '#ff8a6b', rotation: angle, alpha });
-    else drawDot(env.ctx, { x, y, radius: 2 + rng() * 4, color: '#ffd86b', alpha });
-  }
-  drawShockwave(env.ctx, {
-    x: c.x,
-    y: c.y,
-    radius: 30 + 190 * burst,
-    color: PALETTE.gold,
-    thickness: 4 * (1 - burst) + 1,
-    alpha: 1 - burst,
-  });
-  if (isEliminate) {
-    const origin = env.seatOf(meta.sourcePlayerId);
-    const count = Math.min(env.lowFx ? 3 : 8, meta.count);
-    for (let i = 0; i < count; i++) {
-      const t = seg(p, 0.36 + i * 0.035, 0.74 + i * 0.035);
-      if (t <= 0 || t >= 1) continue;
-      const pos = bezier(origin, c, env.layout.discardPile, EASE.inOutCubic(t));
-      withLocal(env.ctx, pos.x, pos.y, t * Math.PI, () => {
-        env.ctx.globalAlpha = 1 - seg(t, 0.7, 1);
-        drawCardBack(env.ctx, 0, 0, 40, 44);
-      });
-    }
-    const stamp = EASE.outBack(seg(p, 0.45, 0.75));
-    if (stamp > 0) {
-      const target = env.seatOf(meta.sourcePlayerId);
-      const scale = 1.8 - 0.8 * stamp;
-      withLocal(env.ctx, target.x, target.y + 36, -0.12, () => {
-        env.ctx.scale(scale, scale);
-        env.ctx.globalAlpha = Math.min(1, stamp * 1.4);
-        box(env.ctx, -38, -18, 76, 36, 8, PALETTE.deadStampFill, PALETTE.gold, 2);
-        text(env.ctx, '淘汰', 0, 1, 20, PALETTE.white, 70);
-      });
-    }
-  }
-}
-
 function paintNope(p: number, env: EffectEnv, meta: AnimMeta): void {
   const c = env.layout.center;
   const appear = EASE.outBack(seg(p, 0.06, 0.4));
@@ -529,35 +422,6 @@ function paintNope(p: number, env: EffectEnv, meta: AnimMeta): void {
     const hit = seg(p, .48, .85);
     drawShockwave(env.ctx, { ...c, radius: 45 + hit * 76, thickness: 5, color: '#ff4974', alpha: 1 - hit });
     drawLabelChip(env, '休想', c.x, c.y + 62 - 45 * (1 - EASE.outBack(seg(p,.48,.7))), '#ff8ea6');
-  }
-}
-
-function paintDefuse(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const c = env.layout.center;
-  const d = 96;
-  drawFlyingCard(env, meta, c.x, c.y, d, '#84efc5');
-  const scan = seg(p, 0.1, 0.52);
-  for (let i = 0; i < (env.lowFx ? 8 : 24); i++) {
-    const angle = i * 2.4;
-    const r = 36 + (1 - scan) * (105 + i % 4 * 20);
-    drawDot(env.ctx, { x: c.x + Math.cos(angle) * r, y: c.y + Math.sin(angle) * r,
-      radius: 4, color: '#ffe79c', alpha: 1 - scan });
-  }
-  const pulse = seg(p, .46, .8);
-  if (pulse > 0) drawShockwave(env.ctx, { ...c, radius: 36 + 122 * pulse,
-    color: '#84efc5', thickness: 5, alpha: 1 - pulse });
-  if (scan > 0) {
-    const y = c.y - d * 0.5 + d * scan;
-    line(env.ctx, c.x - d * 0.52, y, c.x + d * 0.52, y, '#84efc5', 3);
-    drawHalo(env.ctx, { x: c.x, y, radius: 40, color: '#84efc5', alpha: 0.35 * (1 - scan) });
-  }
-  const stamp = EASE.outBack(seg(p, 0.54, 0.74));
-  if (stamp > 0) {
-    withLocal(env.ctx, c.x, c.y + 54, -0.08, () => {
-      env.ctx.scale(stamp, stamp);
-      box(env.ctx, -62, -18, 124, 36, 9, PALETTE.safeFill, '#84efc5', 2);
-      text(env.ctx, 'DEFUSED', 0, 1, 19, PALETTE.white, 112);
-    });
   }
 }
 
