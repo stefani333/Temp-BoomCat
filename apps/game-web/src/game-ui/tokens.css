@@ -1,0 +1,150 @@
+/*
+ * BOMB CAT Game UI Design Tokens。
+ * 数值来自《全局移动端游戏化 UI 审查与差距分析》D.2；
+ * 仅使用 --g-* 命名空间，不覆盖现有 --bc-*、--v8-* 变量。
+ */
+:root {
+  color-scheme: dark;
+
+  /* 表面与背景：来自 V8 palette 与现有补充文字色 */
+  --g-bg-deep: #080f22;
+  --g-surface: #10253a;
+  --g-surface-panel: #10263b;
+  --g-surface-2: #233853;
+  --g-surface-sunken: #071929;
+  --g-surface-overlay: rgba(12, 5, 34, 0.78);
+  --g-surface-overlay-strong: rgba(12, 5, 34, 0.93);
+
+  /* 边框 */
+  --g-border: #ac936d;
+  --g-border-strong: #ceaa70;
+  --g-border-bright: #f0d9a4;
+  --g-border-subtle: #425066;
+  --g-border-danger: #ffb798;
+
+  /* 文字 */
+  --g-text: #fff3da;
+  --g-text-muted: #c6d6e9;
+  --g-text-faint: #a0b6cf;
+  --g-ink: #19102e;
+  --g-text-on-gold: #361e1a;
+
+  /* 强调与状态 */
+  --g-gold: #ffdc59;
+  --g-gold-soft: #ffe28a;
+  --g-gold-glow: #ffd86b;
+  --g-mint: #84efc5;
+  --g-mint-deep: #145747;
+  --g-danger: #9f173c;
+  --g-danger-border: #ffb798;
+  --g-disabled: #192738;
+  --g-disabled-border: #425066;
+  --g-disabled-text: #9589ab;
+  --g-focus: rgba(255, 220, 89, 0.42);
+
+  /* 圆角：由牌桌 11/14/18/34 推导 */
+  --g-radius-xs: 10px;
+  --g-radius-sm: 14px;
+  --g-radius-md: 18px;
+  --g-radius-lg: 24px;
+  --g-radius-xl: 32px;
+  --g-radius-pill: 999px;
+
+  /* 阴影：由牌桌按钮硬阴影与面板材料感推导 */
+  --g-shadow-panel: 0 18px 40px rgba(1, 5, 18, 0.45), inset 0 1px 0 rgba(255, 243, 218, 0.10);
+  --g-shadow-card: 0 6px 0 rgba(1, 5, 18, 0.55), 0 14px 24px rgba(1, 5, 18, 0.28);
+  --g-shadow-cta: 0 4px 0 #7d5a28, inset 0 1px 0 rgba(255, 246, 201, 0.55);
+  --g-shadow-cta-press: 0 1px 0 #7d5a28, inset 0 1px 0 rgba(255, 246, 201, 0.35);
+  --g-shadow-avatar: 0 0 0 3px #19102e, 0 0 0 6px #fff3da;
+  --g-shadow-avatar-current: 0 0 0 3px #19102e, 0 0 0 6px #ffdc59, 0 0 24px rgba(255, 216, 107, 0.45);
+
+  /* 间距与尺寸 */
+  --g-space-1: 4px;
+  --g-space-2: 8px;
+  --g-space-3: 12px;
+  --g-space-4: 16px;
+  --g-space-5: 20px;
+  --g-space-6: 24px;
+  --g-space-7: 32px;
+  --g-space-8: 48px;
+  --g-gutter-mobile: 16px;
+  --g-gutter-desktop: 32px;
+  --g-topbar-h: 56px;
+  --g-dock-h: 72px;
+  --g-tap: 44px;
+  --g-cta-h: 52px;
+
+  /* 字体：沿用系统中文无衬线，不引入外部字体 */
+  --g-font-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --g-font-mono: ui-monospace, 'SF Mono', 'Menlo', 'Consolas', monospace;
+
+  /* 字号层级：来自审查报告 D.3 */
+  --g-fs-display: clamp(34px, 8.5vw, 40px);
+  --g-fs-h1: 28px;
+  --g-fs-h2: 22px;
+  --g-fs-h3: 18px;
+  --g-fs-body: 15px;
+  --g-fs-button: 17px;
+  --g-fs-meta: 13px;
+  --g-fs-micro: 12px;
+
+  /* 动效：沿用 tokens.css 与牌桌节奏 */
+  --g-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --g-dur-press: 120ms;
+  --g-dur-fast: 160ms;
+  --g-dur-page: 220ms;
+  --g-dur-sheet: 280ms;
+  --g-dur-slow: 420ms;
+
+  /* 默认主题 0，避免 data-game-theme 尚未写入时出现空变量 */
+  --g-sky-1: #0a1230;
+  --g-sky-2: #31356a;
+  --g-sky-3: #a15c80;
+  --g-sky-4: #feac79;
+  --g-felt: #226467;
+  --g-theme-accent: #ffc666;
+}
+
+/* 主题 0 午夜天台 */
+[data-game-theme='0'] {
+  --g-bg-deep: #080f22;
+  --g-sky-1: #0a1230;
+  --g-sky-2: #31356a;
+  --g-sky-3: #a15c80;
+  --g-sky-4: #feac79;
+  --g-felt: #226467;
+  --g-theme-accent: #ffc666;
+}
+
+/* 主题 1 暗夜古堡 */
+[data-game-theme='1'] {
+  --g-bg-deep: #060510;
+  --g-sky-1: #080816;
+  --g-sky-2: #261630;
+  --g-sky-3: #84314e;
+  --g-sky-4: #bd5542;
+  --g-felt: #45233b;
+  --g-theme-accent: #ff6872;
+}
+
+/* 主题 2 暖灯山居 */
+[data-game-theme='2'] {
+  --g-bg-deep: #30141e;
+  --g-sky-1: #bc5060;
+  --g-sky-2: #fe9656;
+  --g-sky-3: #ffd988;
+  --g-sky-4: #f18451;
+  --g-felt: #8b3328;
+  --g-theme-accent: #ffdc83;
+}
+
+/* 主题 3 极光雪林 */
+[data-game-theme='3'] {
+  --g-bg-deep: #0a1d35;
+  --g-sky-1: #071936;
+  --g-sky-2: #184659;
+  --g-sky-3: #4588a3;
+  --g-sky-4: #ceeced;
+  --g-felt: #215178;
+  --g-theme-accent: #76ffe2;
+}

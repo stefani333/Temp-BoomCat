@@ -1,3 +1,6 @@
 /* V8 DOM 基础变量与共享组件 */
 @import './design/tokens.css';
 @import './design/design.css';
+/* Game UI 底座：仅 --g-* 变量、.g-* 类与 [data-game-theme] 作用域 */
+@import './game-ui/tokens.css';
+@import './game-ui/game-ui.css';
