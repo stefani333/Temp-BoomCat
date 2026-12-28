@@ -39,6 +39,7 @@ export interface EffectEnv {
   handCenter: Point;
   launch?: Point;
   landing?: Point;
+  dealSlots?: readonly { point: Point; sprite: number | null }[];
 }
 
 function bezier(from: Point, control: Point, to: Point, t: number): Point {
@@ -173,64 +174,89 @@ function paintPlay(p: number, env: EffectEnv, meta: AnimMeta): void {
     drawLabelChip(env, '×' + n + ' 组合', center.x, center.y + 78, PALETTE.gold);
     return;
   }
-  const to = env.layout.discardPile;
-  const d = 96;
-  const flyIn = seg(p, 0, 0.34);
-  const hold = seg(p, 0.3, 0.72);
-  const flyOut = seg(p, 0.74, 1);
-  const control = { x: (from.x + center.x) / 2, y: Math.min(from.y, center.y) - 70 };
-  const base = bezier(from, control, center, EASE.outCubic(flyIn));
-  const x = base.x + (to.x - center.x) * EASE.inCubic(flyOut);
-  const y = base.y + (to.y - center.y) * EASE.inCubic(flyOut) - 14 * Math.sin(Math.PI * hold);
-  const scale = 1 + 0.16 * Math.sin(Math.PI * clamp01(hold));
-  withLocal(env.ctx, x, y, 0.12 * Math.sin(Math.PI * hold), () => {
-    env.ctx.scale(scale, scale);
-    drawFlyingCard(env, meta, 0, 0, d, PALETTE.gold);
+  const { ctx, layout } = env;
+  const shade = .35 * (p < .78 ? EASE.outCubic(seg(p, 0, .2)) : 1 - EASE.outCubic(seg(p, .78, .92)));
+  box(ctx, 0, 0, layout.logicalWidth, layout.logicalHeight, 0, `rgba(5,15,33,${shade})`);
+  const enter = EASE.outCubic(seg(p, 0, .2));
+  const out = EASE.inCubic(seg(p, .78, 1));
+  const beat = .035 * Math.sin(Math.PI * seg(p, .2, .326)) + .07 * Math.sin(Math.PI * seg(p, .62, .78));
+  const size = (104 + 78 * enter) * (1 + beat) * (1 - .55 * out);
+  const approach = (t: number) => ({
+    x: from.x + (center.x - from.x) * t,
+    y: from.y + (center.y - from.y) * t - 28 * Math.sin(t * Math.PI),
   });
-  const { label } = titledCard(meta);
-  if (hold > 0.15 && p < 0.9) {
-    env.ctx.globalAlpha = Math.min(1, hold * 2) * (1 - seg(p, 0.86, 1));
-    drawLabelChip(env, meta.count > 1 ? `${label} ×${meta.count}` : label, center.x, center.y + d * 0.66, PALETTE.gold);
+  if (!env.lowFx && p < .2) {
+    for (let i = 2; i >= 1; i--) {
+      const ghost = approach(EASE.outCubic(seg(p - .02 * i, 0, .2)));
+      withCanvasState(ctx, () => {
+        ctx.globalAlpha = .12 / i;
+        box(ctx, ghost.x - size / 2, ghost.y - size / 2, size, size, size * .24, PALETTE.gold);
+      });
+    }
+  }
+  const pos = approach(enter);
+  const x = pos.x + (layout.discardPile.x - center.x) * out;
+  const y = pos.y + (layout.discardPile.y - center.y) * out - 20 * Math.sin(out * Math.PI);
+  withLocal(ctx, x, y, (1 - enter) * .12 + out * .35, () => {
+    ctx.globalAlpha = 1 - .85 * out;
+    ctx.shadowColor = PALETTE.gold;
+    ctx.shadowBlur = env.lowFx ? 0 : 22 * enter * (1 - out);
+    drawFlyingCard(env, meta, 0, 0, size, PALETTE.gold);
+  });
+  if (p >= .62 && p < .9) {
+    ctx.globalAlpha = 1 - seg(p, .78, .9);
+    text(ctx, titledCard(meta).label, center.x, center.y + 116, 34, PALETTE.gold, layout.logicalWidth * .71, 9);
   }
 }
 
+function flight(env: EffectEnv, to: Point, t: number, sprite: number | null): void {
+  const { ctx, layout } = env;
+  const from = layout.drawPile;
+  const at = (time: number) => {
+    const u = EASE.outCubic(time);
+    return {
+      x: from.x + (to.x - from.x) * u,
+      y: from.y - 7 + (to.y - from.y + 7) * u - 84 * Math.sin(time * Math.PI),
+    };
+  };
+  if (!env.lowFx && t > .12) {
+    for (let i = 1; i <= 3 && t > i * .075; i++) {
+      const trail = at(t - i * .075);
+      withCanvasState(ctx, () => {
+        ctx.globalAlpha = .34 - .09 * i;
+        box(ctx, trail.x - 4 + i, trail.y - 4 + i, 9 - i * 1.6, 9 - i * 1.6, 3, PALETTE.gold);
+      });
+    }
+  }
+  const pos = at(t);
+  withLocal(ctx, pos.x, pos.y, .28 * Math.sin(t * Math.PI) * Math.sign(to.x - from.x), () => {
+    const size = (82 + (sprite === null ? -34 : 28) * EASE.outCubic(t)) *
+      (1 + .06 * Math.sin(Math.PI * seg(t, .8, 1)));
+    if (sprite !== null && t > .5) drawSprite(ctx, env.atlas, sprite, 0, 0, size, 16, PALETTE.gold);
+    else {
+      box(ctx, -size / 2, -size / 2, size, size, 11, '#673ca7', PALETTE.gold, 3);
+      text(ctx, '✦', 0, 0, size * .55, PALETTE.gold);
+    }
+  });
+}
+
 function paintDeal(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const rng = createSeedRng(97);
   const players = env.scene.opponents.length + 1;
   for (let i = 0; i < meta.count; i++) {
     const t = (p * meta.duration - i * 70) / 320;
-    const seat = i % players;
     if (t <= 0 || t >= 1) continue;
-    const target = seat === 0 ? { ...env.handCenter, y: env.layout.handRowY.single }
-      : env.seatOf(env.scene.opponents[seat - 1]?.id ?? null);
-    const from = env.layout.drawPile;
-    const pos = bezier(from, { x: (from.x + target.x) / 2, y: from.y - 60 - rng() * 30 }, target, EASE.outCubic(t));
-    withCanvasState(env.ctx, () => {
-      env.ctx.globalAlpha = 0.9;
-      drawCardBack(env.ctx, pos.x, pos.y, 44, 42);
-    });
+    const seat = i % players;
+    const own = seat === 0 ? env.dealSlots?.[Math.floor(i / players)] : undefined;
+    const target = seat === 0 ? own?.point ?? env.handCenter : env.seatOf(env.scene.opponents[seat - 1]?.id ?? null);
+    flight(env, target, t, own?.sprite ?? null);
   }
 }
 
 function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const from = env.layout.drawPile;
-  const to = env.landing ?? env.seatOf(meta.sourcePlayerId);
-  const t = EASE.outCubic(seg(p, 0.1, 0.92));
-  const pos = bezier(from, { x: from.x, y: from.y - 90 }, to, t);
-  const d = 72 * (1 - 0.35 * t);
-  withCanvasState(env.ctx, () => {
-    env.ctx.globalAlpha = p < 0.92 ? 1 : 1 - seg(p, 0.92, 1);
-    drawFlyingCard(env, meta, pos.x, pos.y, d);
-  });
-  for (let i = 0; i < 3; i += 1) {
-    const tp = clamp01(t - i * 0.06);
-    if (tp <= 0) continue;
-    const trail = bezier(from, { x: from.x, y: from.y - 90 }, to, tp);
-    drawDot(env.ctx, { x: trail.x, y: trail.y, radius: 4 - i, color: PALETTE.gold, alpha: 0.35 - i * 0.08 });
-  }
-  if (p > 0.84) {
-    drawLabelChip(env, '抽牌', to.x, to.y + 56, PALETTE.white);
-  }
+  if (p >= .9) return;
+  const mine = meta.sourcePlayerId === env.scene.me.id && meta.cards[0]?.visibility === 'self';
+  const target = mine && env.landing ? env.landing : env.seatOf(meta.sourcePlayerId);
+  flight(env, target, p / .9, mine ? titledCard(meta).sprite : null);
 }
 
 function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {

@@ -68,6 +68,27 @@ describe('V8 特效绘制', () => {
     expect(mock.raw.translate).not.toHaveBeenCalled();
   });
 
+  it('发牌按本人的实际槽位飞行，对手只出现牌背', () => {
+    const { env, mock } = createEnv();
+    env.dealSlots = [{ point: { x: 306, y: 406 }, sprite: 2 }];
+    env.atlas = { a: {} as HTMLImageElement, b: null };
+    const meta = metaFor('deal', { type: 'deal', count: 3, duration: 460 });
+    paintEffect(meta, 240 / 460, env);
+    expect(mock.raw.translate).toHaveBeenCalledWith(457 + (306 - 457) * (1 - .25 ** 3),
+      213 + (406 - 213) * (1 - .25 ** 3) - 84 * Math.sin(.75 * Math.PI));
+    expect(mock.raw.drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('抽牌到达时停止绘制飞牌', () => {
+    const { env, mock } = createEnv();
+    const meta = metaFor('draw', { type: 'draw', sourcePlayerId: 'player-b' });
+    paintEffect(meta, .89, env);
+    expect(mock.raw.translate).toHaveBeenCalled();
+    mock.raw.translate.mockClear();
+    paintEffect(meta, .9, env);
+    expect(mock.raw.translate).not.toHaveBeenCalled();
+  });
+
   it('组合牌以不同位置展开，命中后画布状态恢复', () => {
     const { env, mock } = createEnv();
     const meta = metaFor('play', { params: { comboCount: 3 }, targetPlayerId: 'player-b' });

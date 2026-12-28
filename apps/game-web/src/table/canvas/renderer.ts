@@ -54,6 +54,7 @@ export class TableRenderer {
   private motions = new Map<string, { x: number; y: number; vx: number; vy: number; w: number; vw: number; sp: number; hv: number }>();
   private lastDraw = 0;
   private zoom = 1;
+  private dealSlots: { point: Point; sprite: number | null }[] = [];
   private launch: Point | undefined;
   private selectedOrigin: Point | undefined;
   private atlas: AtlasImages = { a: null, b: null };
@@ -229,6 +230,7 @@ export class TableRenderer {
         lowFx: this.settings.lowFx,
         flash: this.settings.flash,
         launch: this.launch,
+        dealSlots: this.dealSlots,
         landing: this.motions.get(this.effect.meta.cards[0]?.key ?? ''),
         seatOf: (playerId) => this.seatOf(playerId),
         handCenter: { x: layout.logicalWidth / 2, y: layout.handRowY.single - 110 },
@@ -378,7 +380,8 @@ export class TableRenderer {
       box(ctx, seat.x - 77, plateY, 154, 31, 15, PALETTE.ink, opponent.current ? PALETTE.gold : PALETTE.plateActiveBorder);
       const count = this.effect?.meta.type === 'deal'
         ? Math.min(opponent.handCount, Math.max(0, Math.ceil((this.arrivals() - index - 1) / (this.scene.opponents.length + 1))))
-        : opponent.handCount;
+        : opponent.handCount - Number(this.effect?.meta.type === 'draw' &&
+          this.effect.meta.sourcePlayerId === opponent.id && this.effect.progress < .9 && opponent.handCount > 0);
       text(ctx, opponent.name + '  ' + count + ' 张', seat.x, plateY + 16, 16,
         opponent.current ? PALETTE.gold : PALETTE.white, 146);
 
@@ -443,9 +446,17 @@ export class TableRenderer {
     text(ctx, `抽牌堆 ${remaining}`, draw.x, draw.y + 56, 16, PALETTE.white, 100);
     this.regions.push({ kind: 'draw', id: 'draw', x: draw.x - 58, y: draw.y - 91, w: 116, h: 164 });
 
-    stack(discard, scene.piles.discard.length, true);
+    let discardCount = scene.piles.discard.length;
+    const active = this.effect;
+    if (active?.meta.type === 'play' && active.progress < .97) {
+      const played = active.meta.cards;
+      while (discardCount && played.some(card => card.cardId === scene.piles.discard[discardCount - 1]?.id)) {
+        discardCount--;
+      }
+    }
+    stack(discard, discardCount, true);
     box(ctx, discard.x - 53, discard.y + 43, 106, 25, 11, PALETTE.pileLabelFill, PALETTE.pileLabelBorder, 1);
-    text(ctx, `弃牌堆 ${scene.piles.discard.length}`, discard.x, discard.y + 56, 16, PALETTE.white, 100);
+    text(ctx, `弃牌堆 ${discardCount}`, discard.x, discard.y + 56, 16, PALETTE.white, 100);
     this.regions.push({ kind: 'discard', id: 'discard', x: discard.x - 58, y: discard.y - 52, w: 116, h: 130 });
   }
 
@@ -473,6 +484,7 @@ export class TableRenderer {
 
   private drawHand(): void {
     const { ctx, layout, scene } = this;
+    this.dealSlots.length = 0;
     if (!scene.me.alive || scene.me.spectator) {
       text(ctx, '你已被淘汰，正在观战', layout.logicalWidth / 2, layout.handRowY.single - 40, 20, PALETTE.white, 360);
       return;
@@ -512,12 +524,16 @@ export class TableRenderer {
         this.motions.set(group.key, slot);
         if (Math.abs(slot.vx) + Math.abs(slot.vy) > .5) this.dirty = true;
         const lift = 22 * slot.sp + 12 * slot.hv;
-        const visible = dealing ? Math.min(group.cards.length, arrived - ordinal) : group.cards.length;
+        if (dealing) {
+          const sprite = spriteIndexOf(group.cards[0]?.cat ?? group.cards[0]?.type ?? '');
+          for (const _card of group.cards) this.dealSlots.push({ point: target, sprite });
+        }
+        const incoming = this.effect && ['draw', 'give'].includes(this.effect.meta.effect) &&
+          this.effect.progress < .9 ? this.effect.meta.cards[0]?.cardId : null;
+        const visible = dealing ? Math.min(group.cards.length, arrived - ordinal)
+          : group.cards.length - Number(group.cards.some(card => card.id === incoming));
         ordinal += group.cards.length;
         if (visible <= 0) return;
-        if (this.effect && ['draw', 'give'].includes(this.effect.meta.effect) &&
-          this.effect.progress < .9 && group.cards.length === 1 &&
-          group.cards[0]?.id === this.effect.meta.cards[0]?.cardId) return;
         const scale = 1 + .07 * slot.sp + .03 * slot.hv;
         const card = group.cards[0];
         const key = card ? (card.cat ? card.cat : card.type) : group.key;
