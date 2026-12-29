@@ -5,6 +5,7 @@
  * 绘制输入是已经过 buildScene 收敛的 TableScene 与 AnimMeta 动画帧。
  */
 
+import { paintCatReaction, paintReticle } from './characterFeedback';
 import type { AnimMeta } from '../../visual/anim/meta';
 import { createSeedRng } from '../../visual/particles';
 import { PALETTE, getTheme, type VisualTheme } from '../../visual/tokens';
@@ -68,12 +69,55 @@ export class TableRenderer {
   private disposed = false;
   private frameHook: ((now: number) => void) | null = null;
 
+  private drag?: { id: number; key: string; start: Point; dx: number; dy: number; released?: number };
+  private reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+  private get still() { return this.settings.lowFx || !!this.reduced && this.reduced.matches; }
+
+  private suppressDrop = false;
+  private pointer = (e: PointerEvent) => {
+    if (e.type === 'pointerdown') {
+      if (!e.isPrimary || e.button !== 0) return;
+      this.suppressDrop = false;
+      this.drag = undefined;
+      const hit = this.hitTest(e.offsetX, e.offsetY);
+      if (hit?.kind === 'card' && this.scene.turn.canAct && !this.scene.targets.length) {
+        this.drag = { id: e.pointerId, key: hit.id, start: { x: e.clientX, y: e.clientY }, dx: 0, dy: 0 };
+      }
+      return;
+    }
+    const drag = this.drag;
+    if (!drag || e.pointerId !== drag.id || drag.released !== undefined) return;
+    if (e.type === 'pointermove') {
+      const dx = e.clientX - drag.start.x;
+      const dy = e.clientY - drag.start.y;
+      if (!drag.dx && !drag.dy && Math.hypot(dx, dy) < 6) return;
+      const scale = stageScale(this.layout, this.cssWidth, this.cssHeight) * this.zoom;
+      drag.dx = dx / scale;
+      drag.dy = dy / scale;
+    } else if (drag.dx || drag.dy) {
+      this.suppressDrop = true;
+      drag.released = performance.now();
+    } else this.drag = undefined;
+    this.dirty = true;
+  };
+
+  private guardDrop = (event: MouseEvent) => {
+    if (event.detail && this.suppressDrop) {
+      event.stopPropagation();
+      this.suppressDrop = false;
+    }
+  };
+
+  private readonly pointerEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave'] as const;
+
   constructor(canvas: HTMLCanvasElement, atlas: AtlasImages) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('当前环境不支持 Canvas 2D');
     this.canvas = canvas;
     this.ctx = ctx;
     this.atlas = atlas;
+    for (const type of this.pointerEvents) canvas.addEventListener?.(type, this.pointer);
+    canvas.addEventListener?.('click', this.guardDrop, true);
   }
 
   /** 每帧回调：由容器在这里推进动画队列，渲染器只负责绘制。 */
@@ -99,7 +143,7 @@ export class TableRenderer {
     if (this.scene.selectedIds.length && !scene.selectedIds.length) {
       const key = this.scene.groups.find(group => group.selected)?.key;
       const slot = key && this.motions.get(key);
-      if (slot) this.selectedOrigin = { x: slot.x, y: slot.y - 22 * slot.sp - 12 * slot.hv };
+      if (slot) this.selectedOrigin = { x: slot.x, y: slot.y - 14 * slot.sp - 10 * slot.hv };
     }
     this.scene = scene;
     this.layout = computeLayout(this.cssWidth, this.cssHeight, scene.opponents.length);
@@ -125,6 +169,7 @@ export class TableRenderer {
     const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
     if (this.cssWidth === cssWidth && this.cssHeight === cssHeight && this.dpr === dpr) return false;
     this.background = null;
+    this.drag = undefined;
     this.motions.clear();
     this.launch = this.selectedOrigin = undefined;
     this.cssWidth = Math.max(1, cssWidth);
@@ -170,6 +215,8 @@ export class TableRenderer {
   dispose(): void {
     this.stop();
     this.background = null;
+    for (const type of this.pointerEvents) this.canvas.removeEventListener?.(type, this.pointer);
+    this.canvas.removeEventListener?.('click', this.guardDrop, true);
     this.disposed = true;
     this.effect = null;
     this.regions = [];
@@ -357,10 +404,29 @@ export class TableRenderer {
     ctx.stroke();
   }
 
+  private portrait(id: string, alive: boolean, sprite: number, x: number, y: number, size: number, active: boolean) {
+    const fx = this.effect;
+    const source = fx?.meta.sourcePlayerId === id;
+    const surprised = fx && ((source && fx.meta.type === 'bomb') ||
+      (fx.meta.targetPlayerId === id && ['attack', 'favor'].includes(fx.meta.effect)));
+    const pleased = source && fx && ['defuse', 'win'].includes(fx.meta.type);
+    const reaction = fx && (surprised || pleased) && fx.progress > .15 && fx.progress < .8;
+    const pop = this.still || !fx ? 0 : !alive && source && fx.meta.type === 'eliminate'
+      ? Math.max(0, 1 - fx.progress * 4)
+      : reaction ? Math.sin(Math.PI * (fx.progress - .15) / .65) : 0;
+    if (!alive || reaction) {
+      paintCatReaction(this.ctx, x, y - pop * 4, size * (1 + pop * .1),
+        !alive ? 'out' : surprised ? 'startled' : 'happy');
+    } else {
+      drawSprite(this.ctx, this.atlas, sprite, x, y - (active && !this.still ? 2 : 0),
+        size, size / 2, active ? PALETTE.gold : PALETTE.white);
+    }
+  }
+
   private drawOpponents(): void {
     const { ctx, layout, scene } = this;
     const now = typeof performance === 'undefined' ? 0 : performance.now();
-    const breathe = 0.5 + 0.5 * Math.sin(now / 620);
+    const breathe = this.still ? .5 : 0.5 + 0.5 * Math.sin(now / 620);
     const targeting = scene.targets.length > 0;
     this.scene.opponents.forEach((opponent, index) => {
       const base = layout.seats[index];
@@ -369,7 +435,7 @@ export class TableRenderer {
       const targetHover = this.hoverKey === `seat:${opponent.id}`;
       const hit = this.effect?.meta.targetPlayerId === opponent.id &&
         ['attack', 'favor', 'play'].includes(this.effect.meta.effect) ? this.effect.progress : 0;
-      const recoil = Math.max(0, 1 - Math.abs(hit - .56) * 10);
+      const recoil = this.still ? 0 : Math.max(0, 1 - Math.abs(hit - .56) * 10);
       const seat = { x: base.x + recoil * 10 * Math.sin(hit * 140), y: base.y - recoil * 5 };
       if (opponent.current && opponent.alive) {
         const glow = ctx.createRadialGradient(seat.x, seat.y, 18, seat.x, seat.y, 66);
@@ -378,9 +444,8 @@ export class TableRenderer {
         box(ctx, seat.x - 66, seat.y - 66, 132, 132, 66, glow);
       }
       // 选目标阶段：可选对手保持全亮并加瞄准环，其余座位压暗，避免误点。
-      ctx.globalAlpha = opponent.alive ? (targeting && !targetable ? 0.5 : 1) : 0.55;
-      drawSprite(ctx, this.atlas, opponent.avatarIndex, seat.x, seat.y, 74, 37, opponent.current ? PALETTE.gold : PALETTE.white);
       ctx.globalAlpha = targeting && !targetable ? 0.5 : 1;
+      this.portrait(opponent.id, opponent.alive, opponent.avatarIndex, seat.x, seat.y, 74, opponent.current);
       if (recoil && this.settings.flash) box(ctx, seat.x - 36, seat.y - 36, 72, 72, 36, 'rgba(255,50,80,.45)');
 
       const plateY = seat.y + 28;
@@ -410,17 +475,8 @@ export class TableRenderer {
         ctx.stroke();
       }
       if (targetable) {
-        const pulse = 0.5 + 0.5 * Math.sin(now / 220);
-        ctx.save();
-        ctx.setLineDash([8, 6]);
-        ctx.lineDashOffset = -now / 60;
-        ctx.beginPath();
-        ctx.arc(seat.x, seat.y, 46 + 3 * pulse, 0, Math.PI * 2);
-        ctx.strokeStyle = PALETTE.gold;
-        ctx.globalAlpha = (targetHover ? 1 : 0.78 + 0.22 * pulse);
-        ctx.lineWidth = targetHover ? 5 : 3;
-        ctx.stroke();
-        ctx.restore();
+        const pulse = this.still ? 0 : Math.sin(now * Math.PI / 600);
+        paintReticle(ctx, seat.x, seat.y, targetHover ? 1 : pulse);
         box(ctx, seat.x - 48, plateY + 34, 96, 24, 12, targetHover ? PALETTE.gold : 'rgba(13,24,50,.92)', PALETTE.gold, 1.5);
         text(ctx, '选为目标', seat.x, plateY + 46, 13, targetHover ? PALETTE.ink : PALETTE.gold, 84);
         this.regions.push({ kind: 'seat', id: opponent.id, x: seat.x - 64, y: seat.y - 58, w: 128, h: 144 });
@@ -495,9 +551,7 @@ export class TableRenderer {
       glow.addColorStop(1, 'rgba(255,216,107,0)');
       box(ctx, x - 48, y - 48, 96, 96, 48, glow);
     }
-    ctx.globalAlpha = scene.me.alive ? 1 : 0.55;
-    drawSprite(ctx, this.atlas, avatarForSeat(scene.me.seat), x, y, 43, 21, scene.me.alive ? PALETTE.white : PALETTE.plateDeadText);
-    ctx.globalAlpha = 1;
+    this.portrait(scene.me.id, scene.me.alive, avatarForSeat(scene.me.seat), x, y, 43, scene.turn.mine);
     text(ctx, scene.me.name, x + 90, y + 1, 17, PALETTE.white, 126);
     if (scene.me.alive) {
       const safe = scene.me.defuseCount > 0;
@@ -513,6 +567,10 @@ export class TableRenderer {
       text(ctx, '你已被淘汰，正在观战', layout.logicalWidth / 2, layout.handRowY.single - 40, 20, PALETTE.white, 360);
       return;
     }
+    const drag = this.drag;
+    const t = drag?.released === undefined ? 0 : this.still ? 1 : Math.min(1, (performance.now() - drag.released) / 240);
+    if (t === 1) this.drag = undefined;
+    else if (t > 0) this.dirty = true;
     const groups: SceneHandGroup[] = scene.groups;
     const dt = Math.min(.032, Math.max(0, (performance.now() - this.lastDraw) / 1000));
     const dealing = this.effect?.meta.type === 'deal';
@@ -531,10 +589,15 @@ export class TableRenderer {
         const target = rowSlots[index];
         if (!target) return;
         const selected = group.selected > 0;
-        const hovered = scene.turn.canAct && this.hoverKey === group.key;
+        const hovered = scene.turn.canAct && this.hoverKey === group.key && !(drag?.dx || drag?.dy);
         const slot = this.motions.get(group.key) ?? { ...target, vx: 0, vy: 0, vw: 0, sp: 0, hv: 0 };
-        const fraction = group.selected / group.cards.length;
-        const ease = 1 - Math.exp(-dt / .048);
+        const held = drag?.key === group.key && !!(drag.dx || drag.dy);
+        const pull = held ? (1 - t) ** 3 : 0;
+        const dx = held ? drag.dx * pull : 0;
+        const dy = held ? drag.dy * pull : 0;
+        const fraction = Number(selected);
+        if (this.still) Object.assign(slot, target, { vx: 0, vy: 0, vw: 0 });
+        const ease = this.still ? 1 : 1 - Math.exp(-dt / .048);
         slot.sp += (fraction - slot.sp) * ease;
         slot.hv += (Number(hovered) - slot.hv) * ease;
         slot.vw += (260 * (target.w - slot.w) - 18 * slot.vw) * dt;
@@ -547,7 +610,7 @@ export class TableRenderer {
         slot.y += slot.vy * dt;
         this.motions.set(group.key, slot);
         if (Math.abs(slot.vx) + Math.abs(slot.vy) > .5) this.dirty = true;
-        const lift = 22 * slot.sp + 12 * slot.hv;
+        const lift = 14 * Math.max(slot.sp, pull) + 10 * slot.hv * (1 - pull);
         if (dealing) {
           const sprite = spriteIndexOf(group.cards[0]?.cat ?? group.cards[0]?.type ?? '');
           for (const _card of group.cards) this.dealSlots.push({ point: target, sprite });
@@ -558,16 +621,20 @@ export class TableRenderer {
           : group.cards.filter(card => !incoming.some(flying => flying.cardId === card.id)).length;
         ordinal += group.cards.length;
         if (visible <= 0) return;
-        const scale = 1 + .07 * slot.sp + .03 * slot.hv;
+        const scale = 1 + Math.max(.4 * pull, (twoRows || scene.selectedIds.length > 1 ? .16 : .4) * slot.sp, .06 * slot.hv);
+        const tilt = this.still ? 0 : Math.tanh(dx / 75) * Math.PI / 30;
         const card = group.cards[0];
         const key = card ? (card.cat ? card.cat : card.type) : group.key;
-        tiles.push({ order: slot.hv + slot.sp * .6, paint: () => {
+        tiles.push({ order: pull * 4 + slot.hv + slot.sp * .6, paint: () => {
           const p = this.launch && this.effect ? this.effect.progress : 1;
           const dim = Math.min(1, p / .2, (1 - p) / .1);
-          withLocal(ctx, slot.x, slot.y - lift + 12 * dim, 0, () => {
+          withLocal(ctx, slot.x + dx, slot.y + dy - lift + 12 * dim, tilt, () => {
             ctx.globalAlpha = 1 - .45 * dim;
             ctx.scale(scale, scale);
             drawTile(ctx, this.atlas, spriteIndexOf(key), group.shortLabel, 0, 0, slot.w, selected ? PALETTE.gold : PALETTE.white);
+            if (scene.turn.canAct && !selected) {
+              box(ctx, -slot.w * .28, slot.w * .31 + 22, slot.w * .56, 2, 1, PALETTE.gold);
+            }
             if (visible > 1 || selected) {
               box(ctx, slot.w / 2 - 35, -slot.w / 2 - 3, 39, 22, 10, selected ? PALETTE.gold : PALETTE.ink, selected ? PALETTE.gold : PALETTE.white, 2);
               text(ctx, selected ? `${group.selected}/${group.cards.length}` : `×${visible}`, slot.w / 2 - 15, -slot.w / 2 + 9, 14, selected ? PALETTE.ink : PALETTE.white, 35);
@@ -577,9 +644,9 @@ export class TableRenderer {
             kind: 'card',
             id: group.key,
             x: slot.x - slot.w / 2 - 2,
-            y: slot.y - lift - slot.w / 2 - 6,
+            y: slot.y - lift - slot.w * scale / 2 - 6,
             w: slot.w + 4,
-            h: slot.w * 0.8 + 32 + lift,
+            h: (slot.w * .81 + 25) * scale + 7 + lift,
           });
         }});
       });
