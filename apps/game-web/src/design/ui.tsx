@@ -475,6 +475,7 @@ export function Modal({
   onClose,
   sheet,
   narrow,
+  stage,
 }: {
   title: string;
   description?: ReactNode;
@@ -483,6 +484,7 @@ export function Modal({
   onClose?: () => void;
   sheet?: boolean;
   narrow?: boolean;
+  stage?: string;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const descriptionId = useId();
@@ -520,9 +522,9 @@ export function Modal({
   }, []);
 
   return createPortal(
-    <div className={`bc-backdrop${sheet ? ' bc-backdrop--sheet' : ''}`}>
+    <div className={`bc-backdrop${stage ? ' bc-backdrop--stage' : ''}${sheet ? ' bc-backdrop--sheet' : ''}`}>
       <div
-        className={`modal${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
+        className={`modal${stage ? ` bc-game-stage ${stage}` : ''}${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
         ref={dialog}
         tabIndex={-1}
         role="dialog"
@@ -530,7 +532,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
       >
-        <h3>{title}</h3>
+        <h3 className={stage ? 'bc-stage-label' : undefined}>{title}</h3>
         {description ? <div id={descriptionId} className="modal__desc">{description}</div> : null}
         {children}
         {actions ? <div className="modal__actions">{actions}</div> : null}
