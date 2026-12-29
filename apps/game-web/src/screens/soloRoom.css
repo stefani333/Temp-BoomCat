@@ -23,8 +23,6 @@
 }
 .solo-room header .btn { order: -1; }
 .solo-room header h1 { flex: 1; white-space: nowrap; text-align: left; margin-left: 5px; }
-.solo-room header .segmented { padding: 1px;
-}
 .solo-room h1 {
   color: #fff7df;
   font-size: clamp(18px, 4.7dvh, 44px);
@@ -138,6 +136,8 @@
 .solo-tools { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6px; }
 .solo-tools .btn { padding-inline: 2px; }
 @media (orientation: landscape) and (max-height: 450px) {
+  /* 空位提示与三行配置摘要等高，移除最后一只电脑时操作区不跳动。 */
+  .solo-summary > [aria-live] { display: grid; align-content: center; min-height: 52px; }
   .solo-summary { padding: 5px 8px; line-height: 1.2; gap: 5px; }
   .solo-summary small { text-wrap: balance; }
 }
@@ -149,7 +149,7 @@
   }
   .solo-room h1 { font-size: 17px; }
   .solo-room .segmented button { font-size: 13px; }
-  .solo-summary { padding: 3px 8px; gap: 1px; line-height: 1.15; }
+  .solo-summary { padding: 3px 8px; gap: 4px; line-height: 1.15; }
   .solo-summary h2 { font-size: 15px; }
   .solo-summary p { font-size: 12px; }
   .solo-summary small { font-size: 12px; line-height: 1.2; }
@@ -160,7 +160,7 @@
   .solo-room .seat { padding-block: 2px; }
   .solo-room [data-count="5"] .seat:not(.solo-me) { font-size: 13px; }
   .solo-summary .solo-warn { font-size: 13px; }
-  .solo-summary { gap: 4px; }
+  .solo-summary > [aria-live] { min-height: 45px; }
   .solo-room .solo-bot { font-size: 13px; }
   .solo-room header .segmented { width: min(38vw, 236px); }
 }
