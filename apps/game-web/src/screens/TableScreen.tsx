@@ -209,6 +209,8 @@ export function TableScreen({
   const [animating, setAnimating] = useState(false);
   // 限时反制独立响应，普通回合操作等整批效果播放完。
   const canAct = view.canAct && !actionBusy && !animating && !meta?.finishing;
+  const canInspect = myAlive && view.phase === 'playing' && !playStep && !meta?.finishing
+    && !meta?.reconnecting && !actionBusy;
   const offlineIds = meta?.offlinePlayerIds;
   const vote = meta?.vote ?? null;
   const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
@@ -234,7 +236,7 @@ export function TableScreen({
     : classification.kind === 'comboFive' && view.discardPile.length === 0
       ? '弃牌堆为空，无法取回卡牌'
       : '';
-  const selectionStatus = playError || ('error' in classification ? '' : `可打出：${kindText(classification.kind)}`);
+  const selectionStatus = !canAct ? '查看手牌' : playError || ('error' in classification ? '' : `可打出：${kindText(classification.kind)}`);
 
   const onCounterRef = useRef(onCounter);
   onCounterRef.current = onCounter;
@@ -333,7 +335,7 @@ export function TableScreen({
 
   /** 读屏与键盘通道：逐张切换选择，保持与旧逻辑一致。 */
   const toggleCard = (cardId: string) => {
-    if (!canAct) return;
+    if (!canInspect) return;
     setNote('');
     if (selectedIds.includes(cardId)) {
       setSelectedIds(selectedIds.filter(id => id !== cardId));
@@ -351,7 +353,7 @@ export function TableScreen({
    * 长按、Shift 点击或打开「连选」时按追加处理，用来拼五张不同猫咪。
    */
   const pickGroup = (groupIds: string[], mode: 'replace' | 'add') => {
-    if (!canAct || playStep) return;
+    if (!canInspect) return;
     setNote('');
     const groupSelected = groupIds.filter(id => selectedIds.includes(id));
     const next = groupIds.find(id => !selectedIds.includes(id));
@@ -520,6 +522,7 @@ export function TableScreen({
             dealOnMount={meta?.dealOnMount}
             themeId={settings.theme}
             view={view}
+            canInspect={canInspect}
             disabled={!canAct || Boolean(playStep)}
             isSpectator={!myAlive}
             onIntroDone={meta?.onIntroDone}
@@ -606,7 +609,7 @@ export function TableScreen({
           <ul aria-label="我的手牌列表">
             {view.myHand.map(card => (
               <li key={card.id}>
-                <button type="button" onClick={() => toggleCard(card.id)} aria-pressed={selectedIds.includes(card.id)} disabled={!canAct}>
+                <button type="button" onClick={() => toggleCard(card.id)} aria-pressed={selectedIds.includes(card.id)} disabled={!canInspect}>
                   {cardDisplayName(card)}
                   {selectedIds.includes(card.id) ? '（已选择）' : ''}
                 </button>
@@ -651,10 +654,10 @@ export function TableScreen({
           <div className="stage-tip" aria-hidden="true">
             <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!).replace(/（[^）]*）/g, '') + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
             {note ? <span className="stage-tip__warn">{note}</span> : selectedCards.length ? (
-              playError ? <span className="stage-tip__warn">{playError}</span> : selectedCards[0]?.cat
+              canAct && playError ? <span className="stage-tip__warn">{playError}</span> : selectedCards[0]?.cat
                 ? <>两张相同，随机偷一张<br/>三张相同，点名要一张<br/>集齐五种，捡一张弃牌</>
                 : CARD_OVERVIEW.find(card => card.type === selectedCards[0]?.type)?.effect
-            ) : !myAlive ? '观战中' : canAct ? '点一张牌看看效果' : null}
+            ) : !myAlive ? '观战中' : canInspect ? '点一张牌看看效果' : null}
           </div>
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>

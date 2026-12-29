@@ -38,6 +38,7 @@ export interface TableCanvasProps {
   themeId?: number;
   dealOnMount?: boolean;
   disabled?: boolean;
+  canInspect: boolean;
   onDiscard?: () => void;
   insertIndex?: number;
   onRevealPending?: (version: number | null) => void;
@@ -57,6 +58,7 @@ export function TableCanvas({
   additiveSelection = false,
   onDraw,
   disabled = false,
+  canInspect,
   onDiscard,
   onRevealPending,
   insertIndex,
@@ -287,11 +289,11 @@ export function TableCanvas({
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
-    const scene = buildScene(view, { selectedIds, offlinePlayerIds, isSpectator, targetIds });
+    const scene = buildScene(view, { canInspect, selectedIds, offlinePlayerIds, isSpectator, targetIds });
     if (disabled) scene.turn.canAct = false;
     renderer.setScene(scene);
     if (!document.hidden) renderer.renderNow();
-  }, [view, selectedIds, offlinePlayerIds, isSpectator, targetIds, disabled]);
+  }, [view, selectedIds, offlinePlayerIds, isSpectator, targetIds, disabled, canInspect]);
 
   const cancelLongPress = useCallback(() => {
     const press = longPressRef.current;
@@ -330,7 +332,7 @@ export function TableCanvas({
     additiveRef.current = 0;
     cancelLongPress();
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    if (!hit || queueRef.current?.isAnimating) return;
+    if (!hit || (hit.kind !== 'card' && queueRef.current?.isAnimating)) return;
     if (hit.kind === 'seat') {
       onPickTarget?.(hit.id);
       return;
@@ -339,17 +341,17 @@ export function TableCanvas({
       if (view.phase === 'playing') onDiscard?.();
       return;
     }
-    if (disabled || isSpectator || !view.canAct) return;
+    if (isSpectator) return;
     if (hit.kind === 'draw') {
-      if (view.drawPileCount > 0) onDraw();
+      if (!disabled && view.canAct && view.drawPileCount > 0) onDraw();
       return;
     }
-    if (hit.kind !== 'card') return;
+    if (hit.kind !== 'card' || !canInspect) return;
     const group = view.myHand.filter((card) => cardKey(card) === hit.id);
     if (group.length === 0) return;
     audioRef.current?.selectionFeedback();
     onSelectGroup(group.map((card) => card.id), additive || additiveSelection ? 'add' : 'replace');
-  }, [view, onDraw, onSelectGroup, additiveSelection, onPickTarget, disabled, isSpectator, onDiscard, cancelLongPress]);
+  }, [view, onDraw, onSelectGroup, additiveSelection, onPickTarget, disabled, canInspect, isSpectator, onDiscard, cancelLongPress]);
 
   return (
     <div className="bc-canvas">

@@ -98,6 +98,29 @@ describe('牌桌非阻塞响应', () => {
 });
 
 describe('牌桌选牌与选目标', () => {
+  it('等待别人行动时可以查看和收起手牌，但不能出牌或抽牌', () => {
+    const onPlay = vi.fn(() => true);
+    const onDraw = vi.fn(() => true);
+    const view = viewWith({
+      currentPlayerId: GUEST_ID, isMyTurn: false, canAct: false, pending: null,
+      myHand: [{ id: 'skip-1', type: 'skip' }],
+    });
+    render(<TableScreen {...noopHandlers} view={view} onCounter={() => true}
+      onPlay={onPlay} onDraw={onDraw} />);
+    const card = screen.getByRole('button', { name: /跳过/ });
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    for (const name of ['出牌', '抽牌并结束回合']) {
+      const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(onDraw).not.toHaveBeenCalled();
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('非法组合直接禁用出牌按钮并贴出原因', () => {
     const myHand: Card[] = [
       { id: 'cat-1', type: 'cat', cat: 'burger' },

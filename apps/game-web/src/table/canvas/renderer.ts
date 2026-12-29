@@ -81,7 +81,7 @@ export class TableRenderer {
       this.suppressDrop = false;
       this.drag = undefined;
       const hit = this.hitTest(e.offsetX, e.offsetY);
-      if (hit?.kind === 'card' && this.scene.turn.canAct && !this.scene.targets.length) {
+      if (hit?.kind === 'card' && this.scene.canInspect && !this.scene.targets.length) {
         this.drag = { id: e.pointerId, key: hit.id, start: { x: e.clientX, y: e.clientY }, dx: 0, dy: 0 };
       }
       return;
@@ -594,7 +594,7 @@ export class TableRenderer {
         const target = rowSlots[index];
         if (!target) return;
         const selected = group.selected > 0;
-        const hovered = scene.turn.canAct && this.hoverKey === group.key && !(drag?.dx || drag?.dy);
+        const hovered = !!scene.canInspect && this.hoverKey === group.key && !(drag?.dx || drag?.dy);
         const slot = this.motions.get(group.key) ?? { ...target, vx: 0, vy: 0, vw: 0, sp: 0, hv: 0 };
         const held = drag?.key === group.key && !!(drag.dx || drag.dy);
         const pull = held ? (1 - t) ** 3 : 0;

@@ -31,6 +31,7 @@ export interface SceneOpponent {
 
 export interface TableScene {
   phase: GameView['phase'];
+  canInspect?: boolean;
   turn: {
     number: number;
     remaining: number;
@@ -91,6 +92,7 @@ export function buildScene(
   view: GameView,
   options: {
     selectedIds?: readonly string[];
+    canInspect?: boolean;
     offlinePlayerIds?: readonly string[];
     isSpectator?: boolean;
     targetIds?: readonly string[];
@@ -130,6 +132,7 @@ export function buildScene(
 
   return {
     phase: view.phase,
+    canInspect: !spectator && view.phase === "playing" && (options.canInspect ?? true),
     turn: {
       number: view.turnNumber,
       remaining: view.turnsRemaining,
