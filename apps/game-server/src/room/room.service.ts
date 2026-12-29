@@ -69,6 +69,12 @@ interface TransitionOutcome {
  * 所有命令在数据库事务内执行；事务提交成功后才通知实时层。
  */
 export class RoomService {
+  private onClockChange?: (room: RoomView) => void;
+
+  bindTurnClock(listener: (room: RoomView) => void): void {
+    this.onClockChange = listener;
+  }
+
   private observer: RoomObserver | null = null;
 
   constructor(
@@ -172,9 +178,10 @@ export class RoomService {
   }
 
   private notify(outcome: TransitionOutcome, now: number): void {
-    if (!outcome.changed || !this.observer) return;
+    if (!outcome.changed) return;
     const view = toRoomView(outcome.state, now);
-    void this.observer.onRoomTransition({
+    this.onClockChange?.(view);
+    void this.observer?.onRoomTransition({
       room: view,
       events: outcome.events,
       effects: outcome.effects,

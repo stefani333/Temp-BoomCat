@@ -18,6 +18,8 @@ export class SchedulerService {
 
   private timers: NodeJS.Timeout[] = [];
 
+  private turnBusy = false;
+
   private voteBusy = false;
 
   private cleanupBusy = false;
@@ -34,6 +36,11 @@ export class SchedulerService {
       this.multiplayerService.clock,
       this.multiplayerService.rooms
     );
+    this.timers.push(setInterval(() => {
+      if (this.turnBusy) return;
+      this.turnBusy = true;
+      void this.multiplayerService.games.expireTurns().finally(() => { this.turnBusy = false; });
+    }, 200));
     this.timers.push(
       setInterval(() => {
         void this.tickVotes();

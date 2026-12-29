@@ -453,7 +453,7 @@ export class RealtimeService implements RoomObserver, GameObserver {
       this.emitToRoom(channel, 'room.updated', {
         type: 'room.updated',
         roomVersion: input.room.roomVersion,
-        data: { room: input.room },
+        data: { room: input.room, turnClock: this.multiplayerService.games.turns.read(input.room.roomId) },
       });
     }
     if (input.room.vote) {

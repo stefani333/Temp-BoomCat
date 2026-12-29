@@ -1,3 +1,4 @@
+import { TurnClocks, type TurnClock } from './turn-clock';
 import {
   GameEngine,
   GameEngineRestoreError,
@@ -27,6 +28,7 @@ import { generateAuthoritativeSeed } from './seed';
 import type { RoomObserver } from '../room/room.service';
 
 export interface PlayerGameView extends GameView {
+  turnClock?: TurnClock;
   roomVersion: number;
   isSpectator: boolean;
   eliminated: boolean;
@@ -158,7 +160,23 @@ export class GameService {
     private readonly clock: Clock,
     private readonly rooms: RoomService,
     private readonly seedFactory: () => number = generateAuthoritativeSeed
-  ) {}
+  ) {
+    this.turns = new TurnClocks(clock);
+    rooms.bindTurnClock(room => this.turns.roomChanged(room));
+  }
+
+  readonly turns: TurnClocks;
+
+  async expireTurns(): Promise<void> {
+    for (const turn of this.turns.due()) {
+      try {
+        await this.act(turn.playerId, turn.roomId, newId(), turn.stateVersion, { type: 'DRAW_CARD' }, turn);
+      } catch (error) {
+        // 玩家抢先操作、投票、断线均可能使本次任务过期。存储故障留待下轮重试。
+        if (!(error instanceof AppError)) console.error('自动抽牌失败', turn.gameId, turn.turnNumber);
+      }
+    }
+  }
 
   setObserver(observer: GameObserver): void {
     this.observer = observer;
@@ -296,7 +314,8 @@ export class GameService {
     roomId: string,
     reqId: string,
     baseStateVersion: number,
-    rawAction: unknown
+    rawAction: unknown,
+    timeout?: TurnClock
   ): Promise<ActionResultAck> {
     const now = this.now();
     const action = toGameAction(rawAction, guestId);
@@ -343,6 +362,19 @@ export class GameService {
       }
 
       const engine = engineFromRecord(game);
+      const turn = this.turns.read(roomId);
+      const expired = turn && turn.gameId === game.id && turn.stateVersion === game.stateVersion
+        && turn.deadlineAt !== null && turn.deadlineAt <= this.now();
+      if (timeout) {
+        const state = engine.snapshot();
+        if (!expired || timeout.gameId !== game.id || timeout.turnNumber !== state.turnNumber
+          || timeout.deadlineAt !== turn.deadlineAt || state.pending || state.currentPlayerId !== guestId
+          || member.connection !== 'online' || action.type !== 'DRAW_CARD') {
+          throw new AppError('STALE_STATE', '回合计时已更新', { httpStatus: 409 });
+        }
+      } else if (expired && guestId === turn.playerId) {
+        throw new AppError('STALE_STATE', '本回合已超时，正在抽牌', { httpStatus: 409 });
+      }
       const result = engine.apply(action, reqId);
       if (!result.ok) {
         throw new AppError('INVALID_ACTION', result.error ?? '动作不合法', { httpStatus: 400 });
@@ -484,9 +516,11 @@ export class GameService {
     if (!game || game.status !== 'playing') return null;
     const engine = engineFromRecord(game);
     const view = getGameView(engine, guestId);
+    this.turns.update(toRoomView(roomState, this.now()), view);
     return {
       view: {
         ...view,
+        turnClock: this.turns.read(roomId),
         roomVersion: roomState.roomVersion,
         isSpectator: member.isSpectator,
         eliminated: member.eliminated,
@@ -504,7 +538,6 @@ export class GameService {
     stateVersion: number,
     engine: GameEngine
   ): Promise<void> {
-    if (!this.observer) return;
     const views = roomState.players.map(player => {
       const view = getGameView(engine, player.playerId);
       return {
@@ -519,7 +552,10 @@ export class GameService {
         eliminated: player.eliminated,
       };
     });
-    await this.observer.onGameViews({ roomId, gameId, stateVersion, views });
+    if (views[0]) this.turns.update(toRoomView(roomState, this.now()), views[0].view);
+    const turnClock = this.turns.read(roomId);
+    for (const entry of views) Object.assign(entry.view, { turnClock });
+    await this.observer?.onGameViews({ roomId, gameId, stateVersion, views });
   }
 
   private async broadcastEnded(input: {

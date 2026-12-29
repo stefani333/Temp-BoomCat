@@ -201,3 +201,52 @@ describe('定时任务与回收', () => {
     expect(await env.store.findGame(oldGame.id)).toBeNull();
   });
 });
+
+describe('普通回合计时', () => {
+  async function duel() {
+    const env = build();
+    const host = await env.identity.createGuest('甲');
+    const guest = await env.identity.createGuest('乙');
+    const { room } = await env.rooms.create({
+      guestId: host.guestId, nickname: '甲', targetPlayerCount: 2, connectionId: 'a',
+    });
+    await env.rooms.join({ guestId: guest.guestId, nickname: '乙', roomCode: room.roomCode, connectionId: 'b' });
+    const id = room.roomId;
+    await env.rooms.setReady(host.guestId, id, true);
+    await env.rooms.setReady(guest.guestId, id, true);
+    const start = await env.games.startGame(host.guestId, id);
+    return { ...env, id, a: host.guestId, b: guest.guestId, version: start.stateVersion };
+  }
+
+  it('同步不重置时间，截止前不抽牌，重复扫描只提交一次', async () => {
+    const { games, clock, id, a, version } = await duel();
+    clock.advance(29_999);
+    await games.expireTurns();
+    const before = await games.currentView(a, id);
+    expect(before?.stateVersion).toBe(version);
+    expect(before?.view.turnClock?.deadlineAt).toBe(T0 + 30_000);
+    clock.advance(1);
+    await expect(games.act(a, id, 'late', version, { type: 'DRAW_CARD' })).rejects.toMatchObject({ code: 'STALE_STATE' });
+    await games.expireTurns();
+    await games.expireTurns();
+    const after = await games.currentView(a, id);
+    expect(after?.stateVersion).toBe(version + 1);
+    expect(after?.view.drawPileCount).toBe(before!.view.drawPileCount - 1);
+  });
+
+  it('投票和当前玩家断线期间不抽牌，恢复后保留剩余秒数', async () => {
+    const { rooms, games, clock, id, a, b, version } = await duel();
+    clock.advance(12_000);
+    await rooms.startVote(a, id);
+    clock.advance(40_000);
+    await games.expireTurns();
+    await rooms.castVote(b, id, 'reject');
+    expect(games.turns.read(id)?.deadlineAt).toBe(clock.now() + 18_000);
+    await rooms.disconnect(a, 'a');
+    clock.advance(90_000);
+    await games.expireTurns();
+    expect((await games.currentView(a, id))?.stateVersion).toBe(version);
+    await rooms.reconnect(a, 'new');
+    expect(games.turns.read(id)?.deadlineAt).toBe(clock.now() + 18_000);
+  });
+});
