@@ -29,6 +29,21 @@ const counterPending: NonNullable<GameView['pending']> = {
 };
 
 describe('牌桌非阻塞响应', () => {
+  it('看菜单时换回合不打断阅读，保留本人计时，遇到休想则让出操作区', () => {
+    const myHand: Card[] = [{ id: 'nope-1', type: 'nope' }];
+    const props = { ...noopHandlers, onCounter: () => true, meta: { onTurnTimeout: vi.fn() } };
+    const { rerender } = render(
+      <TableScreen {...props} view={viewWith({ myHand, currentPlayerId: GUEST_ID, isMyTurn: false, canAct: false })} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '游戏菜单' }));
+    rerender(<TableScreen {...props} view={viewWith({ myHand, turnNumber: 2, isMyTurn: true, canAct: true })} />);
+    expect(screen.getByRole('button', { name: '完成' })).toBeTruthy();
+    expect(screen.getByText(/你的回合 · [0-9]+秒/)).toBeTruthy();
+    rerender(<TableScreen {...props} view={viewWith({ myHand, pending: counterPending, canAct: false })} />);
+    expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
+    expect(screen.getByRole('group', { name: '是否使用休想' })).toBeTruthy();
+  });
+
   it('手里有休想时弹出牌桌提示条而不是阻塞弹窗，倒计时结束自动放弃', () => {
     vi.useFakeTimers();
     const onCounter = vi.fn(() => true);

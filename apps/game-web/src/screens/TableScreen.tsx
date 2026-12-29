@@ -84,6 +84,8 @@ type PlayStep =
 
 type Overlay = 'none' | 'menu' | 'info' | 'discard' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
+const readingOverlays = new Set<Overlay>(['menu', 'rules', 'info', 'log', 'tracker', 'gallery']);
+
 /** 选牌上限与手牌组合张数保持一致。 */
 const MAX_SELECTION = 5;
 /** 休想非阻塞提示条的自动放弃时限。 */
@@ -304,9 +306,20 @@ export function TableScreen({
     };
   }, [counterKey, hasNope, handledCounter]);
 
+  // 其他玩家的出牌和换回合不打断阅读。需要本人处理的事件优先于菜单。
+  const needsResponse = showNopePrompt || (myAlive && (
+    (pending?.awaiting === 'favorGive' && pending.targetPlayerId === me)
+    || (pending?.sourcePlayerId === me && (
+      pending.awaiting === 'bombDecision' || pending.awaiting === 'bombInsert' || pending.awaiting === 'seeFutureAck'
+    ))
+  ));
+  useEffect(() => {
+    setOverlay(current => readingOverlays.has(current) ? current : 'none');
+  }, [view.currentPlayerId, view.turnNumber, pending?.id]);
+
   useEffect(() => {
     setOverlay('none');
-  }, [view.currentPlayerId, view.turnNumber, pending?.id, meta?.finishing]);
+  }, [view.gameId, myAlive, meta?.finishing, Boolean(vote), needsResponse]);
 
   useEffect(() => {
     if (pending?.awaiting === 'bombInsert') {
@@ -514,6 +527,7 @@ export function TableScreen({
               remote={meta.turnClock} offset={meta.serverOffset ?? 0}
               paused={!!pending || !!vote || !!meta.reconnecting || meta.turnClock?.deadlineAt === null
                 || (!meta.turnClock && (!view.canAct || animating || !view.drawPileCount))}
+              remind={myAlive && view.isMyTurn && readingOverlays.has(overlay)}
               onExpire={meta.onTurnTimeout} />
           )}
           <TableCanvas

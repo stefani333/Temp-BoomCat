@@ -80,3 +80,19 @@
 @media (orientation: portrait) {
   .turn-timer { left: auto; right: 4%; width: 32%; top: 2%; }
 }
+
+.turn-reminder {
+  position: fixed;
+  z-index: 90;
+  top: var(--bc-safe-top);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 14px;
+  border-radius: 0 0 12px 12px;
+  background: #552913;
+  color: #ffe396;
+  font: bold 12px/19px var(--bc-font-body);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.turn-reminder[data-urgent=true] { background: #a7321b; color: white; }
