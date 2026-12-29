@@ -23,6 +23,7 @@ type PlayerCount = 2 | 3 | 4 | 5;
 type RoomConfig = SnapshotConfig;
 
 const ME = 'p1';
+const BOT_NAMES = ['小橘', '奶盖', '芝麻', '豆包', '布丁'];
 
 function newActionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -81,7 +82,7 @@ export function App() {
   );
 
   const createRoom = useCallback(
-    (count: PlayerCount, name: string, seed: number | undefined, startSeat = 1) => {
+    (count: PlayerCount, name: string, seed: number | undefined, startSeat = 1, quickStart = false) => {
       const seat = Math.min(Math.max(1, startSeat), count);
       let resolvedSeed: number;
       try {
@@ -94,6 +95,16 @@ export function App() {
       let engine: GameEngine;
       try {
         engine = GameEngine.createRoom({ targetPlayerCount: count, hostName: name, seed: resolvedSeed });
+        if (quickStart) {
+          const actions: GameAction[] = BOT_NAMES.filter(bot => bot !== name)
+            .slice(0, count - 1)
+            .map(bot => ({ type: 'JOIN_ROOM', isBot: true, name: bot }));
+          actions.push({ type: 'SET_READY', playerId: ME, ready: true }, { type: 'START_GAME', playerId: ME });
+          for (const action of actions) {
+            const result = engine.apply(action, newActionId());
+            if (!result.ok) throw new Error(result.error ?? '无法开始游戏');
+          }
+        }
       } catch (err) {
         showToast(err instanceof Error ? err.message : '无法创建对局');
         return;
@@ -103,7 +114,8 @@ export function App() {
       setStuck(false);
       setBotError('');
       setView(getGameView(engine, ME));
-      navigate('/solo/waiting');
+      setDealing(quickStart);
+      navigate(quickStart ? '/solo/table' : '/solo/waiting');
     },
     [showToast],
   );
@@ -199,7 +211,7 @@ export function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const players = engine.snapshot().players;
-    const name = ['小橘', '奶盖', '芝麻', '豆包', '布丁'].find(n => !players.some(p => p.name === n));
+    const name = BOT_NAMES.find(n => !players.some(p => p.name === n));
     if (!apply({ type: 'JOIN_ROOM', isBot: true, name: name ?? '电脑' })) return;
     const preferredSeat = configRef.current.startSeat;
     const state = engine.snapshot();
@@ -325,7 +337,7 @@ export function App() {
       {route.name === 'home' ? (
         <HomeScreen
           savedGame={savedGame}
-          onCreate={createRoom}
+          onCreate={(count, name, seed) => createRoom(count, name, seed, 1, true)}
           onContinue={continueSaved}
           onForgetSave={forgetSave}
           onJoinCode={code => navigate(`/room/${code}`)}

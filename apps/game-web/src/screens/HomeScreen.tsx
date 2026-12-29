@@ -9,6 +9,7 @@ import {
   RoomCodeInput,
   Segmented,
 } from '../design/ui';
+import { loadNickname, saveNickname } from '../multiplayer/api';
 import { ROOM_CODE_PATTERN } from '../router';
 
 import { GameIcon } from '../game-ui/icons';
@@ -65,41 +66,45 @@ export function HomeScreen({
   const prefs = useSyncExternalStore(visualSettings.subscribe, visualSettings.get);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [count, setCount] = useState<2 | 3 | 4 | 5>(4);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [dialog, setDialog] = useState<'nickname' | 'join' | 'save' | 'delete' | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [name, setName] = useState('我');
+  const [name, setName] = useState(() => {
+    try { return loadNickname(); } catch { return ''; }
+  });
+  const [draft, setDraft] = useState('');
   const [code, setCode] = useState('');
-  const [codeError, setCodeError] = useState('');
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const validCode = ROOM_CODE_PATTERN.test(code);
+  const close = () => setDialog(null);
 
-  const startSolo = () => {
-    onCreate(count, name.trim() || '我', undefined);
-  };
-
-  const join = () => {
-    const normalized = code.trim().toUpperCase();
-    if (!ROOM_CODE_PATTERN.test(normalized)) {
-      setCodeError('请输入六位房间号，且不含 I、O、0、1');
-      return;
-    }
-    setCodeError('');
-    onJoinCode(normalized);
-  };
+  const saveInfo = savedGame && (
+    <small>{savedGame.playerCount} 人 · 第 {savedGame.turnNumber} 回合 · {formatSavedAt(savedGame.savedAt)}</small>
+  );
 
   return (
     <>
       <main className="lobby" data-quiet={prefs.lowFx}>
         <h1><span>BOMB CAT</span>炸弹猫咪</h1>
         <section className="lobby-save" aria-label="游客存档">
-          <div>
-            <strong>游客</strong>
-            {savedGame && <small>
-              {savedGame.playerCount} 人 · 第 {savedGame.turnNumber} 回合 · {formatSavedAt(savedGame.savedAt)}
-            </small>}
-          </div>
+          <button className="lobby-profile" aria-label={`编辑昵称，${name || '游客'}`} onClick={() => {
+            setDraft(name);
+            setDialog('nickname');
+          }}>
+            <img src={golden} alt="" />
+            <strong>{name || '游客'}</strong>
+            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path fill="currentColor" d="M2 18l1-5L15 1l4 4L7 17z"/>
+            </svg>
+          </button>
           {savedGame && <>
-            <button className="honey" onClick={onContinue}>继续上局</button>
-            <button onClick={() => setDeleteOpen(true)}>删除存档</button>
+            <div className="lobby-resume">
+              <button className="honey" onClick={onContinue}>继续上局</button>
+              {saveInfo}
+            </div>
+            <button className="lobby-more" onClick={() => setDialog('save')} aria-label="存档详情">
+              <svg width="24" height="8" fill="currentColor" aria-hidden="true">
+                {[4, 12, 20].map(cx => <circle key={cx} cx={cx} cy="4" r="2.5" />)}
+              </svg>
+            </button>
           </>}
         </section>
 
@@ -112,20 +117,17 @@ export function HomeScreen({
               <span key={type} className="bc-showcase" style={spriteStyle(CARD_SPRITE_INDEX[type])} />
             ))}
           </div>
-          <div className="lobby-line">
-            <h2>单机模式</h2>
-            <button onClick={() => setMoreOpen(true)}>改昵称</button>
-          </div>
+          <h2>单机模式</h2>
           <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
-        </section>
-
-        <nav>
-          <button className="lobby-play honey" onClick={startSolo}>
+          <button className="lobby-play honey" onClick={() => onCreate(count, name || '我', undefined)}>
             <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
               <path d="M4 6Q4 1 9 4L26 14Q29 16 26 18L9 28Q4 31 4 26Z" fill="#fff9df" stroke="#994817" strokeWidth="3"/>
             </svg>
             开始单机
           </button>
+        </section>
+
+        <nav>
           <button onClick={() => setRulesOpen(true)}>
             <GameIcon name="info" />查看规则
           </button>
@@ -151,20 +153,50 @@ export function HomeScreen({
           <button className="lobby-play honey" onClick={onMultiplayer}>
             <GameIcon name="users" size={32} />多人联机
           </button>
+          <button className="lobby-join" onClick={() => {
+            setCode('');
+            setDialog('join');
+          }}>加入房间</button>
         </section>
-          <div className="lobby-join">
-            <RoomCodeInput
-              value={code}
-              onChange={value => {
-                setCode(value);
-                setCodeError('');
-              }}
-              error={codeError}
-              onEnter={join}
-            />
-            <button className="honey" onClick={join} disabled={!code.length}>加入房间</button>
-          </div>
       </main>
+
+      {(dialog === 'join' || dialog === 'nickname') && (
+        <Modal title={dialog === 'join' ? '加入房间' : '编辑昵称'} onClose={close}>
+          <form className="lobby-editor" onSubmit={event => {
+            event.preventDefault();
+            if (dialog === 'join') {
+              if (validCode) onJoinCode(code);
+            } else if (draft.trim()) {
+              setName(draft.trim());
+              try { saveNickname(draft); } catch { /* 禁用本地存储时仍可在本页使用昵称。 */ }
+              close();
+            }
+          }}>
+            {dialog === 'join' ? (
+              <RoomCodeInput value={code} onChange={setCode} />
+            ) : (
+              <Field label="昵称" hint="最多 12 个字符">
+                <input value={draft} maxLength={12} placeholder="请输入昵称"
+                  onChange={event => setDraft(event.target.value)} />
+              </Field>
+            )}
+            <Button variant="muted" onClick={close}>取消</Button>
+            <Button type="submit" variant="primary" disabled={dialog === 'join' ? !validCode : !draft.trim()}>
+              {dialog === 'join' ? '加入房间' : '确认'}
+            </Button>
+          </form>
+        </Modal>
+      )}
+
+      {dialog === 'save' && (
+        <Modal title="存档详情" onClose={close} narrow>
+          {saveInfo}
+          <div className="modal__actions">
+            <Button variant="muted" onClick={close}>返回</Button>
+            <Button variant="danger" onClick={() => setDialog('delete')}>删除存档</Button>
+          </div>
+        </Modal>
+      )}
 
       {settingsOpen && (
         <Modal title="设置" onClose={() => setSettingsOpen(false)} sheet>
@@ -179,35 +211,6 @@ export function HomeScreen({
           </div>
         </Modal>
       )}
-
-      {moreOpen ? (
-        <Modal
-          title="取个昵称"
-          onClose={() => setMoreOpen(false)}
-          sheet
-          actions={
-            <>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setMoreOpen(false);
-                  startSolo();
-                }}
-              >
-                开始游戏
-              </Button>
-              <Button variant="muted" onClick={() => setMoreOpen(false)}>
-                收起
-              </Button>
-            </>
-          }
-        >
-          <Field label="昵称" hint="最多 12 个字符，仅在本局展示">
-            <input value={name} maxLength={12} onChange={event => setName(event.target.value)} />
-          </Field>
-          <p className="panel__note">当前人数：{count} 人。人数在创建后不可修改。</p>
-        </Modal>
-      ) : null}
 
       {rulesOpen ? (
         <Modal title="规则摘要" onClose={() => setRulesOpen(false)} sheet>
@@ -248,10 +251,10 @@ export function HomeScreen({
         </Modal>
       ) : null}
 
-      {deleteOpen ? (
+      {dialog === 'delete' ? (
         <Modal
-          title="删除上局进度"
-          onClose={() => setDeleteOpen(false)}
+          title="确定删除该存档？"
+          onClose={close}
           narrow
           description="只删除本地单机存档，不影响游客会话。删除后就不能继续这局单机游戏了。"
         >
@@ -259,13 +262,13 @@ export function HomeScreen({
             <Button
               variant="danger"
               onClick={() => {
-                setDeleteOpen(false);
+                close();
                 onForgetSave();
               }}
             >
               确认删除
             </Button>
-            <Button variant="muted" onClick={() => setDeleteOpen(false)}>
+            <Button variant="muted" onClick={close}>
               取消
             </Button>
           </div>

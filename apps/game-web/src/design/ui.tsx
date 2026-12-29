@@ -310,8 +310,7 @@ export function RoomCodeInput({
         autoCapitalize="characters"
         spellCheck={false}
         inputMode="text"
-        maxLength={6}
-        placeholder="ABC234"
+        placeholder="请输入6位房间号"
         aria-label="六位房间号"
         aria-invalid={!!error}
         aria-describedby={error ? id + "-error" : undefined}

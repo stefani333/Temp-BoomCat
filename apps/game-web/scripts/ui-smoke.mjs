@@ -1,6 +1,6 @@
 /**
  * 本地 UI 冒烟脚本：用系统 Chrome 的 CDP 接口驱动真实页面。
- * 覆盖：创建房间、添加电脑、准备、指定起始玩家、开始游戏、出牌或抽牌、模拟玩家连续行动。
+ * 覆盖：选择人数、直接开始单机、出牌或抽牌、模拟玩家连续行动。
  * 用法：先启动 `pnpm dev`，再执行 `pnpm --filter @bombcat/game-web ui:smoke`。
  */
 import { spawn } from 'node:child_process';
@@ -265,32 +265,8 @@ try {
   if (!rulesTitle.includes('规则摘要')) throw new Error('规则摘要浮层未打开');
   if (!(await clickText('知道了'))) throw new Error('规则摘要浮层缺少关闭按钮');
   await sleep(300);
-  log('创建房间');
-  if (!(await clickText('开始单机'))) throw new Error('未找到创建房间按钮');
-  await sleep(900);
-
-  log('加入 2 个模拟玩家');
-  if (!(await clickText('添加电脑'))) throw new Error('未找到添加电脑按钮');
-  await sleep(500);
-  if (!(await clickText('添加电脑'))) throw new Error('未找到添加电脑按钮');
-  await sleep(500);
-
-  const roomSelects = await evaluate(`document.querySelectorAll('select').length`);
-  const roomBody = await evaluate(`document.body.innerText`);
-  if (roomSelects !== 0 || roomBody.includes('请指定起始玩家') || roomBody.includes('未指定起始玩家')) {
-    throw new Error('房间页仍存在起始玩家指定入口或提示');
-  }
-
-  log('准备并开始游戏');
-  if (!(await clickText('我准备'))) throw new Error('未找到准备按钮');
-  await sleep(400);
-  const startEnabled = await evaluate(
-    `(() => [...document.querySelectorAll('button')]
-      .some((el) => el.textContent.includes('开始游戏') && !el.disabled))()`,
-  );
-  if (!startEnabled) throw new Error('开始游戏按钮仍不可用');
-  log('开始游戏');
-  await clickText('开始游戏');
+  log('三人单机直接开局');
+  if (!(await clickText('开始单机'))) throw new Error('未找到开始单机按钮');
   await sleep(2200);
 
   let snap = await snapshot();
@@ -489,6 +465,8 @@ try {
   );
   await send('Page.navigate', { url: APP_URL });
   await sleep(1500);
+  if (!(await clickSelector('[aria-label="存档详情"]'))) throw new Error('未找到存档详情');
+  await sleep(300);
   if (!(await clickText('删除存档'))) throw new Error('首页未找到删除存档入口');
   await sleep(400);
   const deleteDialog = await evaluate(`document.querySelector('.modal')?.innerText || ''`);
