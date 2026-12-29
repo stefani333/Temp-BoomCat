@@ -5,7 +5,7 @@ import { Button, Field, Modal, Segmented, spriteStyle } from '../design/ui';
 import { createSecureSeed } from '../seed';
 import { SOLO_COUNTS, type SoloCount } from '../soloSetup';
 import { CARD_SPRITE_INDEX, spriteIndexOf } from '../table/canvas/atlas';
-import { demoTimeline, nextHighlight, type DemoFrame } from './demoTimeline';
+import { demoTimeline, isBombDraw, nextHighlight, type DemoFrame } from './demoTimeline';
 import './demo.css';
 
 const tips: Record<string, string> = {
@@ -16,7 +16,7 @@ const tips: Record<string, string> = {
 
 function DemoTable({ frame }: { frame: DemoFrame }) {
   const { kind, discard, players, winner } = frame;
-  const danger = kind === 'elimination' || (kind === 'bomb' && frame.message.includes('抽到'));
+  const danger = kind === 'elimination' || isBombDraw(frame);
   const face = danger ? CARD_SPRITE_INDEX.bomb : discard && spriteIndexOf(discard.cat ?? discard.type);
   const cardName = danger ? '炸弹猫' : discard ? cardDisplayName(discard).split('（')[0] : '弃牌堆';
   return (
@@ -133,7 +133,7 @@ export function DemoScreen({ onBack }: { onBack: () => void }) {
               <Button variant="primary" onClick={() => setPlaying(!playing)}>{playing ? '暂停' : '播放'}</Button>
               <Button onClick={() => seek(index + 1)}>下一步</Button>
               <Button aria-label={`播放速度 ${speed} 倍`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>{speed}×</Button>
-              <Button onClick={() => seek(nextHighlight(frames, index))}>关键事件</Button>
+              <Button onClick={() => seek(nextHighlight(frames, index))}>跳到关键事件</Button>
               <Button onClick={() => seek(last)}>看结局</Button>
             </>}
             <Button variant="ghost" onClick={() => setDialog('reset')}>重新选择</Button>

@@ -183,7 +183,7 @@
 .demo-controls input { width: 100%; min-width: 44px; height: 44px; accent-color: #ffb531; margin: 0; }
 @media (max-width: 860px) {
   .demo-controls label { font-size: 12px; flex-direction: column; position: relative; gap: 0; }
-  .demo-controls input { position: absolute; bottom: 0; }
+  .demo-controls input { position: absolute; bottom: 0; padding-top: 15px; }
   .demo-controls label { height: 44px; line-height: 14px; }
   .demo-controls .btn { padding: 0 7px; }
 }
