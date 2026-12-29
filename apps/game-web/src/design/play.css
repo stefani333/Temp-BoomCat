@@ -49,3 +49,11 @@
     box-shadow: 0 0 0 3px #e5b577, 0 0 20px #44211380;
   }
 }
+@media (orientation: landscape) and (min-width: 560px) {
+  .table-page .bc-game__head .stage-fullscreen {
+    left: auto;
+    right: calc(2.5% + max(44px, 5cqw) + 8px);
+  }
+}
+.table-page .bc-game__titleline { min-width: 0; }
+.table-page .bc-game__head .bc-btn-row { flex-shrink: 0; }
