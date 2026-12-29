@@ -81,6 +81,14 @@ export function planAnimations(prev: GameView | null, next: GameView): Animation
   if (next.stateVersion <= prev.stateVersion) {
     return { mode: 'duplicate', fromVersion: prev.stateVersion, toVersion: next.stateVersion, events: [] };
   }
+  // 最后一手可能与前一版本合并送达。只补播已确认的终局，不回放缺失的操作。
+  if (next.stateVersion !== prev.stateVersion + 1 && prev.phase === 'playing'
+    && next.phase === 'finished' && next.winnerPlayerId) {
+    return {
+      mode: 'incremental', fromVersion: prev.stateVersion, toVersion: next.stateVersion,
+      events: deriveAnimations(prev, next).filter(event => event.type === 'eliminate' || event.type === 'win'),
+    };
+  }
   if (next.stateVersion !== prev.stateVersion + 1) {
     return { mode: 'resync', fromVersion: prev.stateVersion, toVersion: next.stateVersion, events: [] };
   }
@@ -257,7 +265,9 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
   }
 
   const eliminated = next.players.filter(player => !player.alive && playerById(prev, player.id)?.alive);
-  for (const victim of eliminationOrder(eliminated, serverEvents)) {
+  const duelEnded = next.phase === 'finished' && next.players.length === 2
+    && eliminated.length === 1 && next.winnerPlayerId && eliminated[0]?.id !== next.winnerPlayerId;
+  for (const victim of duelEnded ? eliminated : eliminationOrder(eliminated, serverEvents)) {
     push({
       type: 'eliminate', effect: 'boom', duration: DUR.boom, cues: cuesFor('boom'),
       sourcePlayerId: victim.id, eventSeq: takeSeq('eliminate'),

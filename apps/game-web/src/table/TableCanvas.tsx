@@ -41,6 +41,7 @@ export interface TableCanvasProps {
   onDiscard?: () => void;
   insertIndex?: number;
   onRevealPending?: (version: number | null) => void;
+  onAnimating?: (active: boolean) => void;
   onIntroDone?: () => void;
   isSpectator?: boolean;
   offlinePlayerIds?: readonly string[];
@@ -59,6 +60,7 @@ export function TableCanvas({
   onDiscard,
   onRevealPending,
   insertIndex,
+  onAnimating,
   onIntroDone,
   themeId = 0,
   dealOnMount = false,
@@ -99,9 +101,13 @@ export function TableCanvas({
     };
     const queue = new AnimationQueue({
       balancedPacing: true,
-      onStart: (meta) => audio.startAnimation(meta),
+      onStart: (meta) => {
+        onAnimating?.(true);
+        audio.startAnimation(meta);
+      },
       onComplete: (meta) => {
         finishCue(meta);
+        if (!queue.queuedCount) onAnimating?.(false);
         if (meta.type === 'win') onIntroDone?.();
       },
       onCancel: finishCue,
@@ -133,6 +139,7 @@ export function TableCanvas({
     const hide = () => {
       renderer.stop();
       queue.cancelAll();
+      onAnimating?.(false);
       audio.cancelAll();
       renderer.setEffect(null);
       lastEffectKey.current = null;
@@ -165,6 +172,7 @@ export function TableCanvas({
       renderer.setFrameHook(null);
       renderer.dispose();
       queue.dispose();
+      onAnimating?.(false);
       audio.dispose();
       rendererRef.current = null;
       queueRef.current = null;
@@ -174,7 +182,7 @@ export function TableCanvas({
     };
     // 只在挂载时初始化；themeId 与设置变化通过下面的 effect 应用
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onIntroDone]);
+  }, [onIntroDone, onAnimating]);
 
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
@@ -270,19 +278,23 @@ export function TableCanvas({
       }
     } else {
       queue.cancelAll();
+      onAnimating?.(false);
       audio.cancelAll();
     }
     rendererRef.current?.setEffect(null);
     lastEffectKey.current = null;
+    onAnimating?.(queue.isAnimating);
     if (view.phase === 'finished' && !queue.isAnimating) onIntroDone?.();
-  }, [view, onIntroDone, dealOnMount, insertIndex]);
+  }, [view, onIntroDone, onAnimating, dealOnMount, insertIndex]);
 
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
-    renderer.setScene(buildScene(view, { selectedIds, offlinePlayerIds, isSpectator, targetIds }));
+    const scene = buildScene(view, { selectedIds, offlinePlayerIds, isSpectator, targetIds });
+    if (disabled) scene.turn.canAct = false;
+    renderer.setScene(scene);
     if (!document.hidden) renderer.renderNow();
-  }, [view, selectedIds, offlinePlayerIds, isSpectator, targetIds]);
+  }, [view, selectedIds, offlinePlayerIds, isSpectator, targetIds, disabled]);
 
   const cancelLongPress = useCallback(() => {
     const press = longPressRef.current;
@@ -321,10 +333,7 @@ export function TableCanvas({
     additiveRef.current = 0;
     cancelLongPress();
     const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    if (!hit) {
-      queueRef.current?.skip();
-      return;
-    }
+    if (!hit || queueRef.current?.isAnimating) return;
     if (hit.kind === 'seat') {
       onPickTarget?.(hit.id);
       return;

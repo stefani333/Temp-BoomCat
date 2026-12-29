@@ -386,3 +386,17 @@ describe('AnimMeta 适配层', () => {
     expect(engine.snapshot().stateVersion).toBe(versionBefore);
   });
 });
+
+it.each([1, 2])('两人终局跨 %i 个版本时，胜方先看对手淘汰再看胜利，不重复播放', gap => {
+  const before = readonlyView(createGame(2, 77), HOST);
+  const next = structuredClone(before);
+  next.stateVersion += gap;
+  next.phase = 'finished';
+  next.winnerPlayerId = HOST;
+  next.players[1]!.alive = false;
+  next.players[1]!.handCount = 0;
+  const events = planAnimations(before, next).events;
+  expect(events.map(e => [e.type, e.sourcePlayerId])).toEqual([['eliminate', IDS[1]], ['win', HOST]]);
+  expect(planAnimations(next, next).events).toEqual([]);
+  expect(planAnimations(null, next).events).toEqual([]);
+});

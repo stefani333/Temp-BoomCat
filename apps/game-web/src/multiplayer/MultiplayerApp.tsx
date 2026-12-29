@@ -665,7 +665,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     );
   }
 
-  const finishing = room?.status === 'finished' && view && !introDone && (!ended || finalView);
+  const finishing = room?.status === 'finished' && view && !introDone;
   const result = room?.lastGame ?? ended?.result;
   const offlineMembers = room?.members.filter(member => !member.online && member.playerId !== me) ?? [];
   const vote: VoteSnapshot | null = room?.vote

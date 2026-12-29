@@ -201,7 +201,9 @@ export function TableScreen({
   const roomLabel = meta?.roomCode ?? view.roomId;
   const busy = Boolean(meta?.busy);
   const actionBusy = busy || Boolean(meta?.actionPending || meta?.vote || !myAlive);
-  const canAct = view.canAct && !actionBusy;
+  const [animating, setAnimating] = useState(false);
+  // 限时反制独立响应，普通回合操作等整批效果播放完。
+  const canAct = view.canAct && !actionBusy && !animating && !meta?.finishing;
   const offlineIds = meta?.offlinePlayerIds;
   const vote = meta?.vote ?? null;
   const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
@@ -420,7 +422,7 @@ export function TableScreen({
   };
 
   const handleTarget = (targetPlayerId: string) => {
-    if (!playStep || playStep.phase !== 'target') return;
+    if (!canAct || !playStep || playStep.phase !== 'target') return;
     if (playStep.kind === 'comboThree') {
       setPlayStep({ phase: 'name', targetPlayerId });
       return;
@@ -499,6 +501,7 @@ export function TableScreen({
         <div className="bc-table-stage">
           <TableCanvas
             key={meta?.snapshot}
+            onAnimating={setAnimating}
             onRevealPending={setRevealing}
             insertIndex={insertValid ? insertPosition - 1 : undefined}
             dealOnMount={meta?.dealOnMount}
