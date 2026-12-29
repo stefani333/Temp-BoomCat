@@ -3147,6 +3147,22 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
 /* ============ 23. 竖屏手机牌桌：全屏舞台 + 底部操作坞 ============ */
 
 @media (max-width: 719px) and (orientation: portrait) {
+  body:has(.table-page)::after {
+    content: '请横拿手机开始游戏';
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: radial-gradient(circle, #263d68 0, #080f22 72%);
+    color: #fff2cc;
+    font: 900 24px/1.4 var(--bc-font-display, sans-serif);
+    text-align: center;
+    text-shadow: 0 3px #1b1026;
+    pointer-events: none;
+  }
+
   .app:has(.table-page) {
     padding: 0;
     background: #080f22;
