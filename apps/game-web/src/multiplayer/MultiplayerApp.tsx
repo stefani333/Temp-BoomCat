@@ -256,7 +256,9 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         nicknameRef.current = loadNickname();
         socket = io({
           auth: { token: current.sessionToken },
-          transports: ['websocket', 'polling'],
+          // 先走同源 HTTPS 轮询再升级 WebSocket：部分代理/网络只放行 HTTPS，直接连 WSS 会误报联机不可用。
+          transports: ['polling', 'websocket'],
+          tryAllTransports: true,
           reconnection: true,
           reconnectionDelay: 600,
           reconnectionAttempts: 20,

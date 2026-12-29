@@ -63,6 +63,17 @@ beforeEach(() => {
   resetFakeSocket();
 });
 
+describe('连接传输兼容', () => {
+  it('先走 HTTPS 轮询并允许回退，避免仅放行 HTTPS 的网络误报联机不可用', async () => {
+    seedSession();
+    render(<MultiplayerApp onExit={() => {}} />);
+    await flush();
+    const options = fakeSocket().ioOptions[0] as { transports?: string[]; tryAllTransports?: boolean };
+    expect(options.transports).toEqual(['polling', 'websocket']);
+    expect(options.tryAllTransports).toBe(true);
+  });
+});
+
 describe('开局（room.start）ACK 异常恢复', () => {
   it('场景 3：ACK 延迟超过 8 秒时先同步权威状态并进入对局', async () => {
     const socket = await mountInRoom(makeRoom({ roomVersion: 5 }));
