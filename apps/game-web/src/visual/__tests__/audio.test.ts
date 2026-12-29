@@ -54,17 +54,20 @@ function createHarness(overrides: Partial<AudioSchedulerOptions> = {}) {
 }
 
 describe('音频调度器', () => {
-  it('抽牌使用柔和音源，攻击和落牌保留原音源', () => {
+  it('发牌和抽牌使用柔和音源，攻击和落牌保留原音源', () => {
     const sources: string[] = [];
     const harness = createHarness({
       createAudio: src => ({ play: () => { sources.push(src); } }),
     });
+    harness.scheduler.startAnimation({ ...makeMeta(2, [{ at: 0, sfx: 'deal' }]), effect: 'deal' });
+    harness.advance(0);
     harness.scheduler.startAnimation({ ...makeMeta(0, []), effect: 'draw' });
     harness.advance(0);
     harness.scheduler.startAnimation({ ...makeMeta(1, [{ at: 0.4, sfx: 'tap' }]), effect: 'attack' });
     harness.advance(0);
     harness.advance(400);
     expect(sources).toEqual([
+      expect.stringMatching(/clay\/draw-soft\.wav$/),
       expect.stringMatching(/clay\/draw-soft\.wav$/),
       expect.stringMatching(/sfx\/attack\.mp3$/),
       expect.stringMatching(/sfx\/tap\.mp3$/),

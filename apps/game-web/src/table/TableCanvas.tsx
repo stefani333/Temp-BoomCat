@@ -250,11 +250,14 @@ export function TableCanvas({
     if (plan.mode === 'duplicate') return;
     if (plan.mode === 'initial' && dealOnMount && view.phase === 'playing') {
       const count = view.players.reduce((sum, player) => sum + player.handCount, 0);
+      const duration = 320 + 70 * (count - 1);
+      // A 款纸牌声长 800ms，每 12 张播放一次，避免快速重播截断上一声。
+      const cardsPerCue = 12;
       queue.enqueue([createAnimMeta({
         type: 'deal', effect: 'deal', gameId: view.gameId, stateVersion: view.stateVersion,
-        order: 0, count, duration: 320 + 70 * (count - 1),
-        cues: Array.from({ length: Math.ceil(count / view.players.length) },
-          (_, i) => ({ at: i * view.players.length * 70 / (320 + 70 * (count - 1)), sfx: 'deal' })),
+        order: 0, count, duration,
+        cues: Array.from({ length: Math.ceil(count / cardsPerCue) },
+          (_, i) => ({ at: i * cardsPerCue * 70 / duration, sfx: 'deal' })),
       })]);
     } else if (plan.mode === 'incremental') {
       if (queue.currentMeta?.effect === 'deal') queue.skip();
