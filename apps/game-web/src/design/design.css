@@ -1959,39 +1959,6 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   margin-top: var(--bc-space-4);
 }
 
-/* 对局内弹层沿用 V8 的深蓝舞台面板，页面级表单继续使用原有纸张样式。 */
-.table-page ~ .bc-backdrop .modal,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal {
-  background: #10263b;
-  color: #fff9e9;
-  border-color: #ffd86b;
-  box-shadow: 0 0 0 1px rgba(255, 216, 107, .18), 0 20px 70px rgba(0, 0, 0, .55);
-}
-
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal h3,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal strong {
-  color: #ffd86b;
-}
-
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .modal__desc,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .hint,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .field > span {
-  color: #c2dce5;
-}
-
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .field input,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .future-list li,
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .bomb-choice {
-  background: #19344b;
-  border-color: #507687;
-  color: #fff9e9;
-}
-
-body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
-  border-color: #365364;
-  color: #d7edf2;
-}
-
 .modal__actions .btn {
   flex: 1 1 140px;
 }
@@ -3051,13 +3018,13 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
   .table-page .bc-pending { left: 79%; bottom: 35%; width: 20%; }
 }
 
-/* V8 牌桌与音乐面板 */
+/* 牌桌与音乐面板 */
 .bc-backdrop:has(.ambience) { backdrop-filter: none; background: #05051bbc; }
 .modal:has(.ambience) {
   position: relative; width: min(1160px, 100%); padding: 24px clamp(18px, 3vw, 44px);
-  background: #10263b; color: #fff9e9; text-align: center; border: 2px solid #ffd86b; border-radius: 34px;
+  text-align: center; border-radius: 34px;
 }
-.modal:has(.ambience) h3 { color: #ffd86b; font-size: clamp(20px, 3vw, 28px); margin-bottom: 20px; }
+.modal:has(.ambience) h3 { font-size: clamp(20px, 3vw, 28px); margin-bottom: 20px; }
 .ambience { gap: 16px; font-weight: 700; }
 .ambience button {
   padding: 8px 14px; border-radius: 14px; border: 1px solid #8fdac3; background: #18534f;

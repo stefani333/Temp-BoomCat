@@ -1,5 +1,5 @@
 .choice-stage {
-  --ink: #21130f;
+  --ink: #48220e;
   --cream: #fff3da;
   --gold: #ffca42;
   display: flex;
@@ -181,10 +181,10 @@
 }
 
 .choice-stage {
-  background: radial-gradient(ellipse at 50% 48%, #66395496, #170e24ee 76%);
+  background: radial-gradient(ellipse at 50% 48%, #966438a8, #351f13ed 76%);
 }
 .choice-preview {
-  background: radial-gradient(ellipse closest-side, #6f54dc77, transparent);
+  background: radial-gradient(ellipse closest-side, #ffbf5277, transparent);
 }
 .choice-panel .choice-face {
   animation: choice-reveal .32s cubic-bezier(.2,.85,.35,1.24) backwards;

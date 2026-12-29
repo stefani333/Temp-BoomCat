@@ -1,0 +1,71 @@
+/* Portal 弹层独立继承纸面语义色。拆弹、选牌与弃牌扇保留全屏舞台。 */
+body .bc-backdrop:not(.bc-backdrop--stage) { background: #36190599; }
+.bc-backdrop .modal.clay {
+  background: var(--clay-face);
+  border-color: var(--clay-rim);
+  box-shadow: var(--clay-lift), 0 20px 60px #35120155;
+}
+.modal.clay h3 { color: var(--clay-cocoa); font-weight: 900; }
+.modal.clay .modal__actions { gap: 12px; }
+.clay .bc-menu:not(.ambience), .modal.clay .bc-ds__stack { gap: 12px; }
+.clay :is(.table-guide,.table-tracker,.ambience-tools,.ambience-fx) button,
+.clay .ambience-audio > button, .clay .ambience-done, .clay .bc-menu__item {
+  color: var(--clay-cocoa);
+  border: 1px solid var(--clay-rim);
+  background: var(--clay-cream);
+  box-shadow: var(--clay-lip);
+  border-radius: 18px;
+}
+.clay :is(.table-guide,.table-tracker,.ambience,.effect-gallery) button:is([aria-pressed=true],.done,.ambience-done):not(.ambience-themes button,.ambience-level button) {
+  background: var(--clay-honey);
+  color: var(--clay-cocoa);
+}
+.clay .ambience-tools { border-color: var(--bc-line); gap: 12px 8px; }
+.clay .ambience-fx { gap: 6px; }
+.clay .ambience-tools .bc-menu__item--danger { background: #ffe0ce; color: var(--bc-danger); }
+.clay .ambience-themes button {
+  color: #fff8de;
+  border: 3px solid #a76b35;
+  text-shadow: 0 1px 3px #241307, 0 0 6px #241307;
+  box-shadow: 0 3px #743f20;
+}
+.clay .ambience-themes button[aria-pressed=true] {
+  border-color: #ffe070;
+  box-shadow: 0 0 0 3px #994715, inset 0 0 0 2px #fff7bb;
+}
+.clay .ambience-level button:not(.lit) { background: #dfbc88; color: var(--clay-cocoa); }
+.clay .ambience-level button.lit { background: var(--clay-honey); }
+.clay .ambience-level button[aria-pressed=true] { outline: 2px solid var(--clay-rim); }
+.clay .ambience-level button { min-width: 0; }
+.clay .ambience-level output { min-width: 42px; }
+.modal.clay button:enabled:hover { filter: brightness(1.06); }
+.modal.clay button:enabled:active { transform: translateY(2px); box-shadow: var(--bc-shadow-inset); }
+.modal.clay button:disabled { filter: saturate(.35); cursor: not-allowed; }
+.clay.banner { border-radius: 16px; box-shadow: 0 3px 8px #48190024; }
+.app .toast {
+  background: #60301af5;
+  border: 2px solid #ffda94;
+  box-shadow: 0 5px 14px #461b074d;
+  color: #fff6e1;
+}
+.clay .bc-spinner { border-color: #e7bd83; border-top-color: #9b4717; }
+.clay .bc-loading::before {
+  content: '';
+  width: 52px;
+  aspect-ratio: 1;
+  background: var(--clay-cat) center / contain no-repeat;
+}
+:root[data-low-fx] :is(.bc-backdrop,.modal,.toast,.bc-spinner,.bc-skeleton,.clay .btn,.lobby button) {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clay button, .table-page button { transition: none; }
+}
+@media (max-width: 680px) {
+  .modal.clay:has(.ambience) { max-height: 100%; padding: 14px 12px 20px; }
+  .modal.clay:has(.ambience) h3 { margin-bottom: 10px; }
+  .clay .ambience-themes button { padding-block: 7px; gap: 2px; }
+  .clay .ambience-themes .bc-avatar { width: 54px; height: 54px; }
+  .clay .ambience-level { min-width: 0; }
+}

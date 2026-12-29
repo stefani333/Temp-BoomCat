@@ -295,7 +295,7 @@ export function App() {
     <div className="app">
       {botError ? (
         <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
-          <div className="banner banner--error" role="alert">
+          <div className="clay banner banner--error" role="alert">
             <span>{botError}。对局已暂停，进度已保存。</span>
             <div className="banner__actions">
               <button

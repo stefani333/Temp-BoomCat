@@ -1,5 +1,5 @@
 .fuse-scene {
-  --ink: #190f20;
+  --ink: #3c1b0f;
   --gold: #ffd354;
   position: relative;
   min-height: 100%;
@@ -18,7 +18,7 @@
   background:
     radial-gradient(circle, #fff5bb66 1px, transparent 1.6px) 0 0 / 83px 97px,
     radial-gradient(circle, #bdeaff66 1px, transparent 2px) 13px 47px / 131px 151px,
-    radial-gradient(ellipse at 50% 32%, #216967, #142540 49%, #100e26 95%);
+    radial-gradient(ellipse at 50% 32%, #6c884f, #504329 49%, #311a11 95%);
 }
 .fuse-layout, .fuse-art, .fuse-panel, .fuse-controls, .fuse-actions {
   display: grid;
@@ -66,7 +66,7 @@
 .fuse-panel { font-size: clamp(14px, 3.8vw, 17px); text-shadow: 0 2px var(--ink); }
 .fuse-panel p { margin: 0; line-height: 1.5; }
 .fuse-copy, .fuse-warning {
-  background: #1b0c1bcc;
+  background: #481b10cf;
   border-radius: 14px;
   padding: 10px 14px;
 }
@@ -130,11 +130,11 @@
 .fuse-controls span { text-align: right; }
 .fuse-controls strong { text-align: left; }
 .fuse-controls > :nth-child(n+3) { grid-column: 1 / -1; }
-.fuse-controls p { background: #0e0c21cc; padding: 4px; border-radius: 10px; }
+.fuse-controls p { background: #402414dc; padding: 4px; border-radius: 10px; }
 .fuse-controls input { width: 100%; height: 32px; margin: 0; accent-color: var(--gold); }
 .fuse-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px 4px; }
 .fuse-grid button {
-  background: #334974;
+  background: #694529;
   color: #fff2d2;
   border-radius: 12px;
   padding: 0;

@@ -13,6 +13,7 @@ function themeMeta() {
 
 beforeEach(() => {
   document.documentElement.removeAttribute(GAME_THEME_ATTRIBUTE);
+  document.documentElement.removeAttribute('data-low-fx');
   document.head.innerHTML = '<meta name="theme-color" content="#080f22" />';
 });
 
@@ -62,6 +63,16 @@ describe('Game UI 主题同步', () => {
     const stop = initGameTheme(reloaded, document);
     expect(document.documentElement.getAttribute(GAME_THEME_ATTRIBUTE)).toBe('3');
     expect(themeMeta().content).toBe('#0a1d35');
+    stop();
+  });
+
+  it('页面和弹层跟随已有低特效偏好，不改变主题', () => {
+    const store = createVisualSettingsStore({ lowFx: true, flash: true, theme: 2 });
+    const stop = initGameTheme(store, document);
+    expect(document.documentElement.hasAttribute('data-low-fx')).toBe(true);
+    store.update({ lowFx: false });
+    expect(document.documentElement.hasAttribute('data-low-fx')).toBe(false);
+    expect(document.documentElement.getAttribute(GAME_THEME_ATTRIBUTE)).toBe('2');
     stop();
   });
 

@@ -1,11 +1,11 @@
 .discard-scene {
-  --ink: #1c1026;
+  --ink: #462410;
   --card: min(20vw, 13dvh, 140px);
 
   display: grid;
   place-items: center;
   grid-template-columns: minmax(0, 1fr);
-  background: radial-gradient(ellipse at center, #175851e8, #091427f7 75%);
+  background: radial-gradient(ellipse at center, #577146ee, #382316fa 75%);
 }
 .discard-scene .choice-close {
   position: fixed;

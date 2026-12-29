@@ -428,7 +428,7 @@ export function Banner({
   role?: 'status' | 'alert';
 }) {
   return (
-    <div className={`banner banner--${tone}`} role={role}>
+    <div className={`clay banner banner--${tone}`} role={role}>
       <span>{children}</span>
       {actions ? <div className="banner__actions">{actions}</div> : null}
     </div>
@@ -524,7 +524,7 @@ export function Modal({
   return createPortal(
     <div className={`bc-backdrop${stage ? ' bc-backdrop--stage' : ''}${sheet ? ' bc-backdrop--sheet' : ''}`}>
       <div
-        className={`modal${stage ? ` bc-game-stage ${stage}` : ''}${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
+        className={`modal${stage ? ` bc-game-stage ${stage}` : ' clay'}${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
         ref={dialog}
         tabIndex={-1}
         role="dialog"
