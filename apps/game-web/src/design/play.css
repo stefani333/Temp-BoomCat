@@ -57,3 +57,26 @@
 }
 .table-page .bc-game__titleline { min-width: 0; }
 .table-page .bc-game__head .bc-btn-row { flex-shrink: 0; }
+.turn-timer {
+  position: absolute;
+  top: 3%;
+  left: 26%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: clamp(92px, 15%, 190px);
+  padding: 4px 8px;
+  border-radius: 16px;
+  background: #452615ec;
+  color: #fff2cd;
+  font: bold clamp(12px, 1.2vw, 16px) / 1.3 var(--bc-font-body);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.turn-timer span { flex: 1; background: #876147; border-radius: 5px; }
+.turn-timer i { display: block; height: 7px; background: var(--clay-honey); border-radius: inherit; }
+.turn-timer[data-urgent=true] i { background: #ff8c67; }
+@media (orientation: portrait) {
+  .turn-timer { left: auto; right: 4%; width: 32%; top: 2%; }
+}

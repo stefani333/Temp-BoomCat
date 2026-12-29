@@ -1,3 +1,5 @@
+import { TurnTimer } from '../table/TurnTimer';
+import type { TurnClock } from '../multiplayer/types';
 import { FullscreenButton } from "../table/FullscreenButton";
 import { BombStage, TouchPile } from './BombStage';
 import { DiscardFan } from './DiscardFan';
@@ -45,6 +47,8 @@ export interface TableMeta {
   dealOnMount?: boolean;
   onIntroDone?: () => void;
   serverOffset?: number;
+  turnClock?: TurnClock;
+  onTurnTimeout?: () => void;
   vote?: VoteSnapshot | null;
   offlinePlayerIds?: string[];
   inviteAllowed?: boolean;
@@ -501,6 +505,13 @@ export function TableScreen({
         </div>
 
         <div className="bc-table-stage">
+          {view.phase === 'playing' && (meta?.turnClock || (meta?.onTurnTimeout && view.isMyTurn)) && (
+            <TurnTimer key={view.gameId + ':' + view.turnNumber}
+              remote={meta.turnClock} offset={meta.serverOffset ?? 0}
+              paused={!!pending || !!vote || !!meta.reconnecting || meta.turnClock?.deadlineAt === null
+                || (!meta.turnClock && (!view.canAct || animating || !view.drawPileCount))}
+              onExpire={meta.onTurnTimeout} />
+          )}
           <TableCanvas
             key={meta?.snapshot}
             onAnimating={setAnimating}

@@ -283,6 +283,12 @@ export function App() {
     : null;
 
   const soloMeta = {
+    onTurnTimeout: () => {
+      const current = engineRef.current?.snapshot();
+      if (!current || current.gameId !== view?.gameId || current.stateVersion !== view.stateVersion
+        || current.currentPlayerId !== ME || current.pending || !view.canAct) return;
+      if (apply({ type: 'DRAW_CARD', playerId: ME })) showToast('回合超时，已自动抽牌');
+    },
     roomCode: view?.roomId,
     leaveLabel: '退出对局',
     dealOnMount: dealing,

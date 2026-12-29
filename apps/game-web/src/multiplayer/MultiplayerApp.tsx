@@ -71,6 +71,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [connected, setConnected] = useState(false);
+  const [turnClock, setTurnClock] = useState<MultiplayerGameView['turnClock']>();
   const [serverOffset, setServerOffset] = useState(0);
   // 通过邀请链接进入时先展示昵称确认入口，不在后台直接加入房间。
   const [invitePrompt, setInvitePrompt] = useState<string | null>(null);
@@ -84,6 +85,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     viewRef.current = null;
     setSending(false);
     setSyncing(false);
+    setTurnClock(undefined);
     setView(null);
     setEnded(null);
     setFinalView(null);
@@ -119,6 +121,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     if (snapshot) setSnapshot(value => value + 1);
     viewRef.current = next;
     if (next.phase === 'finished') setFinalView(next);
+    setTurnClock(next.turnClock);
     setView(next);
   }, []);
 
@@ -296,11 +299,14 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
           setRoomBoth(null);
           showToast('你在另一个页面打开了游戏，请去那里继续玩');
         });
-        socket.on('room.updated', (payload: { data?: { room?: RoomView } }) => {
+        socket.on('room.updated', (payload: { data?: { room?: RoomView; turnClock?: MultiplayerGameView['turnClock'] } }) => {
           const next = payload?.data?.room;
           if (!next || !next.members.some(member => member.playerId === current.guestId)) return;
           restored = true;
           setRoomBoth(next);
+          const clock = payload.data?.turnClock;
+          if (roomRef.current === next && clock && clock.gameId === viewRef.current?.gameId
+            && clock.stateVersion === viewRef.current.stateVersion) setTurnClock(clock);
         });
         socket.on('room.dissolved', (payload: { data?: { room?: RoomView } }) => {
           if (payload?.data?.room) setRoomBoth(payload.data.room);
@@ -802,6 +808,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
               ownerPlayerId: room.ownerPlayerId,
               reconnecting: !connected,
               serverOffset,
+              turnClock,
               vote,
               offlinePlayerIds: offlineMembers.map(member => member.playerId),
               // 规则 12.6：对局进行中禁止新玩家加入，因此此阶段不提供可用的邀请入口。

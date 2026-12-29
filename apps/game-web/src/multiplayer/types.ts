@@ -83,7 +83,17 @@ export interface GameEndedPayload {
   room: RoomView;
 }
 
+export interface TurnClock {
+  gameId: string;
+  turnNumber: number;
+  playerId: string;
+  stateVersion: number;
+  remainingMs: number;
+  deadlineAt: number | null;
+}
+
 export type MultiplayerGameView = GameView & {
+  turnClock?: TurnClock;
   roomVersion: number;
   isSpectator: boolean;
   eliminated: boolean;
