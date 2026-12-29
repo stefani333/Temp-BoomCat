@@ -1,6 +1,7 @@
 import { EASE, seg } from '../../visual/animation';
 import { PALETTE } from '../../visual/tokens';
 import { box, line, text, drawSprite, withLocal } from './primitives';
+import { avatarForSeat } from './scene';
 import type { EffectEnv } from './effects';
 import type { AnimMeta } from '../../visual/anim/meta';
 
@@ -10,7 +11,7 @@ const { gold, white, ink } = PALETTE;
 export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): void {
   const C = env.ctx;
   const { layout } = env;
-  const scale = Math.min(1, layout.logicalWidth / 850);
+  const scale = Math.min(1, layout.logicalWidth / 730, layout.logicalHeight / 510);
   const left = layout.logicalWidth / 2 - 530 * scale;
   const top = layout.logicalHeight / 2 - 255 * scale;
   C.translate(left, top);
@@ -20,14 +21,68 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
   const sy0 = (layout.drawPile.y - top) / scale;
   const screen = (fill: string | CanvasGradient) =>
     box(C, -left / scale, -top / scale, layout.logicalWidth / scale, layout.logicalHeight / scale, 0, fill);
+  const width = layout.logicalWidth / scale;
+  const height = layout.logicalHeight / scale;
+  const radius = Math.hypot(width, height) / 2;
+  const player = env.scene.opponents.find(op => op.id === meta.sourcePlayerId);
+  const name = player?.name ?? (meta.sourcePlayerId === env.scene.me.id ? env.scene.me.name : '玩家');
+
+  function flames(amount: number) {
+    if (amount <= 0) return;
+    for (let side = 0; side < 4; side++) {
+      const span = side % 2 ? height : width;
+      const edge = -(side % 2 ? width : height) / 2;
+      withLocal(C, 530, 255, side * Math.PI / 2, () => {
+        C.globalAlpha *= amount;
+        C.lineJoin = 'round';
+        for (const depth of [1, 0.58]) {
+          const step = env.lowFx ? 100 : 54;
+          C.beginPath();
+          C.moveTo(-span / 2, edge - 8);
+          for (let x = -span / 2; x < span / 2; x += step) {
+            const wave = Math.sin(x * 0.07 + side + (env.lowFx ? 0 : p * 26));
+            const tip = edge + depth * amount * (74 + wave * 15);
+            if (env.lowFx) C.quadraticCurveTo(x + step / 2, tip, x + step, edge + 22 * depth);
+            else {
+              C.lineTo(x + 18, edge + 32 * depth);
+              C.quadraticCurveTo(x + 35, tip - 28, x + 38 + wave * 14, tip);
+              C.lineTo(x + step, edge + 21 * depth);
+            }
+          }
+          C.lineTo(span / 2 + step, edge - 8);
+          C.closePath();
+          C.fillStyle = depth === 1 ? '#ff7227' : '#ffcf46';
+          C.strokeStyle = '#552034';
+          C.lineWidth = 6;
+          if (depth === 1) C.stroke();
+          C.fill();
+        }
+      });
+    }
+  }
+
+  function bombCard(x: number, y: number, size: number, angle: number, reveal = false) {
+    withLocal(C, x, y, angle, () => {
+      C.shadowBlur = env.lowFx ? 0 : 28;
+      C.shadowColor = reveal ? '#180d0a' : '#ff731c';
+      C.shadowOffsetY = reveal ? 12 : 0;
+      const half = size / 2;
+      box(C, -half, -half, size, size, size * 0.22, ink, reveal ? white : '#ffad37', 7);
+      C.shadowBlur = C.shadowOffsetY = 0;
+      drawSprite(C, env.atlas, 3, 0, 0, size - 5, size * 0.21, reveal ? white : gold);
+    });
+  }
+
   if (meta.effect === 'defuse') {
     const t = Math.min(1, Math.max(0, (p - 0.44) / 0.42)),
       mint = '#79ffdb';
     screen('#050f21ed');
     const g = C.createRadialGradient(530, 231, 0, 530, 231, 320);
-    g.addColorStop(0, t ? '#0eb99991' : '#c63a5c91');
+    g.addColorStop(0, 'rgba(14,185,153,' + t * 0.65 + ')');
     g.addColorStop(1, '#06122a00');
     screen(g);
+    screen('rgba(128,42,22,' + (1 - t) * 0.4 + ')');
+    flames(1 - EASE.outCubic(t));
     const ring = (x: number, y: number, r: number, col: string, w: number) => {
       C.beginPath();
       C.arc(x, y, r, 0, Math.PI * 2);
@@ -77,36 +132,38 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
     });
     C.restore();
     if (t) {
-      // 1) converging rays: flames sucked back into the card
-      C.save();
-      for (let i = 0; i < 18; i++) {
-        const a = (i * Math.PI) / 9 + 0.35,
-          r0 = 178 - 116 * EASE.inCubic(t);
-        C.globalAlpha = 0.72 * (1 - t * 0.35);
-        line(
-          C,
-          530 + Math.cos(a) * r0,
-          226 + Math.sin(a) * r0,
-          530 + Math.cos(a) * (r0 + 24),
-          226 + Math.sin(a) * (r0 + 24),
-          i % 2 ? mint : gold,
-          4,
-        );
+      if (t < 1) {
+        // 1) converging rays: flames sucked back into the card
+        C.save();
+        for (let i = 0; i < 18; i++) {
+          const a = (i * Math.PI) / 9 + 0.35,
+            r0 = 178 - 116 * EASE.inCubic(t);
+          C.globalAlpha = 0.72 * (1 - t * 0.35);
+          line(
+            C,
+            530 + Math.cos(a) * r0,
+            226 + Math.sin(a) * r0,
+            530 + Math.cos(a) * (r0 + 24),
+            226 + Math.sin(a) * (r0 + 24),
+            i % 2 ? mint : gold,
+            4,
+          );
+        }
+        C.restore();
+        // 2) scan line sweeping the card face
+        const sy = 140 + 162 * EASE.inOutCubic(t);
+        C.save();
+        const sg = C.createLinearGradient(0, sy - 16, 0, sy + 3);
+        sg.addColorStop(0, '#ffffff00');
+        sg.addColorStop(1, '#ffffffcc');
+        C.fillStyle = sg;
+        C.fillRect(444, sy - 16, 172, 19);
+        C.fillStyle = '#ffffff';
+        C.fillRect(444, sy, 172, 3);
+        C.globalAlpha = 0.13 * t;
+        box(C, 447, 143, 166, 166, 30, '#79ffdb');
+        C.restore();
       }
-      C.restore();
-      // 2) scan line sweeping the card face
-      const sy = 140 + 162 * EASE.inOutCubic(t);
-      C.save();
-      const sg = C.createLinearGradient(0, sy - 16, 0, sy + 3);
-      sg.addColorStop(0, '#ffffff00');
-      sg.addColorStop(1, '#ffffffcc');
-      C.fillStyle = sg;
-      C.fillRect(444, sy - 16, 172, 19);
-      C.fillStyle = '#ffffff';
-      C.fillRect(444, sy, 172, 3);
-      C.globalAlpha = 0.13 * t;
-      box(C, 447, 143, 166, 166, 30, '#79ffdb');
-      C.restore();
       // 3) original shock ring + sparks
       C.save();
       C.globalAlpha = 1 - t;
@@ -116,247 +173,144 @@ export function paintBombSequence(p: number, env: EffectEnv, meta: AnimMeta): vo
           line(C, 0, 20 + ((i % 6) * 35 + 120) * t, 0, 37 + ((i % 6) * 35 + 120) * t, i % 2 ? gold : mint, 4),
         );
       C.restore();
-      for (let i = 0; i < (env.lowFx ? 5 : 14); i++)
-        text(
-          C,
-          '✦',
-          530 + Math.cos(i * 2.4) * (120 + t * 120),
-          224 + Math.sin(i * 2.4) * (66 + t * 79),
-          10 + (i % 4) * 5,
-          i % 2 ? gold : mint,
-        );
     }
-    if (t) {
-      const pop = EASE.outBack(seg(t, 0, .24));
-      withLocal(C, 530, 420, -.045, () => {
-        C.scale(.72 + .28 * pop, .72 + .28 * pop);
-        box(C, -190, -42, 380, 84, 42, '#073934', mint, 5);
-        text(C, '拆除成功！', 0, 0, 48, mint, 330);
+    if (t > 0.5) {
+      const pop = EASE.outBack(seg(t, 0.5, 0.92));
+      withLocal(C, 530, 410, -0.035, () => {
+        C.scale(pop, pop);
+        text(C, '拆除成功！', 0, 0, 54, gold, 420, 10);
       });
-    } else text(C, '剪断引线', 530, 426, 37, white, 700, 5);
-  } else if (meta.effect === 'bomb') {
-    // drawn bomb: 0-18% the card is pulled out of the draw pile and flies to the centre
-    if (p < 0.2) {
-      const ft = EASE.outCubic(seg(p, 0, 0.2));
-      const tx = sx0 + (530 - sx0) * ft,
-        ty = sy0 + (214 - sy0) * ft - 26 * Math.sin(ft * Math.PI);
-      for (let i = 2; i >= 1; i--) {
-        const t2 = EASE.outCubic(seg(p - i * 0.022, 0, 0.2));
-        C.save();
-        C.globalAlpha = 0.14 / i;
-        box(C, sx0 + (530 - sx0) * t2 - 40, sy0 + (214 - sy0) * t2 - 40, 80, 80, 20, gold);
-        C.restore();
-      }
-      withLocal(C, tx, ty, (1 - ft) * 0.14, () => {
-        C.shadowColor = '#ff5a3c';
-        C.shadowBlur = 22 * ft;
-        drawSprite(C, env.atlas, 3, 0, 0, 82 + 36 * ft, (82 + 36 * ft) * 0.24, gold);
-        C.shadowBlur = 0;
-      });
+    } else text(C, t ? '引线已剪断' : '剪断引线', 530, 410, 37, white, 540, 6);
+    return;
+  }
+
+  if (meta.effect === 'bomb') {
+    const fly = EASE.outCubic(seg(p, 0, 0.32));
+    const rise = EASE.outBack(seg(p, 0.12, 0.5));
+    withLocal(C, 530, 255, 0, () => {
+      C.scale(1.45, 1);
+      C.globalAlpha *= fly;
+      const shade = C.createRadialGradient(0, 0, 78, 0, 0, 300);
+      shade.addColorStop(0, '#28160c33');
+      shade.addColorStop(1, 'rgba(40,22,12,0.78)');
+      box(C, -width / 2, -height / 2, width, height, 0, shade);
+    });
+    const ax = (origin.x - left) / scale;
+    const ay = (origin.y - top) / scale;
+    if (player || meta.sourcePlayerId === env.scene.me.id) {
+      const d = 56 + 45 * rise;
+      drawSprite(C, env.atlas, player?.avatarIndex ?? avatarForSeat(env.scene.me.seat),
+        ax + (530 - ax) * fly, ay + (86 - ay) * fly, d, d / 2, gold);
     }
-    // 0-25%: dread beat — dark-red vignette, bomb card pops in, jitter
-    const rise = EASE.outBack(seg(p, 0.17, 0.22));
-    const vig = 0.55 * EASE.outCubic(seg(p, 0, 0.2)) * (1 - seg(p, 0.55, 0.95));
-    if (vig > 0.002) {
-      const g = C.createRadialGradient(530, 255, 90, 530, 255, 560);
-      g.addColorStop(0, 'rgba(120,0,10,0)');
-      g.addColorStop(0.55, 'rgba(120,0,10,' + (vig * 0.55).toFixed(3) + ')');
-      g.addColorStop(1, 'rgba(90,0,8,' + vig.toFixed(3) + ')');
-      screen(g);
-    }
-    const shake = seg(p, 0.02, 0.25) * (1 - seg(p, 0.25, 0.32));
-    const jx = shake * 2.4 * Math.sin(p * 260),
-      jy = shake * 1.6 * Math.cos(p * 197);
-    if (p >= 0.17 && p < 0.34) {
-      const sz = 118 + 72 * rise + 5 * Math.sin(p * 90) * shake;
-      withLocal(C, 530 + jx, 214 + jy, 0.03 * Math.sin(p * 150) * shake, () => {
-        C.shadowColor = '#ff5a3c';
-        C.shadowBlur = 28 * seg(p, 0, 0.25);
-        drawSprite(C, env.atlas, 3, 0, 0, sz, sz * 0.24, gold);
-        C.shadowBlur = 0;
-      });
-    }
-    // 25-32%: white flash (~110ms)
-    if (env.flash) {
-      const fl = p < 0.25 ? 0 : p < 0.285 ? seg(p, 0.25, 0.285) : 1 - seg(p, 0.285, 0.32);
-      if (fl > 0.002) screen('rgba(255,244,225,' + (0.88 * fl).toFixed(3) + ')');
-    }
-    // 32-100%: explosion rays + bomb pop + decaying shake
-    if (p >= 0.32) {
-      const q = seg(p, 0.32, 1);
-      const dec = 1 - seg(p, 0.32, 0.52);
-      const ox = 10 * dec * Math.sin(p * 190),
-        oy = 7 * dec * Math.cos(p * 230);
-      const rayA = (0.5 - 0.36 * seg(p, 0.6, 1)) * (1 - seg(p, 0.86, 1)) * (env.lowFx ? 0.38 : 1);
-      C.save();
-      C.translate(ox, oy);
-      for (let i = 0; i < (env.lowFx ? 10 : 22); i++)
-        withLocal(C, 530, 255, i * 0.286 + q * 2.2, () => {
-          C.fillStyle = 'rgba(255,207,69,' + rayA.toFixed(3) + ')';
-          C.beginPath();
-          C.moveTo(0, 0);
-          C.lineTo(640, 40);
-          C.lineTo(640, 112);
-          C.fill();
+    bombCard(sx0 + (350 - sx0) * fly, sy0 + (284 - sy0) * fly - 42 * Math.sin(Math.PI * fly),
+      142 + 96 * rise, -0.052 * fly, true);
+    const lines = [name + ' 抽到了', '炸弹猫！'];
+    lines.forEach((label, row) => {
+      const chars = Array.from(label);
+      const size = Math.min(row ? 76 : 44, 365 / chars.length);
+      chars.forEach((char, i) => {
+        const start = 0.26 + row * 0.24 + i / chars.length * 0.21;
+        const t = seg(p, start, start + 0.13);
+        if (!t) return;
+        withLocal(C, 834 - (chars.length - i - 0.5) * size, 235 + row * 85, 0, () => {
+          C.globalAlpha *= t;
+          text(C, char, 0, 24 * (1 - EASE.outBack(t)), size, row ? gold : white, size, Math.min(10, size / 6));
         });
-      const ringT = seg(p, 0.32, 0.56);
-      if (ringT < 1) {
-        C.beginPath();
-        C.arc(530, 220, 40 + 300 * EASE.outCubic(ringT), 0, Math.PI * 2);
-        C.strokeStyle = 'rgba(255,225,150,' + (0.8 * (1 - ringT)).toFixed(3) + ')';
-        C.lineWidth = 14 * (1 - ringT) + 1;
-        C.stroke();
-      }
-      const pop = q < 0.25 ? 1 + 0.25 * EASE.outBack(q / 0.25) : 1.25 - 0.08 * seg(q, 0.25, 0.45);
-      C.save();
-      C.globalAlpha = 1 - seg(p, 0.6, 0.86);
-      drawSprite(C, env.atlas, 3, 530, 202, 190 * pop, 46, gold);
-      C.restore();
-      C.restore();
-    }
-    // headline
-    const txtA = seg(p, 0.36, 0.48) * (1 - seg(p, 0.86, 0.98));
-    if (txtA > 0.01) {
-      const ts = 0.7 + 0.3 * EASE.outBack(seg(p, 0.36, 0.5));
-      C.save();
-      C.globalAlpha = txtA;
-      withLocal(C, 530, 330, 0, () => {
-        C.scale(ts, ts);
-        text(C, '炸弹来袭！', 0, 0, 53, gold, 800, 10);
       });
-      C.restore();
-    }
-  } else {
-    if (env.flash) {
-      const fl = p < 0.07 ? (p < 0.035 ? seg(p, 0, 0.035) : 1 - seg(p, 0.035, 0.07)) : 0;
-      if (fl > 0.002) screen('rgba(255,246,228,' + (0.92 * fl).toFixed(3) + ')');
-    }
-    const dec = env.lowFx ? 0 : 1 - seg(p, 0.08, 0.36);
-    const ox = 14 * dec * Math.sin(p * 210),
-      oy = 10 * dec * Math.cos(p * 260);
-    C.save();
-    C.translate(ox, oy);
-    const vg = 0.62 * seg(p, 0.08, 0.2) * (1 - seg(p, 0.78, 1));
-    if (vg > 0.002) {
-      const g = C.createRadialGradient(530, 255, 60, 530, 255, 560);
-      g.addColorStop(0, 'rgba(40,0,8,0)');
-      g.addColorStop(1, 'rgba(110,0,12,' + vg.toFixed(3) + ')');
-      screen(g);
-    }
-    // 8-45%: core burst
-    const core = seg(p, 0.08, 0.3);
-    if (core > 0 && core < 1) {
-      const cr = 40 + 250 * EASE.outCubic(core);
-      C.save();
-      C.globalAlpha = (1 - core) * 0.9;
-      const g2 = C.createRadialGradient(530, 255, 0, 530, 255, cr);
-      g2.addColorStop(0, '#fff6cf');
-      g2.addColorStop(0.4, '#ffb347');
-      g2.addColorStop(1, 'rgba(255,90,40,0)');
-      C.fillStyle = g2;
+    });
+    return;
+  }
+
+  const amber = '#ffd84a';
+  if (p < 0.08) {
+    const r = 42 + 170 * EASE.outCubic(p / 0.08);
+    withLocal(C, 530, 255, 0, () => {
       C.beginPath();
-      C.arc(530, 255, cr, 0, Math.PI * 2);
+      for (let i = 0; i < 24; i++) {
+        const a = i * Math.PI / 12;
+        const length = i % 2 ? r * 0.53 : r;
+        C.lineTo(length * Math.cos(a), length * Math.sin(a));
+      }
+      C.closePath();
+      C.fillStyle = '#ff9e35';
+      C.strokeStyle = amber;
+      C.lineWidth = 10;
+      C.stroke();
       C.fill();
-      C.restore();
+      if (env.flash) box(C, -r / 4, -r / 4, r / 2, r / 2, r / 4, '#fff0ad');
+      for (let i = 0; i < 16; i++)
+        withLocal(C, 0, 0, i * Math.PI / 8, () => line(C, r + 12, 0, r + 80, 0, amber, 5));
+    });
+  } else if (p < 0.3) {
+    const r = 122 + radius * EASE.inOutCubic(seg(p, 0.08, 0.3));
+    C.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const x = 530 + Math.cos(a) * r * 0.55;
+      const y = 255 + Math.sin(a) * r * 0.55;
+      C.moveTo(x + r * 0.6, y);
+      C.arc(x, y, r * 0.6, 0, Math.PI * 2);
     }
-    // 8-45%: 48 deterministic particles (spark / fur / card shard)
-    if (p >= 0.08) {
-      const t = (p - 0.08) * 1.55;
-      let seed = 20240916;
-      const rnd = () => {
-        seed = (seed * 16807) % 2147483647;
-        return seed / 2147483647;
-      };
-      for (let i = 0; i < (env.lowFx ? 16 : 48); i++) {
-        const ang = rnd() * Math.PI * 2,
-          sp = 300 + rnd() * 600,
-          life = 0.55 + rnd() * 0.35;
-        const sz = 5 + rnd() * 7,
-          kind = i % 3,
-          spin = rnd() * 6;
-        if (t > life) continue;
-        const px = 530 + Math.cos(ang) * sp * t,
-          py = 255 + Math.sin(ang) * sp * t + 260 * t * t;
-        C.save();
-        C.globalAlpha = 1 - t / life;
-        if (kind === 0) {
-          C.fillStyle = '#ffd24a';
-          C.beginPath();
-          C.arc(px, py, sz * 0.6, 0, Math.PI * 2);
-          C.fill();
-        } else if (kind === 1)
-          withLocal(C, px, py, spin + t * 6, () =>
-            box(C, -sz, -sz * 0.6, sz * 2, sz * 1.2, sz * 0.4, '#1b1424'),
-          );
-        else
-          withLocal(C, px, py, spin + t * 4, () =>
-            box(C, -sz, -sz * 0.7, sz * 2, sz * 1.4, 3, '#fff3da', '#b89a6a', 1.5),
-          );
-        C.restore();
-      }
-    }
-    C.restore();
-    // the eliminated player's hand tumbles toward the discard pile
-    const count = meta.count;
-    if (count > 0) {
-      for (let i = 0; i < Math.min(count, env.lowFx ? 3 : 8); i++) {
-        const st2 = seg(p, 0.1 + i * 0.025, 0.42 + i * 0.025);
-        if (st2 <= 0 || st2 >= 1) continue;
-        const e2 = EASE.inOutCubic(st2);
-        const sx0 = (origin.x - left) / scale + (((i % 2 ? 1 : -1) * (i + 1)) / 2) * 34,
-          sy0 = (origin.y - top) / scale + (i % 3) * 8;
-        const cx2 = (sx0 + 602) / 2 + 40 * (i % 2 ? 1 : -1),
-          cy2 = Math.min(sy0, 220) - 70;
-        const mt = 1 - e2;
-        const px2 = mt * mt * sx0 + 2 * mt * e2 * cx2 + e2 * e2 * 602;
-        const py2 = mt * mt * sy0 + 2 * mt * e2 * cy2 + e2 * e2 * 220;
-        const dd = 78 - 30 * e2;
-        C.save();
-        C.globalAlpha = Math.min(1, (1 - st2) * 2.2);
-        withLocal(C, px2, py2, (i % 2 ? 1 : -1) * e2 * 0.7, () => {
-          C.shadowColor = '#ffd86b';
-          C.shadowBlur = env.lowFx ? 0 : 12 * (1 - e2);
-          {
-            box(C, -dd / 2, -dd / 2, dd, dd, dd * 0.2, '#673ca7', gold, 2.5);
-            text(C, '✦', 0, 0, dd * 0.42, gold);
-          }
-          C.shadowBlur = 0;
-        });
-        C.restore();
-      }
-      const rt = seg(p, 0.42, 0.62);
-      if (rt > 0 && rt < 1) {
-        C.save();
-        C.globalAlpha = 0.7 * (1 - rt);
+    C.strokeStyle = amber;
+    C.lineWidth = 12;
+    C.stroke();
+    C.fillStyle = '#ff8a1e';
+    C.fill();
+  } else if (p < 0.42) {
+    const t = seg(p, 0.3, 0.42);
+    screen('#bf3023');
+    const count = env.lowFx ? 12 : 24;
+    for (let i = 0; i < count; i++)
+      withLocal(C, 530, 255, i * 2 * Math.PI / count, () => {
         C.beginPath();
-        C.arc(602, 220, 20 + 44 * EASE.outCubic(rt), 0, Math.PI * 2);
-        C.strokeStyle = '#fff6cf';
-        C.lineWidth = 4;
-        C.stroke();
-        C.restore();
-      }
-    }
-    const reveal = seg(p, .36, .55);
-    if (reveal > 0) {
-      C.globalAlpha = reveal * (1 - seg(p, .86, 1));
-      screen('#310e20eb');
-      const bottom = (layout.logicalHeight - top) / scale;
-      const step = env.lowFx ? 90 : 46;
-      for (let x = -left / scale; x < (layout.logicalWidth - left) / scale + step; x += step) {
-        const h = 95 + 43 * Math.sin(x * .09 + (env.lowFx ? 0 : p * 24));
-        withLocal(C, x, bottom, .24, () => {
-          box(C, -step, -h, step * 1.6, h + step, step * .65, '#b92d3e');
-          box(C, -step, -h * .56, step * 1.5, h + step, step * .5, '#ff963e');
-        });
-      }
-      const player = meta.sourcePlayerId === env.scene.me.id ? env.scene.me
-        : env.scene.opponents.find(op => op.id === meta.sourcePlayerId);
-      withLocal(C, 530, 232, -.08, () => {
-        const zoom = 1.35 - .35 * EASE.outBack(reveal);
-        C.scale(zoom, zoom);
-        text(C, '淘汰出局', 0, 0, 86, '#ff634e', 490, 14);
+        C.moveTo(0, 0);
+        C.lineTo(radius, 0);
+        C.lineTo(radius, radius * Math.PI / count);
+        C.fillStyle = '#ff892a';
+        C.fill();
       });
-      if (player) text(C, player.name, 530, 334, 40, gold, 560, 8);
-    }
+    bombCard(530, 255, 144 + 112 * t, 0);
+  } else {
+    const settle = EASE.outBack(seg(p, 0.42, 0.58));
+    const end = seg(p, 0.78, 0.92);
+    C.globalAlpha *= 1 - seg(p, 0.94, 1);
+    screen('#351c12cb');
+    flames(seg(p, 0.42, 0.51) * (1 - end));
+    if (end) screen('rgba(90,60,35,' + end * 0.55 + ')');
+    bombCard(530 - 142 * settle, 255 - 37 * settle, 256 - 50 * settle, -0.1 * settle);
+    withLocal(C, 676, 221, 0.11 * (1 - end), () => {
+      const zoom = settle * (1 + 0.1 * Math.sin(end * Math.PI));
+      C.scale(zoom, zoom);
+      C.lineJoin = 'round';
+      C.beginPath();
+      C.moveTo(-86, -10);
+      C.lineTo(-82, -99);
+      C.lineTo(-33, -61);
+      C.quadraticCurveTo(0, -72, 33, -61);
+      C.lineTo(82, -99);
+      C.lineTo(86, -10);
+      C.bezierCurveTo(130, 117, -130, 117, -86, -10);
+      C.closePath();
+      C.fillStyle = '#191626';
+      C.strokeStyle = white;
+      C.lineWidth = 8;
+      C.fill();
+      C.stroke();
+      for (const side of [-1, 1]) {
+        for (const slope of [-1, 1])
+          line(C, side * 38 - 13, -10 - slope * 13, side * 38 + 13, -10 + slope * 13, white, 8);
+        for (let i = 0; i < (env.lowFx ? 1 : 3); i++) {
+          C.beginPath();
+          C.arc(side * (57 + i * 7), 27 - (i % 2) * 8, 2.5, 0, Math.PI * 2);
+          C.fillStyle = white;
+          C.fill();
+        }
+      }
+      box(C, -36, 26, 72, 24, 10, white);
+      for (let x = -18; x <= 18; x += 18) line(C, x, 26, x, 50, ink, 3);
+    });
+    const row = p < 0.78 ? 0 : 1;
+    const label = meta.params.labels[row] || name + (row ? ' 已被淘汰' : ' 被炸飞了！');
+    text(C, label, 530, 390, row ? 40 : 53, row ? white : gold, 570, 10);
   }
 }
