@@ -96,3 +96,41 @@
   pointer-events: none;
 }
 .turn-reminder[data-urgent=true] { background: #a7321b; color: white; }
+
+/* 矮屏的手牌区放不下三层操作。右手出牌和抽牌，左手管理选择。 */
+@media (orientation: landscape) and (min-width: 560px) {
+  .table-page .bc-promptbar .btn { min-height: 44px; }
+  @container (max-width: 1060px) {
+    .table-page .bc-game .bc-actions button.bc-action {
+      top: auto;
+      bottom: 3%;
+      height: 48px;
+      width: 18.5%;
+      font-size: clamp(12px, 1.85cqw, 16px);
+      line-height: 1.15;
+      border-radius: 14px;
+    }
+    .table-page .bc-game .bc-actions button.bc-action--play { bottom: calc(3% + 56px); }
+    .table-page .bc-game .bc-actions button.bc-action--clear,
+    .table-page .bc-game .bc-pickmode.touch-pick {
+      left: 11.4%;
+      bottom: 2%;
+      width: max(44px, 8.6%);
+      height: 44px;
+      min-height: 44px;
+      padding: 0;
+      font-size: clamp(12px, 1.65cqw, 15px);
+    }
+    .table-page .bc-game .bc-pickmode.touch-pick { left: 1.3%; }
+    .table-page .bc-hand:not(.bc-hand--selecting) .bc-action--clear,
+    .table-page .bc-action--clear .clear-detail { display: none; }
+    .table-page .bc-hand .stage-tip {
+      font-size: max(10px, 1.52cqw);
+      line-height: 1.15;
+      width: 20.7%;
+      left: .4%;
+    }
+    .table-page .bc-hand--selecting .stage-tip { top: 61%; }
+    .table-page .stage-tip strong { font-size: max(12px, 2cqw); margin-bottom: 1px; }
+  }
+}

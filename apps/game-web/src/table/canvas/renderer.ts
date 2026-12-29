@@ -549,7 +549,7 @@ export class TableRenderer {
     const { ctx, layout, scene } = this;
     const portrait = layout.portrait;
     const x = portrait ? 60 : 53;
-    const y = portrait ? layout.handRowY.single - 128 : 301;
+    const y = portrait ? layout.handRowY.single - 128 : 289;
     if (scene.turn.mine && scene.me.alive) {
       const glow = ctx.createRadialGradient(x, y, 20, x, y, 48);
       glow.addColorStop(0, 'rgba(255,216,107,.46)');
@@ -560,8 +560,11 @@ export class TableRenderer {
     text(ctx, scene.me.name, x + 90, y + 1, 17, PALETTE.white, 126);
     if (scene.me.alive) {
       const safe = scene.me.defuseCount > 0;
-      box(ctx, portrait ? 20 : 753, portrait ? 34 : 22, 124, 40, 18, safe ? PALETTE.safeFill : PALETTE.dangerFill, safe ? PALETTE.safeBorder : PALETTE.dangerBorder, 2);
-      text(ctx, safe ? `拆除 × ${scene.me.defuseCount}` : '无拆除牌', (portrait ? 20 : 753) + 62, (portrait ? 34 : 22) + 20, 15, PALETTE.white, 112);
+      // 横屏右上为全屏和规则保留两个 44px 触控位。
+      const badgeX = portrait ? 20 : 692;
+      const badgeY = portrait ? 34 : 18;
+      box(ctx, badgeX, badgeY, 124, 40, 18, safe ? PALETTE.safeFill : PALETTE.dangerFill, safe ? PALETTE.safeBorder : PALETTE.dangerBorder, 2);
+      text(ctx, safe ? `拆除 × ${scene.me.defuseCount}` : '无拆除牌', badgeX + 62, badgeY + 20, 15, PALETTE.white, 112);
     }
   }
 

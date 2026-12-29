@@ -739,6 +739,7 @@ export function TableScreen({
               </Button>
               <Button
                 className="bc-action bc-action--clear"
+                aria-label="清空选择"
                 variant="ghost"
                 onClick={() => {
                   setSelectedIds([]);
@@ -748,7 +749,7 @@ export function TableScreen({
                 }}
                 disabled={selectedCards.length === 0 || busy}
               >
-                清空选择
+                <span>清空<span className="clear-detail">选择</span></span>
               </Button>
             </div>
           ) : null}

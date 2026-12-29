@@ -2,6 +2,7 @@
   --ink: #48220e;
   --cream: #fff3da;
   --gold: #ffca42;
+  padding: var(--bc-safe-top) var(--safe-right) var(--bc-safe-bottom) var(--safe-left);
   display: flex;
   background: radial-gradient(ellipse, #28160c66, #190e09de);
 }
@@ -176,7 +177,10 @@
   .choice-panel .choice-rail { padding-block: 14px; }
   .choice-preview .choice-rail { padding-block: 34px 16px; }
   .choice-panel .choice-face { font-size: 13px; }
-  .choice-ack { padding-block: 5px 9px; font-size: 16px; }
+  .choice-preview {
+    --face: min(28vw, 36dvh, max(80px, 100dvh - var(--bc-safe-top) - var(--bc-safe-bottom) - 218px));
+  }
+  .choice-ack { min-height: 48px; padding-block: 5px 9px; font-size: 16px; }
   .choice-panel header:has(.choice-close) { padding-inline: 58px; }
 }
 
