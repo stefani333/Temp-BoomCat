@@ -18,6 +18,7 @@ export type SfxName =
   | 'iceCream'
   | 'boom'
   | 'burger'
+  | 'deal'
   | 'draw'
   | 'attack'
   | 'favor'

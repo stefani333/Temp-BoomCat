@@ -254,7 +254,7 @@ export function TableCanvas({
         type: 'deal', effect: 'deal', gameId: view.gameId, stateVersion: view.stateVersion,
         order: 0, count, duration: 320 + 70 * (count - 1),
         cues: Array.from({ length: Math.ceil(count / view.players.length) },
-          (_, i) => ({ at: i * view.players.length * 70 / (320 + 70 * (count - 1)), sfx: 'draw' })),
+          (_, i) => ({ at: i * view.players.length * 70 / (320 + 70 * (count - 1)), sfx: 'deal' })),
       })]);
     } else if (plan.mode === 'incremental') {
       if (queue.currentMeta?.effect === 'deal') queue.skip();
