@@ -16,6 +16,7 @@ import path from 'node:path';
 
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP_URL = process.env.APP_URL || 'http://localhost:5200/';
+const landscape = process.env.LANDSCAPE_UI === '1';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function log(...args) {
@@ -109,7 +110,13 @@ class CdpClient {
     await this.send('Page.enable');
     await this.send('Runtime.enable');
     await this.send('Network.enable');
-    if (process.env.MOBILE_UI === '1') {
+    if (landscape) {
+      await this.send('Emulation.setDeviceMetricsOverride', {
+        width: this.label === 'host' ? 640 : 800, height: 360, deviceScaleFactor: 1, mobile: true,
+      });
+      await this.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 48, bottom: 34, left: 48 } });
+      await this.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    } else if (process.env.MOBILE_UI === '1') {
       await this.send('Emulation.setDeviceMetricsOverride', {
         width: 390, height: 844, deviceScaleFactor: 3, mobile: true,
       });
@@ -266,6 +273,27 @@ async function compareResults(round) {
   }
 }
 
+// 重赛多出上一局结果，检查两个客户端的操作区仍在安全区内且未被父面板裁剪。
+async function checkWaitingLayout() {
+  if (!landscape) return;
+  for (const client of [host, guest]) {
+    const problem = await client.evaluate(`(() => {
+      const panel = document.querySelector('.mp-waiting__actions');
+      if (!panel || document.documentElement.scrollHeight > innerHeight) return '等待页溢出或未加载';
+      const bounds = panel.getBoundingClientRect();
+      const actions = panel.querySelectorAll('button');
+      if (!actions.length) return '缺少操作按钮';
+      for (const button of actions) {
+        const r = button.getBoundingClientRect();
+        if (r.width < 44 || r.height < 48 || r.left < 48 || r.right > innerWidth - 48 ||
+            r.top < bounds.top || r.bottom > Math.min(bounds.bottom, innerHeight - 34)) return button.innerText;
+      }
+      return '';
+    })()`);
+    if (problem) throw new Error(`[${client.label}] 横屏等待页布局异常：${problem}`);
+  }
+}
+
 async function drive(page) {
   if (await page.evaluate(`Boolean(document.querySelector('.result-hero'))`)) return 'done';
   const snapshot = await page.evaluate(
@@ -372,6 +400,7 @@ try {
     '房主看到新昵称',
   );
 
+  await checkWaitingLayout();
   log('双方准备并开始');
   await guest.waitEnabled('准备', 10_000, '客人准备按钮可用');
   if (!(await guest.clickExact('准备'))) throw new Error('客人准备按钮不可用');
@@ -416,8 +445,9 @@ try {
   if (!(await guest.clickExact('再来一局'))) throw new Error('客人无法点击再来一局');
   await guest.waitFor(async () => (await guest.text('.topbar__eyebrow')).includes(roomCode), 10_000, '客人回到原房间');
   await host.waitFor(async () => (await host.text('.topbar__eyebrow')).includes(roomCode), 10_000, '房主同步回到原房间');
-  const rematchEyebrow = await host.text('.topbar__eyebrow');
-  if (!/第\s*2\s*局/.test(rematchEyebrow)) throw new Error(`重赛后局数不正确：${rematchEyebrow}`);
+  await checkWaitingLayout();
+  const rematchTitle = await host.text('.mp-waiting__heading .bc-title');
+  if (!/第\s*2\s*局/.test(rematchTitle)) throw new Error(`重赛后局数不正确：${rematchTitle}`);
   if (await host.evaluate(`Boolean(document.querySelector('.hand-zone'))`)) {
     throw new Error('再来一局直接开始了下一局');
   }
