@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Banner, Button, Field, Loading, Modal, OnlineDot, Pill, RoomCodeInput, Segmented } from './ui';
+import { ROOM_CODE_PATTERN, inviteUrl } from '../router';
 import { CatAvatar } from '../components/CatAvatar';
 import type { RoomView } from '../multiplayer/types';
 import './roomViews.css';
@@ -68,7 +69,8 @@ export function LobbyView({
   }, [codeInput]);
 
   const submitJoin = () => {
-    if (codeInput.length !== 6) {
+    if (busy || !connected) return;
+    if (!ROOM_CODE_PATTERN.test(codeInput)) {
       setCodeError('请输入六位合法房间号');
       return;
     }
@@ -101,6 +103,9 @@ export function LobbyView({
           >
             <span className="mp-lobby__nick-label">昵称</span>
             <strong>{displayNickname}</strong>
+            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+              <path fill="currentColor" d="M2 18l1-5L15 1l4 4L7 17z"/>
+            </svg>
           </button>
           <Button size="sm" variant="ghost" onClick={() => setRulesOpen(true)}>
             房间规则
@@ -192,7 +197,7 @@ export function LobbyView({
               variant="accent"
               block
               loading={busy && pendingEntry === 'join'}
-              disabled={busy || !connected || codeInput.length !== 6}
+              disabled={busy || !connected || !ROOM_CODE_PATTERN.test(codeInput)}
               onClick={submitJoin}
             >
               加入房间
@@ -293,15 +298,15 @@ export function WaitingRoomView({
   const notReady = room.members.filter(member => !member.isReady);
   const canStart = isHost && full && notReady.length === 0 && room.status === 'waiting';
   const gameNo = room.lastGame ? room.lastGame.gameNo + 1 : 1;
-  const invite = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}/room/${room.roomCode}`;
+  const invite = inviteUrl(room.roomCode);
   const percent = Math.round((room.members.length / room.targetPlayerCount) * 100);
   const closed = room.status === 'dissolved' || room.status === 'closed';
   const emptySeats = Math.max(0, room.targetPlayerCount - room.members.length);
   const progressText = `${room.members.length}/${room.targetPlayerCount}人 · ${full ? '人数已满' : `还差${emptySeats}人`}`;
   const statusText = !full
-    ? `还差 ${emptySeats} 人，快邀请好友加入`
+    ? '等待玩家加入'
     : notReady.length > 0
-      ? `等待 ${notReady.map(member => member.nickname).join('、')} 准备`
+      ? '等待全员准备'
       : isHost
         ? '全员已准备，可以开始游戏'
         : '全员已准备，等待房主开始游戏';
@@ -326,9 +331,9 @@ export function WaitingRoomView({
     <div className="bc-page clay mp-waiting" style={{ maxWidth: 880 }}>
       <header className="topbar mp-waiting__top">
         <div className="mp-waiting__heading">
-          <p className="topbar__eyebrow">房间号 {room.roomCode} · 第 {gameNo} 局</p>
+          <p className="topbar__eyebrow">房间号 <strong>{room.roomCode}</strong></p>
           <h1 className="bc-title">
-            {closed ? (room.status === 'dissolved' ? '房间已解散' : '房间已关闭') : '等待开局'}
+            {closed ? (room.status === 'dissolved' ? '房间已解散' : '房间已关闭') : `第 ${gameNo} 局 · 等待开局`}
           </h1>
         </div>
         <div className="mp-waiting__top-actions">
@@ -364,12 +369,8 @@ export function WaitingRoomView({
       ) : (
         <div className="mp-waiting__body">
           <section className="panel mp-waiting__info" style={{ marginTop: 'var(--bc-space-3)' }}>
-            <div className="mp-waiting__code">
-              <span>房间号</span>
-              <strong>{room.roomCode}</strong>
-            </div>
-            <div className="bc-invite" style={{ marginTop: 'var(--bc-space-3)' }}>
-              <span className="bc-invite__url">{invite}</span>
+            <h3>邀请好友</h3>
+            <div className="bc-invite">
               <Button size="sm" disabled={copying} onClick={() => void copy(room.roomCode, '房间号')}>
                 复制房间号
               </Button>
@@ -377,7 +378,10 @@ export function WaitingRoomView({
                 复制邀请链接
               </Button>
             </div>
-            <p role="status" className="hint">{copyMessage}</p>
+            <p role="status" className="hint">{copyMessage || '好友可以通过房间号或链接加入'}</p>
+            {copyMessage.startsWith('复制失败') && <input className="mp-invite-fallback" readOnly
+              aria-label="手动复制" value={copyMessage.includes('邀请链接') ? invite : room.roomCode}
+              onFocus={event => event.target.select()} />}
             <div className="bc-progress" aria-hidden="true">
               <div className="bc-progress__bar">
                 <div className="bc-progress__fill" style={{ width: `${percent}%` }} />
@@ -413,12 +417,10 @@ export function WaitingRoomView({
                       <CatAvatar index={member.seat - 1} />
                       <div className="bc-seat-card__name">
                         <strong>{member.nickname}</strong>
-                        <span>座位 {member.seat}</span>
+                        <span>{[member.isHost && '房主', member.playerId === me && '我'].filter(Boolean).join(' · ') || `座位 ${member.seat}`}</span>
                       </div>
                     </div>
                     <div className="bc-seat-card__tags">
-                      {member.isHost ? <Pill tone="host">房主</Pill> : null}
-                      {member.playerId === me ? <Pill tone="me">我</Pill> : null}
                       {member.eliminated ? <Pill tone="out">已淘汰</Pill> : null}
                       {!member.online ? (
                         <Pill tone="offline">离线</Pill>
@@ -449,7 +451,7 @@ export function WaitingRoomView({
                 </article>
               ))}
             </div>
-            <p className="mp-waiting__seat-hint">把邀请链接发给好友，或让好友输入房间号加入</p>
+
           </section>
 
           {room.lastGame ? (

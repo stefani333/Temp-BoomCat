@@ -414,12 +414,11 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       if (!ack.ok && ack.code !== 'TIMEOUT') setEntryError(ack.message ?? '创建房间失败');
       if (handleAck(ack, true)) {
         applyRoomAck(ack);
-        showToast('房间已创建，可复制邀请链接邀请好友');
       }
     } finally {
       setBusy(false);
     }
-  }, [applyRoomAck, emit, handleAck, nickname, showToast, target]);
+  }, [applyRoomAck, emit, handleAck, nickname, target]);
 
   const joinRoom = useCallback(async () => {
     const code = codeInput.trim().toUpperCase();

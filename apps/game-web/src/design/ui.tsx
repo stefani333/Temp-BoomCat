@@ -287,7 +287,9 @@ export function normalizeRoomCode(raw: string): string {
   const trimmed = raw.trim();
   const fromPath = trimmed.match(/\/room\/([A-Za-z0-9]{1,12})(?:[/?#]|$)/i);
   const fromQuery = trimmed.match(/[?&]room=([A-Za-z0-9]{1,12})(?:[&#]|$)/i);
-  const candidate = fromPath?.[1] ?? fromQuery?.[1] ?? trimmed;
+  const linkCode = fromPath?.[1] ?? fromQuery?.[1];
+  if (!linkCode && trimmed.includes('://')) return '';
+  const candidate = linkCode ?? trimmed;
   return candidate.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6);
 }
 
@@ -323,6 +325,13 @@ export function RoomCodeInput({
         aria-label="六位房间号"
         aria-invalid={!!error}
         aria-describedby={error ? id + "-error" : undefined}
+        onPaste={event => {
+          const pasted = event.clipboardData.getData('text');
+          if (/\/room\/|[?&]room=/i.test(pasted)) {
+            event.preventDefault();
+            onChange(normalizeRoomCode(pasted));
+          }
+        }}
         onChange={event => onChange(normalizeRoomCode(event.target.value))}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) onEnter?.();
