@@ -35,6 +35,7 @@ export interface AudioSchedulerOptions {
   createAudio?: (src: string) => AudioLike | null;
   /** 音效地址解析，默认走 public/visual 资源。 */
   sfxUrl?: (name: SfxName) => string;
+  vibrate?: (ms: number) => void;
   muted?: boolean;
   lowFx?: boolean;
   /** 测试与埋点用：每次实际播放时回调。 */
@@ -62,6 +63,11 @@ function defaultCreateAudio(src: string): AudioLike | null {
   }
 }
 
+// bomb 动画使用 boom 音源，淘汰动画使用 bomb 音源。
+const PULSE_MS: Partial<Record<SfxName, number>> = {
+  nope: 14, attack: 10, defuse: 8, boom: 18, bomb: 32, clear: 16,
+};
+
 interface AudioTask {
   cues: AnimMeta['cues'];
   times: number[];
@@ -83,6 +89,7 @@ export class AudioScheduler {
   private readonly recent = new Set<string>();
   private lowFx: boolean;
   private disposed = false;
+  private lastPulse = -Infinity;
 
   retryAfterGesture(): void {
     this.failed.clear();
@@ -116,6 +123,9 @@ export class AudioScheduler {
     if (effect === 'draw' || effect === 'attack' || effect === 'skip' || effect === 'favor'
       || effect === 'seeFuture' || effect === 'nope' || effect === 'defuse') {
       cues.unshift({ at: 0, sfx: effect });
+    }
+    if (effect === 'win' && meta.params?.mine === true && !cues.length) {
+      cues.push({ at: 0, sfx: 'clear' });
     }
     if (!cues.length) return false;
     while (this.tasks.size >= AUDIO_TASK_LIMIT) {
@@ -164,7 +174,7 @@ export class AudioScheduler {
     return this.muted;
   }
 
-  /** 切换 lowFx 只影响之后登记的动画，避免已经排好的音效被无声丢弃。 */
+  /** 播放时也检查 lowFx，立即抑制队列中的装饰音。 */
   setLowFx(lowFx: boolean): void {
     this.lowFx = lowFx;
   }
@@ -173,9 +183,28 @@ export class AudioScheduler {
     return this.lowFx;
   }
 
+  longPressFeedback(): void {
+    this.pulse(12);
+  }
+
+  private pulse(ms: number): void {
+    if (this.disposed || this.muted || this.lowFx) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const now = this.now();
+    if (now - this.lastPulse < 80) return;
+    try {
+      if (this.options.vibrate) this.options.vibrate(ms);
+      else if (typeof navigator !== 'undefined') navigator.vibrate?.(ms);
+      this.lastPulse = now;
+    } catch {
+      // 不支持震动或设备策略禁止时，继续播放声音。
+    }
+  }
+
   /** 本地选牌反馈不代表服务端接受了动作。 */
   selectionFeedback(): void {
-    if (!this.disposed && !this.lowFx) this.play('tap', 'selection');
+    this.pulse(6);
+    this.play('tap', 'selection');
   }
 
   /** 当前待播放的 cue 数量，用于测试与调试。 */
@@ -233,7 +262,11 @@ export class AudioScheduler {
   }
 
   private play(name: SfxName, animationId: string): void {
-    if (this.muted || this.failed.has(name)) return;
+    if (this.disposed || this.muted || (this.lowFx && LOW_FX_SKIPPED_SFX.includes(name))) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const pulse = PULSE_MS[name];
+    if (pulse) this.pulse(pulse);
+    if (this.failed.has(name)) return;
     let player = this.players.get(name);
     if (!player) {
       const created = this.createAudio(this.sfxUrl(name));

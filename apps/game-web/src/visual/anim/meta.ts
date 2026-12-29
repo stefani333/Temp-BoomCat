@@ -90,7 +90,7 @@ export interface AnimMeta {
 }
 
 /** 关键演出：不允许用户点击跳过。页面卸载、断线恢复仍可 cancel。 */
-export const KEY_SEQUENCE_EVENTS: readonly AnimEventType[] = ['bomb', 'eliminate', 'win'] as const;
+export const KEY_SEQUENCE_EVENTS: readonly AnimEventType[] = ['bomb', 'defuse', 'eliminate', 'win'] as const;
 
 export function isKeySequence(type: AnimEventType): boolean {
   return KEY_SEQUENCE_EVENTS.includes(type);

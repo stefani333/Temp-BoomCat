@@ -26,6 +26,7 @@ export interface AnimationEntry {
 }
 
 export interface AnimationQueueOptions {
+  balancedPacing?: boolean;
   /** 统一单调时钟，默认为 performance.now。 */
   now?: () => number;
   /** cue 命中回调，供音频调度器使用。 */
@@ -93,6 +94,14 @@ export class AnimationQueue {
     if (this.disposed || this.paused || this.active) return null;
     const entry = this.queued.shift();
     if (!entry) return null;
+    // 开始前一次性调整时长，音效与绘制共用同一时间轴。
+    const { meta } = entry;
+    if (this.options.balancedPacing && !meta.keySequence && !['deal', 'insert', 'seeFuture'].includes(meta.type)) {
+      const cap = meta.effect === 'play' && meta.params.comboCount <= 1 ? 850 : meta.duration;
+      const speed = this.queued.length > 1 ? .65 : this.queued.length ? .8 : 1;
+      const duration = Math.round(Math.min(cap, meta.duration) * speed);
+      if (duration !== meta.duration) entry.meta = { ...meta, duration };
+    }
     entry.phase = 'playing';
     entry.startedAt = now;
     entry.cueIndex = -1;

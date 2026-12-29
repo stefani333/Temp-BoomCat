@@ -98,6 +98,7 @@ export function TableCanvas({
       }
     };
     const queue = new AnimationQueue({
+      balancedPacing: true,
       onStart: (meta) => audio.startAnimation(meta),
       onComplete: (meta) => {
         finishCue(meta);
@@ -308,7 +309,7 @@ export function TableCanvas({
       longPressRef.current = null;
       // 长按触发后留一个短窗口给随后的 click 事件消费，避免离屏取消后污染下一次点击。
       additiveRef.current = Date.now() + 1500;
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12);
+      audioRef.current?.longPressFeedback();
     }, 420);
     longPressRef.current = { timer, x: clientX, y: clientY };
   }, [cancelLongPress]);

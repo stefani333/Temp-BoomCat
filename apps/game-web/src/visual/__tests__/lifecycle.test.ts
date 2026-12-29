@@ -188,3 +188,23 @@ describe('动画生命周期', () => {
     expect(JSON.stringify(meta)).toBe(snapshot);
   });
 });
+
+it('连续出牌缩短时长，音效共用压缩后的时间轴且不修改原事件', () => {
+  const starts: number[] = [];
+  const queue = new AnimationQueue({ balancedPacing: true, now: () => 0, onStart: m => starts.push(m.duration) });
+  const first = makeMeta(0, { duration: 1500 });
+  queue.enqueue([first, makeMeta(1)]);
+  expect(first.duration).toBe(1500);
+  expect(starts).toEqual([680]);
+  queue.update(340);
+  expect(queue.current?.progress).toBe(.5);
+});
+
+it.each(['bomb', 'defuse', 'eliminate', 'win'] as const)('%s 保留完整时长', type => {
+  const queue = new AnimationQueue({ balancedPacing: true, now: () => 0 });
+  queue.enqueue([makeMeta(0, { type }), makeMeta(1), makeMeta(2)]);
+  queue.discardStale(() => false);
+  expect(queue.skip()).toBe(false);
+  queue.update(900);
+  expect(queue.current?.progress).toBe(.9);
+});

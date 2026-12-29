@@ -209,3 +209,50 @@ describe('音频调度器', () => {
     expect(harness.scheduler.pendingTasks).toBeLessThanOrEqual(16);
   });
 });
+
+describe('牌桌触觉与音效联动', () => {
+  it('长按和紧随其后的点击只震动一次，静音、低特效及卸载后均停止反馈', () => {
+    const vibrate = vi.fn();
+    const { scheduler, plays, advance } = createHarness({ vibrate });
+    scheduler.longPressFeedback();
+    scheduler.selectionFeedback();
+    expect(vibrate.mock.calls).toEqual([[12]]);
+    advance(100);
+    scheduler.setMuted(true);
+    scheduler.longPressFeedback();
+    scheduler.selectionFeedback();
+    scheduler.setMuted(false);
+    scheduler.setLowFx(true);
+    scheduler.longPressFeedback();
+    scheduler.selectionFeedback();
+    scheduler.setLowFx(false);
+    scheduler.dispose();
+    scheduler.selectionFeedback();
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(plays).toEqual([{ name: 'tap', at: 0 }]);
+  });
+
+  it('中途开启低特效跳过已排队点击声，保留关键声音并关闭震动', () => {
+    const vibrate = vi.fn();
+    const { scheduler, plays, advance } = createHarness({ vibrate });
+    scheduler.startAnimation(makeMeta(0));
+    scheduler.setLowFx(true);
+    advance(500);
+    advance(400);
+    expect(plays).toEqual([{ name: 'boom', at: 900 }]);
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it('仅本人获胜时补充结算音，震动异常不影响播放', () => {
+    const vibrate = vi.fn(() => { throw new Error('unsupported'); });
+    const { scheduler, plays, advance } = createHarness({ vibrate });
+    for (const mine of [false, true]) {
+      const meta = makeMeta(Number(mine), []);
+      scheduler.startAnimation({ ...meta, type: 'win', effect: 'win', params: { ...meta.params, mine } });
+      advance(0);
+      expect(plays).toHaveLength(Number(mine));
+    }
+    expect(plays[0]?.name).toBe('clear');
+    expect(vibrate).toHaveBeenCalledWith(16);
+  });
+});
