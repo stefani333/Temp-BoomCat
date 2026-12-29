@@ -138,14 +138,14 @@
 }
 .lobby-solo {
   grid-column: 1;
-  --rim: #704374;
-  background: linear-gradient(150deg, #e4c4fc, #a57acf);
+  --rim: #85553e;
+  background: linear-gradient(150deg, #f8e0ec, #c4a1c3);
   color: #512959;
 }
 .lobby-online {
   grid-column: 3;
-  --rim: #587732;
-  background: linear-gradient(145deg, #e4f59d, #99c85d);
+  --rim: #82502d;
+  background: linear-gradient(145deg, #f5f5c6, #b4ce8a);
   color: #365522;
 }
 .lobby-cards {
@@ -202,7 +202,7 @@
   padding: 2px 0;
   font-size: clamp(12px, 1.1vw, 18px);
   min-height: 48px;
-  border-radius: 17px;
+  border-radius: 24px;
 }
 .lobby nav svg { width: clamp(22px, 4dvh, 42px); height: clamp(22px, 4dvh, 42px); }
 .lobby nav .lobby-tv svg { width: auto; }
@@ -229,6 +229,20 @@
   .lobby { row-gap: 6px; }
   .lobby h2 { font-size: 18px; line-height: 1.2; }
   .lobby-solo, .lobby-online { padding: 6px 7px 12px; }
+}
+@media (orientation: landscape) {
+  .lobby { grid-template-rows: auto minmax(0,1fr) auto; }
+  .lobby-solo, .lobby-online {
+    height: min(100%, clamp(170px, 46dvh, 440px));
+    align-content: space-evenly;
+  }
+  .lobby nav { margin-bottom: 6px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .lobby-solo, .lobby-online { gap: 5px; padding-block: 5px 10px; }
+  .lobby-save { padding-block: 2px; }
+  .lobby .lobby-join { margin-top: 3px; }
+  .lobby nav button { min-height: 44px; line-height: 1.1; }
 }
 @media (orientation: portrait) {
   .lobby {
@@ -280,3 +294,9 @@ body .bc-backdrop:has(.lobby-editor) {
 @media (prefers-reduced-motion: reduce) {
   .lobby button { transition: none; }
 }
+
+.modal.clay:has(.home-settings) { width: min(460px,100%); padding: clamp(12px,4dvh,26px); }
+.modal.clay:has(.home-settings) h3 { margin: 0 0 8px; }
+.home-settings { display: grid; gap: 8px; }
+.home-settings .setting-switch + .setting-switch { border-top: 1px solid #b0693545; }
+.home-settings .btn { min-height: 48px; }

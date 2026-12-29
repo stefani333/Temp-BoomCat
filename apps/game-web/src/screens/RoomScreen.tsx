@@ -107,16 +107,19 @@ export function RoomScreen({ view, onConfigure, onStart, onBack, hasSavedGame }:
         {bots.map((bot, i) => {
           const vacant = empty.includes(i);
           return (
-            <button key={i} type="button" className={vacant ? 'seat vacant' : 'seat'}
-              title={vacant ? '点击添加电脑' : '点击移除电脑'}
-              aria-label={vacant ? `添加电脑到第${i + 2}座` : `移除电脑·${bot}`}
-              onClick={() => update({ ...seats, empty: vacant ? empty.filter(n => n !== i) : [...empty, i] })}>
-              {vacant ? <span><strong>＋ 空位</strong><small>点击添加电脑</small></span> : <>
+            vacant ? (
+              <button key={i} type="button" className="seat vacant" aria-label={`添加电脑到第${i + 2}座`}
+                onClick={() => update({ ...seats, empty: empty.filter(n => n !== i) })}>
+                <span><strong>＋ 空位</strong><small>点击添加电脑</small></span>
+              </button>
+            ) : (
+              <div key={i} className="seat solo-bot">
                 <CatAvatar index={i} />
                 <span><strong>电脑·{bot}</strong><small>AI · 已就绪</small></span>
-                <span className="solo-minus" aria-hidden="true">−</span>
-              </>}
-            </button>
+                <button type="button" className="solo-minus" aria-label={`移除电脑·${bot}`}
+                  onClick={() => update({ ...seats, empty: [...empty, i] })}>−</button>
+              </div>
+            )
           );
         })}
       </section>

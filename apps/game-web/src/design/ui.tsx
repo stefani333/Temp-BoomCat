@@ -483,6 +483,7 @@ export function Modal({
   onClose,
   sheet,
   narrow,
+  dismissOnBackdrop,
   stage,
 }: {
   title: string;
@@ -492,6 +493,7 @@ export function Modal({
   onClose?: () => void;
   sheet?: boolean;
   narrow?: boolean;
+  dismissOnBackdrop?: boolean;
   stage?: string;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -530,7 +532,9 @@ export function Modal({
   }, []);
 
   return createPortal(
-    <div className={`bc-backdrop${stage ? ' bc-backdrop--stage' : ''}${sheet ? ' bc-backdrop--sheet' : ''}`}>
+    <div onClick={event => {
+      if (dismissOnBackdrop && event.target === event.currentTarget) onClose?.();
+    }} className={`bc-backdrop${stage ? ' bc-backdrop--stage' : ''}${sheet ? ' bc-backdrop--sheet' : ''}`}>
       <div
         className={`modal${stage ? ` bc-game-stage ${stage}` : ' clay'}${sheet ? ' bc-sheet' : ''}${narrow ? ' bc-modal--narrow' : ''}`}
         ref={dialog}

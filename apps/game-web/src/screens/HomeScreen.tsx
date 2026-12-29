@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CARD_SPRITE_INDEX } from '../table/canvas/atlas';
 import {
   Avatar,
@@ -13,6 +13,7 @@ import { loadNickname, saveNickname } from '../multiplayer/api';
 import { SOLO_COUNTS, type SoloCount } from '../soloSetup';
 import { ROOM_CODE_PATTERN } from '../router';
 
+import { SettingSwitch } from '../design/SettingSwitch';
 import { GameIcon } from '../game-ui/icons';
 import { visualSettings } from '../visual/settings';
 import golden from './lobby/golden.webp';
@@ -63,6 +64,20 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const prefs = useSyncExternalStore(visualSettings.subscribe, visualSettings.get);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    const onBack = () => setSettingsOpen(Boolean(window.history.state?.lobbySettings));
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, []);
+  function openSettings() {
+    window.history.pushState({ lobbySettings: true }, '');
+    setSettingsOpen(true);
+  }
+  function closeSettings() {
+    if (window.history.state?.lobbySettings) window.history.back();
+    setSettingsOpen(false);
+  }
+
   const [localCount, setLocalCount] = useState<SoloCount>(4);
   const count = soloCount ?? localCount;
   const setCount = (value: SoloCount) => {
@@ -134,7 +149,7 @@ export function HomeScreen({
           <button onClick={() => setRulesOpen(true)}>
             <GameIcon name="info" />查看规则
           </button>
-          <button onClick={() => setSettingsOpen(true)}>
+          <button onClick={openSettings}>
             <GameIcon name="settings" />设置
           </button>
           <button className="lobby-tv" onClick={onDemo}>
@@ -202,15 +217,11 @@ export function HomeScreen({
       )}
 
       {settingsOpen && (
-        <Modal title="设置" onClose={() => setSettingsOpen(false)} sheet>
-          <div className="bc-ds__stack">
-            <Button variant="muted" onClick={() => visualSettings.update({ lowFx: !prefs.lowFx })}>
-              减少动态效果 {prefs.lowFx ? '开' : '关'}
-            </Button>
-            <Button variant="muted" onClick={() => visualSettings.update({ muted: !prefs.muted })}>
-              全部静音 {prefs.muted ? '开' : '关'}
-            </Button>
-            <Button variant="primary" onClick={() => setSettingsOpen(false)}>完成</Button>
+        <Modal title="设置" onClose={closeSettings} dismissOnBackdrop>
+          <div className="home-settings">
+            <SettingSwitch label="减少动态效果" checked={prefs.lowFx} onChange={lowFx => visualSettings.update({ lowFx })} />
+            <SettingSwitch label="全部静音" checked={!!prefs.muted} onChange={muted => visualSettings.update({ muted })} />
+            <Button variant="primary" onClick={closeSettings}>完成</Button>
           </div>
         </Modal>
       )}
