@@ -484,7 +484,7 @@ export function PrototypeApp({ onExit }: { onExit: () => void }) {
             resetTo('lobby');
           }}
         />
-        <div className="bc-page" style={{ paddingTop: 0 }}>
+        <div className="bc-page clay" style={{ paddingTop: 0 }}>
           {dockWaiting}
         </div>
       </>
@@ -498,7 +498,7 @@ export function PrototypeApp({ onExit }: { onExit: () => void }) {
     <>
       {chrome}
       {outcome === 'passed' ? (
-        <div className="bc-page" style={{ maxWidth: 640 }}>
+        <div className="bc-page clay" style={{ maxWidth: 640 }}>
           <section className="panel">
             <h1 className="bc-title">房间已解散</h1>
             <p className="bc-subtitle" style={{ marginTop: 8 }}>
@@ -590,7 +590,7 @@ export function PrototypeApp({ onExit }: { onExit: () => void }) {
           />
         </>
       )}
-      <div className="bc-page" style={{ paddingTop: 0 }}>
+      <div className="bc-page clay" style={{ paddingTop: 0 }}>
         <div className="bc-ds__row" style={{ marginBottom: 8 }}>
           <Pill tone="demo">当前为演示牌桌</Pill>
           <span className="bc-note">

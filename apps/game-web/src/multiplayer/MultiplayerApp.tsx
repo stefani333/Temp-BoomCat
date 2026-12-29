@@ -631,7 +631,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
 
   if (connection === 'error' && !room) {
     return (
-      <div className="bc-page" style={{ maxWidth: 560 }}>
+      <div className="bc-page clay" style={{ maxWidth: 560 }}>
         <section className="panel">
           <h1 className="bc-title">联机不可用</h1>
           <p role="alert" className="hint" style={{ margin: '12px 0' }}>
@@ -652,7 +652,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
 
   if ((connection === 'boot' || connection === 'connecting') && !room) {
     return (
-      <div className="bc-page" style={{ maxWidth: 560 }}>
+      <div className="bc-page clay" style={{ maxWidth: 560 }}>
         <section className="panel">
           <Loading label="正在进入大厅" />
           <div className="bc-btn-row" style={{ marginTop: 12 }}>
@@ -692,7 +692,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       ) : null}
 
       {!room && invitePrompt ? (
-        <section className="bc-page" style={{ maxWidth: 560 }}>
+        <section className="bc-page clay" style={{ maxWidth: 560 }}>
           <header className="topbar">
             <div>
               <p className="topbar__eyebrow">邀请加入</p>
@@ -821,7 +821,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             onAckFuture={() => sendAction({ type: 'ACK_SEE_FUTURE' })}
           />
         ) : vote ? (
-          <section className="bc-page">
+          <section className="bc-page clay">
             <h1 className="bc-title">解散投票进行中</h1>
             {vote.entries.map(entry => (
               <p key={entry.playerId}>{room.members.find(member => member.playerId === entry.playerId)?.nickname}
@@ -836,7 +836,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             )}
           </section>
         ) : (
-          <div className="bc-page" style={{ maxWidth: 560 }}>
+          <div className="bc-page clay" style={{ maxWidth: 560 }}>
             <section className="panel">
               <Loading label="正在回到牌桌" />
             </section>
@@ -860,7 +860,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
             onHome={backHome}
           />
         ) : (
-          <div className="bc-page" style={{ maxWidth: 560 }}>
+          <div className="bc-page clay" style={{ maxWidth: 560 }}>
             <section className="panel">
               <h1 className="bc-title">{result?.outcome === 'abandoned' ? '对局中止' : '对局结束'}</h1>
               {result?.winnerDisqualified && <p>胜者离线，本局不计胜利</p>}

@@ -26,7 +26,7 @@ import {
 import { ModeLayoutVariants } from '../screens/HomeScreen';
 
 const SWATCHES: Array<{ name: string; usage: string }> = [
-  { name: '--bc-paper', usage: '午夜页面背景' },
+  { name: '--bc-paper', usage: '奶油底色' },
   { name: '--bc-paper-white', usage: '面板、弹窗' },
   { name: '--bc-paper-2', usage: '次级底色、分隔区' },
   { name: '--bc-paper-sunk', usage: '凹陷区、只读区域' },
@@ -80,10 +80,10 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
   const [name, setName] = useState('试验田');
 
   return (
-    <div className="bc-page">
+    <div className="bc-page clay">
       <header className="topbar">
         <div>
-          <p className="topbar__eyebrow">V8 · DOM 组件</p>
+          <p className="topbar__eyebrow">暖色软陶 · 公共组件</p>
           <h1 className="bc-title">BOMB CAT 界面规范</h1>
           <p className="bc-subtitle">本页直接引用项目中的 CSS 变量与共享组件，可随代码实时变化。</p>
         </div>
@@ -96,7 +96,7 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
         <section className="bc-ds__section">
           <h2>品牌视觉</h2>
           <p>
-            品牌标识由纸箱底、猫头与引线三部分组成；猫咪插画按品种改变耳形与配饰剪影，全部为原创几何图形，不使用外部 IP 素材。
+            大厅和页头复用同一只金渐层猫咪，保留三道额纹、星扣绿领巾和爪印手牌。吉祥物不代表玩家身份。座位头像、卡牌和下方图标保持平面插画。
           </p>
           <div className="bc-ds__row">
             <BrandMark size={72} />

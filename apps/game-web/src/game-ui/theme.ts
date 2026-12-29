@@ -44,6 +44,7 @@ export function initGameTheme(
 ): () => void {
   const sync = (settings: VisualSettings) => {
     applyGameTheme(settings.theme, doc);
+    doc.documentElement.toggleAttribute("data-low-fx", settings.lowFx);
   };
   sync(store.get());
   return store.subscribe(sync);

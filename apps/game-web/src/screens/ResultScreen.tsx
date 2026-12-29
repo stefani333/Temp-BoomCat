@@ -38,7 +38,7 @@ export function ResultScreen({
   const keyEvents = view.events.filter(event => ['elimination', 'finish', 'bomb', 'counter'].includes(event.kind));
 
   return (
-    <div className={`bc-page bc-result-page${abandoned ? ' bc-result-page--abandoned' : ''}`} style={{ maxWidth: 760 }}>
+    <div className={`bc-page clay bc-result-page${abandoned ? ' bc-result-page--abandoned' : ''}`} style={{ maxWidth: 760 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">

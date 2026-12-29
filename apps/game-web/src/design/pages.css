@@ -1,0 +1,48 @@
+.clay.bc-result-page .result-hero {
+  background: radial-gradient(ellipse at 50% 0%, #fffdf0, #ffda80 74%, #f4a646);
+  border-color: #a45222;
+}
+.clay .result-hero h1 { color: #703614; text-shadow: 0 2px #fff2c5; }
+.clay .result-hero .bc-avatar {
+  border: 4px solid #ffefaf;
+  box-shadow: 0 0 0 3px #a96726, 0 7px 10px #8d531847;
+}
+.clay.bc-result-page--abandoned .result-hero { background: var(--clay-face); }
+.clay .result-actions { gap: 12px; }
+.clay .event-log { background: #fff7e4; border-color: var(--bc-line); }
+.clay .seat--out { background: #f2dfc6; }
+.clay .bc-rules__toc { gap: 12px 8px; }
+.clay .bc-rules__toc a {
+  background: var(--clay-cream);
+  box-shadow: var(--clay-lip);
+  border-color: var(--clay-rim);
+  min-height: var(--bc-tap);
+}
+.clay .bc-rules__toc a:is(:hover,:focus-visible) { background: var(--clay-honey); }
+.clay .bc-card-table th { background: #f4d396; color: var(--clay-cocoa); }
+.clay .bc-card-table tbody tr:nth-child(even) { background: #fff5d8; }
+.clay.bc-rules { grid-template-columns: minmax(0, 1fr); }
+.clay.bc-rules .topbar { margin-bottom: 0; }
+.clay.bc-rules .panel + .panel { margin-top: 0; }
+.clay .bc-ds__section { box-shadow: var(--clay-lift); }
+.clay .bc-ds, .clay .bc-ds__section { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.bc-proto-bar, .bc-proto-dock { background: #62331f; color: #fff4dc; }
+.clay:has(> .bc-title):not(:has(> .panel)), .clay .error-panel {
+  background: var(--clay-face);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--clay-lift);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-low-fx]) .bc-page.clay { animation: clay-arrive 220ms var(--bc-ease); }
+}
+@keyframes clay-arrive {
+  from { opacity: .4; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.clay :is(.seat__ready, .hint--ok) { color: var(--bc-green-deep); }
+.clay .bc-card-table th:nth-child(2) { white-space: nowrap; }
+:root[data-low-fx] .clay :is(.result-hero, .seat),
+:root[data-low-fx] .clay .result-hero::before,
+:root[data-low-fx] .clay .result-hero::after {
+  animation: none;
+}

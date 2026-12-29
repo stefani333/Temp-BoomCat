@@ -9,7 +9,7 @@ interface RulesScreenProps {
 /** G-10 规则帮助：独立页形态。对局内帮助形态受 PD-10 约束，另行在牌桌以抽屉呈现。 */
 export function RulesScreen({ onBack, embedded }: RulesScreenProps) {
   return (
-    <div className={embedded ? 'bc-rules' : 'bc-page bc-rules'}>
+    <div className={embedded ? 'bc-rules' : 'bc-page clay bc-rules'}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">规则帮助</p>

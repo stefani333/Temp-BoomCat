@@ -41,7 +41,7 @@ export function DemoScreen({ onBack }: DemoScreenProps) {
   };
 
   return (
-    <div className="bc-page" style={{ maxWidth: 760 }}>
+    <div className="bc-page clay" style={{ maxWidth: 760 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">验证工具</p>

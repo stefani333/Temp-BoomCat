@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!error) return this.props.children;
     return (
       <div className="app">
-        <div className="shell shell--narrow">
+        <div className="shell shell--narrow clay">
           <section className="panel error-panel" role="alert">
             <h2>界面出现异常</h2>
             <p className="hint hint--warn">请重新加载页面。联机对局将尝试重新连接，单机进度以已有存档为准。</p>
