@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Avatar, Banner, Button, EmptyState, Loading, Modal, OnlineDot, Pill, RoomCodeInput, Segmented } from './ui';
 import type { RoomView } from '../multiplayer/types';
+import './roomViews.css';
 
 type PlayerCount = 2 | 3 | 4 | 5;
 
@@ -74,7 +75,7 @@ export function LobbyView({
   };
 
   return (
-    <div className="bc-page clay" style={{ maxWidth: 900 }}>
+    <div className="bc-page clay mp-lobby" style={{ maxWidth: 900 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">多人联机</p>
@@ -86,54 +87,58 @@ export function LobbyView({
         </Button>
       </header>
 
-      {demo ? (
-        <Banner tone="demo">演示模式：本页不会创建真实房间，也不会写入数据库。</Banner>
-      ) : null}
+      <div className="mp-lobby__body">
+        <div className="mp-lobby__alerts">
+          {demo ? (
+            <Banner tone="demo">演示模式：本页不会创建真实房间，也不会写入数据库。</Banner>
+          ) : null}
 
-      {connecting ? (
-        <div className="panel" style={{ marginBottom: 'var(--bc-space-4)' }}>
-          <Loading label="正在进入大厅" />
+          {connecting ? (
+            <div className="panel" style={{ marginBottom: 'var(--bc-space-4)' }}>
+              <Loading label="正在进入大厅" />
+            </div>
+          ) : null}
+
+          {error ? (
+            <div style={{ marginBottom: 'var(--bc-space-4)' }}>
+              <Banner
+                tone="error"
+                role="alert"
+                actions={
+                  <>
+                    <Button size="sm" variant="ghost" onClick={onRetry}>
+                      重新连接
+                    </Button>
+                    <Button size="sm" variant="muted" onClick={onBack}>
+                      返回首页
+                    </Button>
+                  </>
+                }
+              >
+                {error}
+              </Banner>
+            </div>
+          ) : null}
+
+          {entryError && <Banner tone="error" role="alert">{entryError}</Banner>}
         </div>
-      ) : null}
 
-      {error ? (
-        <div style={{ marginBottom: 'var(--bc-space-4)' }}>
-          <Banner
-            tone="error"
-            role="alert"
-            actions={
-              <>
-                <Button size="sm" variant="ghost" onClick={onRetry}>
-                  重新连接
-                </Button>
-                <Button size="sm" variant="muted" onClick={onBack}>
-                  返回首页
-                </Button>
-              </>
-            }
-          >
-            {error}
-          </Banner>
-        </div>
-      ) : null}
+        <section className="panel mp-lobby__nick" style={{ marginBottom: 'var(--bc-space-4)' }}>
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span>昵称（仅本局展示）</span>
+            <input
+              disabled={busy}
+              value={nickname}
+              maxLength={24}
+              placeholder="留空则自动生成"
+              onChange={event => onNickname(event.target.value)}
+            />
+            <span className="hint">最多 24 个字，进房后不能改名。</span>
+          </label>
+        </section>
 
-      <section className="panel" style={{ marginBottom: 'var(--bc-space-4)' }}>
-        <label className="field" style={{ marginBottom: 0 }}>
-          <span>昵称（仅本局展示）</span>
-          <input
-            disabled={busy}
-            value={nickname}
-            maxLength={24}
-            placeholder="留空则自动生成"
-            onChange={event => onNickname(event.target.value)}
-          />
-          <span className="hint">最多 24 个字，进房后不能改名。</span>
-        </label>
-      </section>
-
-      {entryError && <Banner tone="error" role="alert">{entryError}</Banner>}
       <div className="bc-lobby__grid">
-        <section className="bc-lobby__card">
+        <section className="bc-lobby__card mp-lobby__create">
           <h2>
             <span className="bc-lobby__index">1</span>
             创建房间
@@ -162,7 +167,7 @@ export function LobbyView({
           {!connected && !connecting ? <p className="hint hint--warn">连接断开，暂时无法创建房间。</p> : null}
         </section>
 
-        <section className="bc-lobby__card bc-lobby__card--join">
+        <section className="bc-lobby__card bc-lobby__card--join mp-lobby__join">
           <h2>
             <span className="bc-lobby__index">2</span>
             加入房间
@@ -181,14 +186,15 @@ export function LobbyView({
         </section>
       </div>
 
-      <section className="panel" style={{ marginTop: 'var(--bc-space-4)' }}>
-        <p>把房间号或邀请链接发给好友，一起开局。</p>
-        <div className="bc-btn-row" style={{ marginTop: 12 }}>
-          <Button size="sm" variant="ghost" onClick={() => setRulesOpen(true)}>
-            查看房间规则
-          </Button>
-        </div>
-      </section>
+        <section className="panel mp-lobby__rules" style={{ marginTop: 'var(--bc-space-4)' }}>
+          <p>把房间号或邀请链接发给好友，一起开局。</p>
+          <div className="bc-btn-row" style={{ marginTop: 12 }}>
+            <Button size="sm" variant="ghost" onClick={() => setRulesOpen(true)}>
+              查看房间规则
+            </Button>
+          </div>
+        </section>
+      </div>
 
       {rulesOpen ? (
         <Modal title="房间规则" onClose={() => setRulesOpen(false)} sheet>
@@ -279,7 +285,7 @@ export function WaitingRoomView({
         : '';
 
   return (
-    <div className="bc-page clay" style={{ maxWidth: 880 }}>
+    <div className="bc-page clay mp-waiting" style={{ maxWidth: 880 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">房间号 {room.roomCode} · 第 {gameNo} 局</p>
@@ -304,7 +310,7 @@ export function WaitingRoomView({
       ) : null}
 
       {closed ? (
-        <section className="panel" style={{ marginTop: 'var(--bc-space-3)' }}>
+        <section className="panel mp-waiting__closed" style={{ marginTop: 'var(--bc-space-3)' }}>
           <Banner tone="warn">
             {room.status === 'dissolved'
               ? '大家同意解散，房间已关闭。'
@@ -317,8 +323,8 @@ export function WaitingRoomView({
           </div>
         </section>
       ) : (
-        <>
-          <section className="panel" style={{ marginTop: 'var(--bc-space-3)' }}>
+        <div className="mp-waiting__body">
+          <section className="panel mp-waiting__info" style={{ marginTop: 'var(--bc-space-3)' }}>
             <div className="bc-progress">
               <div className="bc-progress__meta">
                 <span>
@@ -343,7 +349,7 @@ export function WaitingRoomView({
             <p role="status" className="hint">{copyMessage}</p>
           </section>
 
-          <section className="panel">
+          <section className="panel mp-waiting__seats">
             <div className="bc-hand__head" style={{ marginBottom: 'var(--bc-space-3)' }}>
               <h3 style={{ margin: 0 }}>玩家座位</h3>
             </div>
@@ -408,7 +414,7 @@ export function WaitingRoomView({
             </div>
 
             {room.members.length <= 1 ? (
-              <div style={{ marginTop: 'var(--bc-space-3)' }}>
+              <div className="mp-waiting__empty" style={{ marginTop: 'var(--bc-space-3)' }}>
                 <EmptyState
                   title="还没有其他玩家"
                   description="把邀请链接发给好友，或等待好友输入房间号加入。"
@@ -418,7 +424,7 @@ export function WaitingRoomView({
           </section>
 
           {room.lastGame ? (
-            <section className="panel panel--muted">
+            <section className="panel panel--muted mp-waiting__last">
               <h3>上一局结果</h3>
               <p className="hint">
                 第 {room.lastGame.gameNo} 局 ·{' '}
@@ -429,7 +435,7 @@ export function WaitingRoomView({
             </section>
           ) : null}
 
-          <section className="panel">
+          <section className="panel mp-waiting__actions">
             {blockReason ? (
               <div className="bc-blocked" role="status">
                 <span>{blockReason}</span>
@@ -459,7 +465,7 @@ export function WaitingRoomView({
               <li>开局前可以直接离开。</li>
             </ul>
           </section>
-        </>
+        </div>
       )}
 
       {leaveOpen ? (

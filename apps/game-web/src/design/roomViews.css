@@ -1,0 +1,322 @@
+/*
+ * 多人联机大厅与等待房间：移动端横屏一屏布局。
+ * 仅覆盖横屏矮屏，桌面与竖屏继续使用原有纵向页面。
+ */
+.mp-lobby__alerts:empty { display: none; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .app:has(> .bc-page.mp-lobby),
+  .app:has(> .bc-page.mp-waiting) { height: 100dvh; padding: 0; overflow: hidden; }
+  body:has(.bc-page.mp-lobby),
+  body:has(.bc-page.mp-waiting) { overflow: hidden; }
+
+  /* ============ 联机大厅 ============ */
+  .bc-page.mp-lobby {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: none !important;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(2vw, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  .bc-page.mp-lobby .topbar {
+    flex: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 3px 6px 3px 4px;
+    gap: 6px;
+    border-radius: 18px;
+    align-items: center;
+  }
+  .bc-page.mp-lobby .topbar::before { width: 34px; }
+  .bc-page.mp-lobby .topbar > div:first-child {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .bc-page.mp-lobby .topbar__eyebrow,
+  .bc-page.mp-lobby .topbar .bc-subtitle { display: none; }
+  .bc-page.mp-lobby .topbar .bc-title {
+    margin: 0;
+    font-size: clamp(17px, 4.6dvh, 24px);
+    line-height: 1.1;
+  }
+  .bc-page.mp-lobby .topbar .btn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .bc-page.mp-lobby .mp-lobby__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'nick join'
+      'create join'
+      'create rules';
+    gap: 6px 8px;
+  }
+  .bc-page.mp-lobby .mp-lobby__alerts {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    z-index: 5;
+    width: min(92%, 560px);
+    transform: translateX(-50%);
+  }
+  .bc-page.mp-lobby .mp-lobby__alerts .banner,
+  .bc-page.mp-lobby .mp-lobby__alerts .panel {
+    margin: 0 !important;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .bc-page.mp-lobby .bc-lobby__grid { display: contents; }
+  .bc-page.mp-lobby .panel,
+  .bc-page.mp-lobby .bc-lobby__card {
+    min-height: 0;
+    margin: 0 !important;
+    padding: 5px 8px;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .bc-page.mp-lobby .mp-lobby__nick {
+    grid-area: nick;
+    display: flex;
+    align-items: center;
+  }
+  .bc-page.mp-lobby .mp-lobby__nick .field { width: 100%; gap: 2px; margin: 0; }
+  .bc-page.mp-lobby .mp-lobby__nick .field > span:first-child { font-size: 11px; }
+  .bc-page.mp-lobby .mp-lobby__nick .field input { min-height: 44px; padding: 0 10px; font-size: 16px; }
+  .bc-page.mp-lobby .mp-lobby__nick .hint { display: none; }
+  .bc-page.mp-lobby .mp-lobby__create {
+    grid-area: create;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bc-page.mp-lobby .mp-lobby__join {
+    grid-area: join;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bc-page.mp-lobby .mp-lobby__create h2,
+  .bc-page.mp-lobby .mp-lobby__join h2 {
+    margin: 0;
+    font-size: clamp(15px, 3.8dvh, 20px);
+    line-height: 1.15;
+  }
+  .bc-page.mp-lobby .mp-lobby__create .bc-subtitle,
+  .bc-page.mp-lobby .mp-lobby__join .bc-subtitle,
+  .bc-page.mp-lobby .mp-lobby__create .hint,
+  .bc-page.mp-lobby .mp-lobby__join .hint { display: none; }
+  .bc-page.mp-lobby .mp-lobby__create .field,
+  .bc-page.mp-lobby .mp-lobby__join .field { gap: 2px; margin: 0; min-height: 0; }
+  .bc-page.mp-lobby .mp-lobby__create .field > span:first-child,
+  .bc-page.mp-lobby .mp-lobby__join .field > span:first-child { font-size: 11px; }
+  .bc-page.mp-lobby .mp-lobby__create .segmented { padding: 2px; gap: 2px; }
+  .bc-page.mp-lobby .mp-lobby__create .segmented button { min-height: 44px; font-size: 13px; }
+  .bc-page.mp-lobby .mp-lobby__join .bc-code-input {
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 18px;
+    letter-spacing: .16em;
+  }
+  .bc-page.mp-lobby .mp-lobby__create > .btn,
+  .bc-page.mp-lobby .mp-lobby__join > .btn {
+    min-height: 44px;
+    margin-top: auto;
+    font-size: 15px;
+  }
+  .bc-page.mp-lobby .mp-lobby__rules {
+    grid-area: rules;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .bc-page.mp-lobby .mp-lobby__rules p { display: none; }
+  .bc-page.mp-lobby .mp-lobby__rules .bc-btn-row { margin: 0 !important; width: 100%; }
+  .bc-page.mp-lobby .mp-lobby__rules .btn { width: 100%; min-height: 44px; font-size: 13px; }
+
+  /* ============ 多人等待房间 ============ */
+  .bc-page.mp-waiting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: none !important;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(2vw, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  .bc-page.mp-waiting .topbar {
+    flex: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 3px 6px 3px 4px;
+    gap: 6px;
+    border-radius: 18px;
+    align-items: center;
+  }
+  .bc-page.mp-waiting .topbar::before { width: 34px; }
+  .bc-page.mp-waiting .topbar > div:first-child {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .bc-page.mp-waiting .topbar__eyebrow {
+    margin: 0;
+    font-size: 10px;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .bc-page.mp-waiting .topbar .bc-title {
+    margin: 0;
+    font-size: clamp(17px, 4.6dvh, 24px);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .bc-page.mp-waiting .bc-room__status { margin: 0; gap: 4px; flex-wrap: nowrap; }
+  .bc-page.mp-waiting .bc-room__status .bc-pill { min-height: 20px; padding: 0 6px; font-size: 10px; white-space: nowrap; }
+  .bc-page.mp-waiting .bc-room__status .bc-pill:first-child { display: none; }
+  .bc-page.mp-waiting .topbar > .btn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .bc-page.mp-waiting > .banner { margin: 0; padding: 4px 8px; font-size: 11px; }
+  .bc-page.mp-waiting .mp-waiting__body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(210px, 2fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'seats info'
+      'seats last'
+      'seats actions';
+    gap: 6px 8px;
+  }
+  .bc-page.mp-waiting .mp-waiting__body > .panel {
+    min-height: 0;
+    margin: 0 !important;
+    padding: 5px 8px;
+    border-radius: 16px;
+  }
+  .bc-page.mp-waiting .mp-waiting__info {
+    grid-area: info;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bc-page.mp-waiting .mp-waiting__info .bc-progress { gap: 3px; }
+  .bc-page.mp-waiting .mp-waiting__info .bc-progress__meta { font-size: 11px; gap: 4px; }
+  .bc-page.mp-waiting .mp-waiting__info .bc-progress__bar { height: 7px; }
+  .bc-page.mp-waiting .mp-waiting__info .bc-invite {
+    margin: 0 !important;
+    padding: 3px 4px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    border-radius: 12px;
+  }
+  .bc-page.mp-waiting .mp-waiting__info .bc-invite__url { display: none; }
+  .bc-page.mp-waiting .mp-waiting__info .bc-invite .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .bc-page.mp-waiting .mp-waiting__info > p.hint { margin: 0; font-size: 10px; line-height: 1.2; }
+  .bc-page.mp-waiting .mp-waiting__seats {
+    grid-area: seats;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-hand__head { margin: 0 !important; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-hand__head h3 { margin: 0; font-size: 13px; line-height: 1.2; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-grid {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 5px;
+    overflow: hidden;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card {
+    min-height: 0;
+    padding: 4px 6px;
+    gap: 2px;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card__top { gap: 6px; min-width: 0; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card .bc-avatar { flex: none; width: 34px; height: 34px; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card__name strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card__name span { font-size: 10px; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card__tags { gap: 3px; margin-top: 0; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card__tags .bc-pill {
+    min-height: 18px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card > .btn {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card:has(> .btn) .bc-seat-card__top { padding-right: 54px; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card--empty { font-size: 12px; gap: 1px; }
+  .bc-page.mp-waiting .mp-waiting__seats .bc-seat-card--empty span { font-size: 10px; }
+  .bc-page.mp-waiting .mp-waiting__empty { display: none; }
+  .bc-page.mp-waiting .mp-waiting__last {
+    grid-area: last;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+  }
+  .bc-page.mp-waiting .mp-waiting__last h3 { display: none; }
+  .bc-page.mp-waiting .mp-waiting__last p { margin: 0; font-size: 11px; line-height: 1.2; }
+  .bc-page.mp-waiting .mp-waiting__actions {
+    grid-area: actions;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    overflow: hidden;
+  }
+  .bc-page.mp-waiting .mp-waiting__actions .bc-blocked,
+  .bc-page.mp-waiting .mp-waiting__actions .banner {
+    padding: 4px 6px;
+    font-size: 11px;
+    line-height: 1.25;
+    border-radius: 12px;
+  }
+  .bc-page.mp-waiting .mp-waiting__actions .bc-room__actions {
+    margin: 0 !important;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .bc-page.mp-waiting .mp-waiting__actions .bc-room__actions .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 15px;
+  }
+  .bc-page.mp-waiting .mp-waiting__actions .bc-room__actions .btn--accent { min-height: 52px; }
+  .bc-page.mp-waiting .mp-waiting__actions .plain-list { display: none; }
+  .bc-page.mp-waiting .mp-waiting__closed { margin: 0 !important; padding: 8px !important; }
+}
