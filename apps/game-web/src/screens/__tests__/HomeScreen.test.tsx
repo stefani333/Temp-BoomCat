@@ -28,25 +28,29 @@ it('默认四人，修改昵称不触发开局，开始时使用所选人数和�
   expect(onCreate).toHaveBeenCalledWith(5, '奶糖', undefined);
 });
 
-it('单机配置入口携带主菜单人数与昵称进入等待页，不直接开局', () => {
+it('人数选择可由父级同步并回传变化，开始单机携带当前人数', () => {
   const onCreate = vi.fn();
-  const onConfigure = vi.fn();
-  render(<HomeScreen
-    savedGame={null}
-    onCreate={onCreate}
-    onConfigure={onConfigure}
-    onContinue={vi.fn()}
-    onForgetSave={vi.fn()}
-    onJoinCode={vi.fn()}
-    onMultiplayer={vi.fn()}
-    onRulesPage={vi.fn()}
-    onDemo={vi.fn()}
-  />);
-
+  const onSoloCountChange = vi.fn();
+  const base = {
+    savedGame: null,
+    onCreate,
+    onContinue: vi.fn(),
+    onForgetSave: vi.fn(),
+    onJoinCode: vi.fn(),
+    onMultiplayer: vi.fn(),
+    onRulesPage: vi.fn(),
+    onDemo: vi.fn(),
+  };
+  const { rerender } = render(
+    <HomeScreen {...base} soloCount={5} onSoloCountChange={onSoloCountChange} />,
+  );
+  expect(screen.getByText('5 人').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByText('3 人'));
-  fireEvent.click(screen.getByLabelText('单机配置'));
-  expect(onConfigure).toHaveBeenCalledWith(3, '我');
-  expect(onCreate).not.toHaveBeenCalled();
+  expect(onSoloCountChange).toHaveBeenCalledWith(3);
+  rerender(<HomeScreen {...base} soloCount={3} onSoloCountChange={onSoloCountChange} />);
+  expect(screen.getByText('3 人').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByText('开始单机'));
+  expect(onCreate).toHaveBeenCalledWith(3, '我', undefined);
 });
 
 it('加入房间在弹窗内过滤号码，仅允许六位有效字符提交', () => {

@@ -7,7 +7,7 @@ import {
   type GameView,
 } from '@bombcat/game-core';
 import { HomeScreen, type SavedGameSummary } from './screens/HomeScreen';
-import { soloBots, type SoloSetup } from './soloSetup';
+import { soloBots, type SoloCount, type SoloSetup } from './soloSetup';
 import { RoomScreen } from './screens/RoomScreen';
 import { TableScreen, type PlayExtras } from './screens/TableScreen';
 import { ResultScreen } from './screens/ResultScreen';
@@ -50,6 +50,8 @@ export function App() {
   const [stuck, setStuck] = useState(false);
   const [botError, setBotError] = useState('');
   const [savedSnapshot, setSavedSnapshot] = useState<GameSnapshot | null>(() => loadSnapshot());
+  const [soloCount, setSoloCount] = useState<SoloCount>(4);
+  const [draftHasOldSave, setDraftHasOldSave] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -124,6 +126,8 @@ export function App() {
       });
       engineRef.current = restored;
       configRef.current = saved.config;
+      setSoloCount(saved.config.count);
+      setDraftHasOldSave(false);
       const nextView = getGameView(restored, ME);
       setStuck(false);
       setBotError('');
@@ -159,7 +163,8 @@ export function App() {
 
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine || !view) return;
+    // 准备页只是尚未开局的配置草稿，不覆盖旧的自动存档；真正发牌后才写入。
+    if (!engine || !view || view.phase === 'lobby') return;
     const snapshot: GameSnapshot = {
       version: 2,
       savedAt: new Date().toISOString(),
@@ -205,6 +210,7 @@ export function App() {
     setView(null);
     setStuck(false);
     setBotError('');
+    setDraftHasOldSave(false);
     navigate('/');
   }, []);
 
@@ -228,6 +234,8 @@ export function App() {
       : config.startSeat;
     const { name, count, seed } = config;
     const bots = view?.players.filter(player => player.isBot).map(player => player.name) ?? [];
+    setSoloCount(count);
+    setDraftHasOldSave(false);
     createRoom({ count, name, bots: bots.length === count - 1 ? bots : soloBots(count, name), startSeat: winnerSeat }, seed, 'wait');
   }, [createRoom, view]);
 
@@ -282,8 +290,13 @@ export function App() {
       {route.name === 'home' ? (
         <HomeScreen
           savedGame={savedGame}
-          onCreate={(count, name, seed) => createRoom({ count, name, bots: soloBots(count, name), startSeat: 1 }, seed, 'play')}
-          onConfigure={(count, name) => createRoom({ count, name, bots: soloBots(count, name), startSeat: 1 }, undefined, 'wait')}
+          soloCount={soloCount}
+          onSoloCountChange={setSoloCount}
+          onCreate={(count, name, seed) => {
+            setSoloCount(count);
+            setDraftHasOldSave(loadSnapshot() !== null);
+            createRoom({ count, name, bots: soloBots(count, name), startSeat: 1 }, seed, 'wait');
+          }}
           onContinue={continueSaved}
           onForgetSave={forgetSave}
           onJoinCode={code => navigate(`/room/${code}`)}
@@ -312,9 +325,20 @@ export function App() {
         route.stage === 'waiting' ? (
           <RoomScreen
             view={view}
-            onConfigure={setup => createRoom(setup, configRef.current.seed, 'edit')}
-            onStart={setup => createRoom(setup, configRef.current.seed, 'play')}
-            onBack={backHome}
+            hasSavedGame={draftHasOldSave}
+            onConfigure={setup => {
+              setSoloCount(setup.count);
+              createRoom(setup, configRef.current.seed, 'edit');
+            }}
+            onStart={setup => {
+              setSoloCount(setup.count);
+              setDraftHasOldSave(false);
+              createRoom(setup, configRef.current.seed, 'play');
+            }}
+            onBack={count => {
+              setSoloCount(count);
+              backHome();
+            }}
           />
         ) : route.stage === 'table' ? (
           <TableScreen

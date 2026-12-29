@@ -1,6 +1,6 @@
 /**
  * 本地 UI 冒烟脚本：用系统 Chrome 的 CDP 接口驱动真实页面。
- * 覆盖：选择人数、直接开始单机、出牌或抽牌、模拟玩家连续行动。
+ * 覆盖：选择人数、经准备页开始单机、出牌或抽牌、模拟玩家连续行动。
  * 用法：先启动 `pnpm dev`，再执行 `pnpm --filter @bombcat/game-web ui:smoke`。
  */
 import { spawn } from 'node:child_process';
@@ -265,8 +265,16 @@ try {
   if (!rulesTitle.includes('规则摘要')) throw new Error('规则摘要浮层未打开');
   if (!(await clickText('知道了'))) throw new Error('规则摘要浮层缺少关闭按钮');
   await sleep(300);
-  log('三人单机直接开局');
+  log('三人进入单机准备页并开始');
   if (!(await clickText('开始单机'))) throw new Error('未找到开始单机按钮');
+  await sleep(900);
+  const soloWaiting = await evaluate(
+    `(() => document.body.innerText.includes('等待开局')
+      && document.querySelectorAll('.seat-list .seat').length === 3
+      && document.querySelectorAll('.seat-list .seat.vacant').length === 0)()`,
+  );
+  if (!soloWaiting) throw new Error('开始单机未进入三人等待开局页或电脑未补齐');
+  if (!(await clickText('开始游戏'))) throw new Error('等待开局页未找到开始游戏按钮');
   await sleep(2200);
 
   let snap = await snapshot();

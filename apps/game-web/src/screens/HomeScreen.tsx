@@ -10,7 +10,7 @@ import {
   Segmented,
 } from '../design/ui';
 import { loadNickname, saveNickname } from '../multiplayer/api';
-import { SOLO_COUNTS } from '../soloSetup';
+import { SOLO_COUNTS, type SoloCount } from '../soloSetup';
 import { ROOM_CODE_PATTERN } from '../router';
 
 import { GameIcon } from '../game-ui/icons';
@@ -26,8 +26,9 @@ export interface SavedGameSummary {
 
 interface HomeScreenProps {
   savedGame: SavedGameSummary | null;
-  onCreate: (count: 2 | 3 | 4 | 5, name: string, seed: number | undefined) => void;
-  onConfigure?: (count: 2 | 3 | 4 | 5, name: string) => void;
+  soloCount?: SoloCount;
+  onSoloCountChange?: (count: SoloCount) => void;
+  onCreate: (count: SoloCount, name: string, seed: number | undefined) => void;
   onContinue: () => void;
   onForgetSave: () => void;
   onJoinCode: (code: string) => void;
@@ -50,8 +51,9 @@ function formatSavedAt(iso: string): string {
 
 export function HomeScreen({
   savedGame,
+  soloCount,
+  onSoloCountChange,
   onCreate,
-  onConfigure,
   onContinue,
   onForgetSave,
   onJoinCode,
@@ -61,7 +63,12 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const prefs = useSyncExternalStore(visualSettings.subscribe, visualSettings.get);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [count, setCount] = useState<2 | 3 | 4 | 5>(4);
+  const [localCount, setLocalCount] = useState<SoloCount>(4);
+  const count = soloCount ?? localCount;
+  const setCount = (value: SoloCount) => {
+    setLocalCount(value);
+    onSoloCountChange?.(value);
+  };
   const [dialog, setDialog] = useState<'nickname' | 'join' | 'save' | 'delete' | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [name, setName] = useState(() => {
@@ -114,11 +121,6 @@ export function HomeScreen({
             ))}
           </div>
           <h2>单机模式</h2>
-          {onConfigure && (
-            <button className="solo-config" onClick={() => onConfigure(count, name || '我')} aria-label="单机配置">
-              <GameIcon name="settings" size={18} />
-            </button>
-          )}
           <Segmented options={SOLO_COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
           <button className="lobby-play honey" onClick={() => onCreate(count, name || '我', undefined)}>
             <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">

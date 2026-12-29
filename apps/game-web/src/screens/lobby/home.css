@@ -280,19 +280,3 @@ body .bc-backdrop:has(.lobby-editor) {
 @media (prefers-reduced-motion: reduce) {
   .lobby button { transition: none; }
 }
-.lobby .solo-config {
-  position: absolute;
-  top: 0;
-  right: 4px;
-  min-width: 44px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: inherit;
-}
-.lobby-solo:has(.solo-config) .lobby-cards { right: 52px; width: min(23%, 14dvh); }
-@media (max-width: 980px) {
-  .lobby-solo:has(.solo-config) .lobby-cards { display: none; }
-  .lobby .solo-config { top: -4px; }
-}
