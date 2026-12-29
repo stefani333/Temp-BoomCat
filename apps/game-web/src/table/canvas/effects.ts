@@ -237,6 +237,63 @@ function paintTransfer(p: number, env: EffectEnv, meta: AnimMeta): void {
   }
   const mine = meta.targetPlayerId === env.scene.me.id && meta.cards[0]?.visibility === 'self';
   const to = mine && env.landing ? env.landing : env.seatOf(meta.targetPlayerId);
+  if (!recover) {
+    const { logicalWidth, logicalHeight } = env.layout;
+    const lift = EASE.outCubic(seg(p, .15, .38));
+    const flip = seg(p, .45, .65);
+    const fly = EASE.inOutCubic(seg(p, .65, .96));
+    const peak = Math.min(logicalHeight * .38, logicalWidth * .36);
+    const margin = peak / 2 + 18;
+    const hover = {
+      x: Math.min(logicalWidth - margin, Math.max(margin, from.x)),
+      y: from.y > margin + 68 ? from.y - margin - 48 : from.y + margin + 48,
+    };
+    const start = {
+      x: from.x + (hover.x - from.x) * lift,
+      y: from.y + (hover.y - from.y) * lift - 6 * Math.sin(lift * Math.PI + p * 14),
+    };
+    const pos = bezier(start, {
+      x: (start.x + to.x) / 2, y: Math.max(margin, Math.min(start.y, to.y) - 96),
+    }, to, fly);
+    withLocal(ctx, from.x + 22, from.y - 20, -.24, () => {
+      const pop = EASE.outBack(seg(p, 0, .15)) * (1 - fly);
+      ctx.scale(pop, pop);
+      for (const [width, color] of [[13, '#281923'], [9, '#ff7ea9']] as const) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = ['#fff', '#ffe073', '#84f4db'][i % 3]!;
+        ctx.fillRect(-2, -12, 4, 2);
+      }
+    });
+    if (lift > 0 && fly < 1) withLocal(ctx, pos.x, pos.y, .2 * Math.sin(Math.PI * fly), () => {
+      const size = (48 + (peak - 48) * lift) * (1 - fly) + 78 * fly;
+      const half = size / 2;
+      ctx.globalAlpha *= seg(p, .15, .2);
+      ctx.scale(Math.max(.025, Math.abs(Math.cos(Math.PI * flip))), 1);
+      box(ctx, -half - 4, -half - 4, size + 8, size + 8, size * .22, '#fff', PALETTE.ink, 3);
+      const sprite = flip > .5 && (mine || meta.cards[0]?.visibility === 'public')
+        ? titledCard(meta).sprite : null;
+      if (sprite !== null) drawSprite(ctx, env.atlas, sprite, 0, 0, size);
+      else {
+        drawCardBack(ctx, 0, 0, size, size);
+        if (flip > .5) text(ctx, '?', 0, 0, size * .45, '#fff', size, 4);
+      }
+      if (!env.lowFx && flip > .5 && flip < 1) {
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        ctx.fillRect((size - 26) * (2 * flip - 1) - half, -size * .4, 26, size * .8);
+      }
+    });
+    const arrival = seg(p, .87, 1);
+    if (arrival > 0) drawShockwave(ctx, { ...to, radius: 24 + 36 * arrival,
+      alpha: Math.sin(Math.PI * arrival), thickness: 4, color: '#fff' });
+    return;
+  }
   const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 86 };
   const t = seg(p, 0, .9);
   if (t < 1) {

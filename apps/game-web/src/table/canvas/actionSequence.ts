@@ -60,7 +60,9 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       C.restore();
     }
   } else if (k === 'attack') {
-    const tx = x,
+    const impact = seg(p, .42, .62);
+    const shake = env.lowFx ? 0 : 6 * (1 - impact) * Math.sin(impact * 6 * Math.PI);
+    const tx = x + shake,
       ty = y;
     const dx = tx - 530,
       dy = ty - 300,
@@ -86,6 +88,8 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       C.restore();
     }
     // three claws sweeping toward the target
+    C.save();
+    C.globalAlpha *= seg(p, .05, .12) * (1 - seg(p, .46, .62));
     const ct = EASE.outCubic(seg(p, 0.05, 0.5));
     for (let i = -1; i <= 1; i++) {
       const ox = px * i * 30,
@@ -98,8 +102,8 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       line(C, x0, y0, x1, y1, '#fc416a', 12);
       line(C, x0, y0, x1, y1, '#fff', 4);
     }
-    // hit burst on target
-    const hit = seg(p, 0.42, 0.62);
+    C.restore();
+    const hit = impact;
     if (hit > 0 && hit < 1) {
       C.save();
       C.globalAlpha = (1 - hit) * 0.9;
@@ -123,18 +127,18 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       }
       C.restore();
     }
-    // ×2 badge
+    // 连击徽章让位给回合提示。
     const bt = seg(p, 0.44, 0.62);
     if (bt > 0) {
       const sc = EASE.outBack(bt),
-        ba = 1 - seg(p, 0.82, 0.96);
+        ba = 1 - seg(p, .6, .7);
       if (ba > 0.01) {
         C.save();
         C.globalAlpha = ba;
         withLocal(C, tx, ty > 150 ? ty - 60 : ty + 66, 0, () => {
           C.scale(sc, sc);
           box(C, -52, -30, 104, 60, 16, '#c21f3f', '#ffd86b', 4);
-          text(C, '×2', 0, 2, 40, gold, 96, 4);
+          text(C, `×${Math.max(2, meta.params.comboCount)}`, 0, 2, 40, gold, 96, 4);
           for (let i = 0; i < 2; i++) {
             const dt = seg(p, 0.46 + i * 0.05, 0.62 + i * 0.05);
             if (dt <= 0) continue;
@@ -153,58 +157,56 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
         C.restore();
       }
     }
+    const redirect = seg(p, .62, 1);
+    if (redirect > 0 && meta.targetPlayerId) {
+      const name = meta.targetPlayerId === env.scene.me.id ? '你'
+        : env.scene.opponents.find(player => player.id === meta.targetPlayerId)?.name;
+      const anchor = Math.max(108, Math.min(layout.logicalWidth - 108, seat.x));
+      if (name) withLocal(C, (anchor - left) / scale, y + (seat.y > 90 ? -64 : 68), 0, () => {
+        const pop = EASE.outBack(seg(redirect, 0, .32));
+        C.scale(pop, pop);
+        C.globalAlpha *= 1 - seg(redirect, .78, 1);
+        box(C, -94, -19, 188, 38, 15, '#141210', gold, 2);
+        text(C, '回合转给 ' + name, 0, 1, 18, '#fff', 166);
+      });
+    }
   } else if (k === 'shuffle') {
-    const merge = seg(p, 0, 0.15),
-      riff = seg(p, 0.15, 0.7),
-      close = seg(p, 0.7, 0.86),
-      spin = seg(p, 0.84, 1);
-    const backs = (dir: number) => {
-      for (let i = 4; i >= 0; i--)
-        withLocal(C, dir * i * 2, -i * 3, dir * 0.05, () => {
-          box(C, -34, -44, 68, 88, 10, '#673ca7', gold, 2.5);
-          if (i === 0) text(C, '✦', 0, 0, 34, gold);
-        });
-    };
-    if (p < 0.7) {
-      const sep = 80 * EASE.outCubic(merge);
-      const ph = riff * 4,
-        k1 = Math.floor(ph),
-        f = EASE.inOutCubic(ph - k1);
-      const swing = k1 % 2 ? 1 - f : f;
-      withLocal(C, 530 - sep + 2 * sep * swing, 205, 0, () => backs(-1));
-      withLocal(C, 530 + sep - 2 * sep * swing, 205, 0, () => backs(1));
-    } else {
-      const s = 1 + 0.06 * Math.sin(close * Math.PI);
-      withLocal(C, 530, 205, 0, () => {
-        C.scale(s, s);
-        backs(1);
-      });
-    }
-    if (spin > 0) {
-      const al = Math.sin(spin * Math.PI);
-      C.save();
-      C.globalAlpha = al * 0.95;
-      withLocal(C, 530, 116, spin * Math.PI * 2, () => {
+    const px = (layout.drawPile.x - left) / scale;
+    const py = (layout.drawPile.y - top) / scale;
+    const squash = Math.sin(Math.PI * seg(p, .12, .32)) * .06;
+    if (squash > .001) withLocal(C, px, py, 0, () => {
+      C.scale((1 + squash) / scale, (1 - squash) / scale);
+      drawCardBack(C, 0, 0, 90, 88);
+    });
+    const grow = EASE.outBack(seg(p, .2, .55));
+    const drift = seg(p, .55, 1);
+    const size = .2 + 2.3 * grow - 1.9 * EASE.inCubic(drift);
+    if (grow > 0) withLocal(C, px, py - 20 - 24 * drift, .06 * Math.sin(p * 16), () => {
+      C.globalAlpha *= seg(p, .2, .25) * (1 - drift * drift);
+      C.scale(size / 2, size / 2);
+      // 先铺整圈轮廓，再统一填白，避免相交处出现黑线。
+      const lobes = [[-59, 4, 32], [-39, -24, 29], [-5, -35, 37], [36, -24, 30],
+        [58, 5, 32], [35, 28, 29], [-4, 26, 38], [-41, 24, 28]] as const;
+      for (const [color, offset, extra] of [['#493e39', 7, 6], ['#141210', 0, 6], ['#fff', 0, 0]] as const) {
+        C.fillStyle = color;
         C.beginPath();
-        C.arc(0, 0, 30, 0.4, 4.2);
-        C.strokeStyle = gold;
-        C.lineWidth = 6;
-        C.lineCap = 'round';
-        C.stroke();
-        C.beginPath();
-        C.moveTo(22, -22);
-        C.lineTo(38, -6);
-        C.lineTo(16, -2);
-        C.closePath();
-        C.fillStyle = gold;
+        for (const [cx, cy, radius] of lobes) {
+          const r = radius + extra + 3 * Math.sin(p * 19 + cx);
+          C.moveTo(cx + r, cy + offset);
+          C.arc(cx, cy + offset, r, 0, Math.PI * 2);
+        }
         C.fill();
-      });
-      C.restore();
-      C.save();
-      C.globalAlpha = 0.32 * al;
-      box(C, 496, 161, 68, 88, 10, '#fff6cf');
-      C.restore();
-    }
+      }
+      if (!env.lowFx) for (const i of [-1, 0, 1]) {
+        const angle = p * 7 + i * 2;
+        C.beginPath();
+        C.arc(i * 43, i ? 8 : -22, 17, angle, angle + 1.9);
+        C.lineCap = 'round';
+        C.lineWidth = 4;
+        C.strokeStyle = '#d6d1ce';
+        C.stroke();
+      }
+    });
   } else if (k === 'favor') {
     // golden beam from caster (bottom) to target
     const bt = EASE.outCubic(seg(p, 0, 0.25));
@@ -338,17 +340,18 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
     }
   } else if (k === 'seeFuture') {
     const sc = seg(p, 0, 0.15) * (1 - seg(p, 0.85, 1));
-    if (sc > 0.002)
-      box(
-        C,
-        -left / scale,
-        -top / scale,
-        layout.logicalWidth / scale,
-        layout.logicalHeight / scale,
-        0,
-        'rgba(5,15,33,' + (0.62 * sc).toFixed(3) + ')',
-      );
-    const fut = meta.cards.filter((card) => card.visibility !== 'hidden');
+    if (sc > .002) {
+      const radius = Math.hypot(layout.logicalWidth, layout.logicalHeight) / (2 * scale);
+      const shade = C.createRadialGradient(530, 205, 0, 530, 205, radius);
+      shade.addColorStop(0, 'rgba(40,22,12,0.24)');
+      shade.addColorStop(1, 'rgba(40,22,12,0.7)');
+      C.save();
+      C.globalAlpha *= sc;
+      C.fillStyle = shade;
+      C.fillRect(-left / scale, -top / scale, layout.logicalWidth / scale, layout.logicalHeight / scale);
+      C.restore();
+    }
+    const fut = meta.sourcePlayerId === env.scene.me.id ? meta.cards : [];
     const close = EASE.inCubic(seg(p, 0.86, 1));
     for (let i = -1; i <= 1; i++) {
       if (fut.length && i + 1 >= fut.length) continue;
@@ -366,45 +369,27 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       const d = 104 * (1 - 0.6 * close);
       withLocal(C, cx2, cy2, i * 0.05 * (1 - close), () => {
         C.scale(Math.max(0.05, flip), 1);
-        if (back > 0.5) {
-          const fk = fut && fut[i + 1];
-          if (fk?.key)
-            drawTile(
-              C,
-              env.atlas,
-              spriteIndexOf(fk.key.replace('cat:', '')),
-              fk.label ?? '',
-              0,
-              0,
-              d,
-              '#dba8ff',
-            );
+        const card = fut[i + 1];
+        if (back > .5 && card?.visibility === 'self' && card.key) {
+          const sprite = spriteIndexOf(card.key.replace('cat:', ''));
+          if (sprite !== null) drawSprite(C, env.atlas, sprite, 0, 0, d);
           else drawCardBack(C, 0, 0, d, d);
-        } else {
-          box(C, -d / 2, -d / 2, d, d, d * 0.22, '#673ca7', '#dba8ff', 3);
-          text(C, '✦', 0, 0, d * 0.5, gold);
-        }
+          if (back === 1 && !close && card.label) text(C, card.label, 0, d / 2 + 14, 14, '#fff3da', 130, 3);
+        } else drawCardBack(C, 0, 0, d, d);
+        if (!env.lowFx) paintSheen(C, d, seg(back, .5, 1));
       });
-      const rf = seg(p, 0.52 + delay, 0.68 + delay);
-      if (rf > 0 && rf < 1) {
-        C.save();
-        C.globalAlpha = 0.7 * (1 - rf);
-        C.beginPath();
-        C.arc(gx, gy, d * 0.55 + 24 * rf, 0, Math.PI * 2);
-        C.strokeStyle = '#dba8ff';
-        C.lineWidth = 4;
-        C.stroke();
-        C.restore();
-      }
     }
-    const sp = seg(p, 0.55, 0.85);
-    if (sp > 0 && sp < 1)
-      for (let i = 0; i < 3; i++) {
-        C.save();
-        C.globalAlpha = 1 - sp;
-        text(C, '✦', 530 + (i - 1) * 150 + 30, 150 - 26 * sp, 20, '#dba8ff');
-        C.restore();
-      }
+    const pulse = seg(p, .67, .86);
+    if (pulse > 0 && pulse < 1) {
+      C.save();
+      C.globalAlpha *= .7 * (1 - pulse);
+      C.beginPath();
+      C.arc(530, 205, 60 + 90 * EASE.outCubic(pulse), 0, Math.PI * 2);
+      C.strokeStyle = '#fff';
+      C.lineWidth = 4;
+      C.stroke();
+      C.restore();
+    }
     // "only you can see this" badge
     const bd = seg(p, 0.5, 0.64) * (1 - seg(p, 0.84, 0.96));
     if (fut.length && bd > 0.01) {
@@ -415,4 +400,16 @@ export function paintAction(p: number, env: EffectEnv, meta: AnimMeta): void {
       C.restore();
     }
   }
+}
+
+function paintSheen(ctx: CanvasRenderingContext2D, size: number, t: number): void {
+  if (t <= 0 || t >= 1) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, size * .48, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.rotate(.32);
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.fillRect((size + 26) * t - size / 2 - 26, -size / 2, 26, size);
+  ctx.restore();
 }
