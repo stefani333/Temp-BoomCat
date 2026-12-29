@@ -282,6 +282,15 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} />;
 }
 
+/** 从粘贴内容中识别邀请链接或房间号，统一转大写并过滤易混淆字符。 */
+export function normalizeRoomCode(raw: string): string {
+  const trimmed = raw.trim();
+  const fromPath = trimmed.match(/\/room\/([A-Za-z0-9]{1,12})(?:[/?#]|$)/i);
+  const fromQuery = trimmed.match(/[?&]room=([A-Za-z0-9]{1,12})(?:[&#]|$)/i);
+  const candidate = fromPath?.[1] ?? fromQuery?.[1] ?? trimmed;
+  return candidate.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6);
+}
+
 export function RoomCodeInput({
   value,
   onChange,
@@ -299,7 +308,7 @@ export function RoomCodeInput({
 }) {
   const id = useId();
   return (
-    <Field label="六位房间号" htmlFor={id} error={error} hint="不含 I、O、0、1；不区分大小写">
+    <Field label="六位房间号" htmlFor={id} error={error} hint="不含 I、O、0、1；不区分大小写，自动转大写">
       <input
         id={id}
         className="bc-code-input"
@@ -314,7 +323,7 @@ export function RoomCodeInput({
         aria-label="六位房间号"
         aria-invalid={!!error}
         aria-describedby={error ? id + "-error" : undefined}
-        onChange={event => onChange(event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6))}
+        onChange={event => onChange(normalizeRoomCode(event.target.value))}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) onEnter?.();
         }}

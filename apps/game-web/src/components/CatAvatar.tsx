@@ -1,7 +1,9 @@
 /*
- * 单机等待页的电脑猫头像：5 套暖色配色、表情与配饰，按槽位区分不同电脑。
- * 玩家头像仍使用首页同一只金渐层照片，保持入口与准备页一致。
+ * 暖色猫头像：5 套配色、表情与配饰，按座位区分玩家/电脑。
+ * 单机与多人准备页共用，替代原先的紫色占位头像。
  */
+import './CatAvatar.css';
+
 const CATS = [
   { key: 'xiaoju', name: '小橘', bg: '#ffd67d', fur: '#f59a3c', shade: '#dd7c24', dark: '#6b3410', cheek: '#ff9d78', eyes: 'happy', extra: 'star' },
   { key: 'naigai', name: '奶盖', bg: '#fff0cf', fur: '#f6dfb8', shade: '#dfbd88', dark: '#7a5227', cheek: '#ffb39b', eyes: 'wink', extra: 'bow' },
@@ -86,11 +88,11 @@ function Extra({ extra, dark, shade }: { extra: (typeof CATS)[number]['extra']; 
   );
 }
 
-export function SoloCatAvatar({ index }: { index: number }) {
+export function CatAvatar({ index }: { index: number }) {
   const cat = CATS[index % CATS.length]!;
   const stripes = cat.extra === 'star' || cat.extra === 'stripes';
   return (
-    <span className="solo-avatar solo-avatar--cat" data-cat={cat.key} style={{ background: cat.bg }} aria-hidden="true">
+    <span className="cat-avatar" data-cat={cat.key} style={{ background: cat.bg }} aria-hidden="true">
       <svg viewBox="0 0 64 64">
         <path d="M12 27 L10 8 L26 18 Z" fill={cat.fur} stroke={cat.dark} strokeWidth="2.5" strokeLinejoin="round" />
         <path d="M52 27 L54 8 L38 18 Z" fill={cat.fur} stroke={cat.dark} strokeWidth="2.5" strokeLinejoin="round" />

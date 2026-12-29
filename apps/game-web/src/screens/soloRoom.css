@@ -92,8 +92,9 @@
   box-shadow: 0 3px 5px #9a522649;
 }
 .solo-avatar--me { background: #ffd67d var(--clay-cat) 52% 5% / 148% auto; }
-.solo-avatar svg { display: block; width: 100%; height: 100%; }
-.solo-room [data-count="5"] .solo-avatar { width: min(28%, 11dvh); }
+.solo-room .seat .cat-avatar { width: min(32%, 14dvh); }
+.solo-room [data-count="5"] .solo-avatar,
+.solo-room [data-count="5"] .cat-avatar { width: min(28%, 11dvh); }
 .solo-room [data-count="5"] .seat:not(.solo-me) { padding-right: 20px; gap: 4px; }
 .solo-room .seat span { min-width: 0; }
 .solo-room .seat strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -159,7 +160,8 @@
   .solo-room .segmented { width: 100%; order: 3; }
   .solo-room .seat-list { height: 100%; }
   .solo-room .seat { font-size: 15px; }
-  .solo-room .solo-avatar { width: min(30%, 56px); }
+  .solo-room .solo-avatar,
+  .solo-room .cat-avatar { width: min(30%, 56px); }
   .solo-summary h2 { font-size: 21px; }
   .solo-summary p { font-size: 15px; }
   .solo-summary .solo-start { min-height: 56px; font-size: 25px; }

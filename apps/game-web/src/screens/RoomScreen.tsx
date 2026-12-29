@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { Button, Field, Modal, Segmented } from '../design/ui';
 import { SOLO_COUNTS, soloBots, type SoloCount, type SoloSetup } from '../soloSetup';
-import { SoloCatAvatar } from './SoloCatAvatar';
+import { CatAvatar } from '../components/CatAvatar';
 import './soloRoom.css';
 
 interface RoomScreenProps {
@@ -112,7 +112,7 @@ export function RoomScreen({ view, onConfigure, onStart, onBack, hasSavedGame }:
               aria-label={vacant ? `添加电脑到第${i + 2}座` : `移除电脑·${bot}`}
               onClick={() => update({ ...seats, empty: vacant ? empty.filter(n => n !== i) : [...empty, i] })}>
               {vacant ? <span><strong>＋ 空位</strong><small>点击添加电脑</small></span> : <>
-                <SoloCatAvatar index={i} />
+                <CatAvatar index={i} />
                 <span><strong>电脑·{bot}</strong><small>AI · 已就绪</small></span>
                 <span className="solo-minus" aria-hidden="true">−</span>
               </>}
