@@ -142,7 +142,7 @@ class CdpClient {
         const norm = value => (value || '').replace(/\\s+/g, '');
         const target = norm(${JSON.stringify(text)});
         const button = [...document.querySelectorAll('button')]
-          .find(el => !el.disabled && norm(el.textContent).includes(target));
+          .find(el => !el.disabled && norm(el.getAttribute('aria-label') || el.textContent).includes(target));
         if (!button) return false;
         button.click();
         return true;
@@ -358,6 +358,8 @@ try {
   }
 
   log('房主离开触发解散投票');
+  await host.clickText('游戏菜单');
+  await sleep(300);
   if (!(await host.clickText('离开房间'))) throw new Error('离开房间按钮不可用');
   await sleep(500);
   // PD-11：离开房间会先展示站内确认浮层，与「申请解散房间」区分；确认后才发起服务端请求。

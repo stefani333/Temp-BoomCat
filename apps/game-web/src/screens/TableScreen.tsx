@@ -442,10 +442,6 @@ export function TableScreen({
         <header className="bc-game__head">
           <div className="bc-game__titleline" aria-live="polite">
             <div>
-              <p className="topbar__eyebrow">
-                房间 {roomLabel}
-                {meta?.demo ? ' · 演示' : ''}
-              </p>
               <h2 className="game__turn">
                 <span className="game__turn-round">第 {view.turnNumber} 回合</span>
                 {view.isMyTurn ? (
@@ -472,21 +468,12 @@ export function TableScreen({
             </div>
           </div>
           <div className="bc-btn-row">
-            <Button variant="ghost" size="sm" onClick={() => setOverlay('menu')} disabled={busy}>
-              游戏菜单
-            </Button>
-            {meta?.onLeave ? (
-              <Button
-                className="bc-leave-btn"
-                variant="ghost"
-                size="sm"
-                onClick={() => setOverlay('leaveConfirm')}
-                disabled={busy}
-              >
-                {meta.leaveLabel ?? '离开房间'}
-              </Button>
-            ) : null}
-            <button className="stage-rules" onClick={() => setOverlay('rules')}>游戏规则</button>
+            <button className="table-icon" title="游戏菜单" aria-label="游戏菜单" onClick={() => setOverlay('menu')} disabled={busy}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+            <button className="table-icon stage-rules" title="游戏规则" aria-label="游戏规则" onClick={() => setOverlay('rules')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8a5 5 0 1 1 8 4c-2 1-3 1-3 3M12 19v.3" /></svg>
+            </button>
           </div>
         </header>
 
@@ -611,7 +598,9 @@ export function TableScreen({
           </ul>
         </section>
 
-        <button className="stage-log" onClick={() => setOverlay('tracker')}>追踪记录 · {records.length}</button>
+        <button className="table-icon stage-log" title="追踪记录" aria-label={`追踪记录，${records.length} 条`} onClick={() => setOverlay('tracker')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2" /></svg>
+        </button>
         <section className="bc-side" aria-label="对局进展">
           {pending ? (
             <div className="bc-pending">
@@ -912,7 +901,7 @@ export function TableScreen({
 
       {/* 游戏菜单 */}
       {overlay === 'menu' ? (
-        <Modal title="牌桌与音乐" onClose={() => setOverlay('none')}>
+        <Modal title="游戏菜单" onClose={() => setOverlay('none')}>
           <div className="bc-menu ambience">
             <div className="ambience-fx">
               <button onClick={() => visualSettings.update({ flash: !settings.flash })}>白闪 {settings.flash ? '开' : '关'}</button>
@@ -1003,7 +992,7 @@ export function TableScreen({
                   onClick={() => setOverlay('leaveConfirm')}
                 >
                   {meta.leaveLabel ?? '离开房间'}
-                  <small>与「申请解散」不同，本操作立即离开</small>
+                  <small>查看退出说明并确认</small>
                 </button>
               </>
             ) : null}

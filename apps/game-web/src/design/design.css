@@ -2921,6 +2921,15 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
   .bc-menu__item { flex-wrap: wrap; padding-block: 6px; }
 }
 
+.table-icon svg {
+  width: 56%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.table-icon:active { transform: scale(.93); }
 .stage-rules, .stage-log, .stage-tip { display: none; }
 .modal:has(.effect-gallery) { width: min(900px,100%); }
 .effect-gallery canvas {
@@ -2974,10 +2983,17 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
     box-shadow: 0 .32cqw #0a0d22, inset 0 .2cqw #ffffff1c;
     font-size: 1.62cqw; font-weight: 800; cursor: pointer;
   }
-  .table-page .bc-game__head button:first-child { left: 14.15%; width: 12.45%; }
-  .table-page .bc-game__head button:nth-child(2):not(.stage-rules) { left: 2.55%; width: 10.5%; }
-  .stage-rules { left: 84%; width: 13.75%; }
-  .table-page .stage-log { left: 3.6%; top: 89.8%; width: 15%; height: 7%; }
+  .table-page .bc-game__head .table-icon,
+  .table-page .stage-log {
+    width: max(44px, 5cqw);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    top: 2%;
+    left: 2.5%;
+  }
+  .table-page .bc-game__head .stage-rules { left: auto; right: 2.5%; }
+  .table-page .stage-log { left: calc(2.5% + max(44px, 5cqw) + 8px); }
   .table-page .stage-tip {
     display: block; position: absolute; top: 67%; left: 1.4%; width: 19.5%;
     color: #fff5de; font-size: 1.48cqw; font-weight: 700; text-align: center;
@@ -3239,25 +3255,16 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
     gap: 6px;
   }
 
-  .table-page .bc-game__head .btn,
-  .table-page .stage-rules {
-    display: inline-grid;
+  .table-page .bc-game__head .table-icon {
+    display: grid;
     place-items: center;
-    min-height: 38px;
-    margin: 0;
-    padding: 0 12px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: 1px solid #6f88a8;
-    border-radius: 12px;
+    border-radius: 50%;
     background: #1c2f4a;
     color: #fff5de;
-    box-shadow: none;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .table-page .bc-game__head .bc-leave-btn {
-    display: none;
   }
 
   .table-page .bc-banners {
