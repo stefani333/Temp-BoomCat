@@ -392,36 +392,11 @@ export function PrototypeApp({ onExit }: { onExit: () => void }) {
         </div>
         <RoomScreen
           view={lobbyView(soloRoom)}
-          onJoinBot={() => {
-            if (soloRoom.members.length >= soloRoom.targetPlayerCount) return;
-            const seat = soloRoom.members.length + 1;
-            setRoom({
-              ...soloRoom,
-              members: [
-                ...soloRoom.members,
-                {
-                  playerId: `demo-bot-${seat}`,
-                  nickname: `演示玩家 ${seat}`,
-                  seat,
-                  joinSequence: seat,
-                  isReady: true,
-                  online: true,
-                  isHost: false,
-                  eliminated: false,
-                  isSpectator: false,
-                },
-              ],
-            });
+          onStart={({ count, name, bots }) => {
+            const next = buildRoom(count, true, true, 'SOLO23');
+            next.members.forEach((member, i) => { member.nickname = [name, ...bots][i]!; });
+            startTable(next);
           }}
-          onToggleReady={() =>
-            setRoom({
-              ...soloRoom,
-              members: soloRoom.members.map(member =>
-                member.playerId === ME ? { ...member, isReady: !member.isReady } : member,
-              ),
-            })
-          }
-          onStart={() => startTable(soloRoom)}
           onBack={() => resetTo('home')}
         />
       </>

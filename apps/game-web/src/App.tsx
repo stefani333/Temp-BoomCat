@@ -7,6 +7,7 @@ import {
   type GameView,
 } from '@bombcat/game-core';
 import { HomeScreen, type SavedGameSummary } from './screens/HomeScreen';
+import { soloBots, type SoloSetup } from './soloSetup';
 import { RoomScreen } from './screens/RoomScreen';
 import { TableScreen, type PlayExtras } from './screens/TableScreen';
 import { ResultScreen } from './screens/ResultScreen';
@@ -19,11 +20,10 @@ import { clearSnapshot, loadSnapshot, saveSnapshot, type GameSnapshot, type Snap
 import { createSecureSeed } from './seed';
 import { navigate, useRoute } from './router';
 
-type PlayerCount = 2 | 3 | 4 | 5;
 type RoomConfig = SnapshotConfig;
 
 const ME = 'p1';
-const BOT_NAMES = ['小橘', '奶盖', '芝麻', '豆包', '布丁'];
+
 
 function newActionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -81,41 +81,32 @@ export function App() {
     [refresh, showToast],
   );
 
+  // 单机等待页可调整人数，按实际入座名单重建尚未发牌的房间。
   const createRoom = useCallback(
-    (count: PlayerCount, name: string, seed: number | undefined, startSeat = 1, quickStart = false) => {
-      const seat = Math.min(Math.max(1, startSeat), count);
-      let resolvedSeed: number;
+    ({ count, name, bots, startSeat }: SoloSetup, seed: number | undefined, mode: 'edit' | 'wait' | 'play') => {
       try {
-        // 单机权威种子：有指定值就沿用，否则用浏览器安全随机源生成；不可用时报错，不降级。
-        resolvedSeed = seed ?? createSecureSeed();
-      } catch {
-        showToast('没能开局，请刷新后再试');
-        return;
-      }
-      let engine: GameEngine;
-      try {
-        engine = GameEngine.createRoom({ targetPlayerCount: count, hostName: name, seed: resolvedSeed });
-        if (quickStart) {
-          const actions: GameAction[] = BOT_NAMES.filter(bot => bot !== name)
-            .slice(0, count - 1)
-            .map(bot => ({ type: 'JOIN_ROOM', isBot: true, name: bot }));
-          actions.push({ type: 'SET_READY', playerId: ME, ready: true }, { type: 'START_GAME', playerId: ME });
-          for (const action of actions) {
-            const result = engine.apply(action, newActionId());
-            if (!result.ok) throw new Error(result.error ?? '无法开始游戏');
-          }
+        const resolvedSeed = seed ?? createSecureSeed();
+        const engine = GameEngine.createRoom({ targetPlayerCount: count, hostName: name, seed: resolvedSeed });
+        const actions: GameAction[] = bots.map(bot => ({ type: 'JOIN_ROOM', isBot: true, name: bot }));
+        if (startSeat > 1 && startSeat <= bots.length + 1) {
+          actions.push({ type: 'SET_START_PLAYER', playerId: ME, startPlayerId: `p${startSeat}` });
         }
+        actions.push({ type: 'SET_READY', playerId: ME, ready: true });
+        if (mode === 'play') actions.push({ type: 'START_GAME', playerId: ME });
+        for (const action of actions) {
+          const result = engine.apply(action, newActionId());
+          if (!result.ok) throw new Error(result.error ?? '无法开始游戏');
+        }
+        engineRef.current = engine;
+        configRef.current = { count, name, seed: resolvedSeed, startSeat };
+        setStuck(false);
+        setBotError('');
+        setDealing(mode === 'play');
+        setView(getGameView(engine, ME));
+        if (mode !== 'edit') navigate(mode === 'play' ? '/solo/table' : '/solo/waiting');
       } catch (err) {
         showToast(err instanceof Error ? err.message : '无法创建对局');
-        return;
       }
-      engineRef.current = engine;
-      configRef.current = { count, name, seed: resolvedSeed, startSeat: seat };
-      setStuck(false);
-      setBotError('');
-      setView(getGameView(engine, ME));
-      setDealing(quickStart);
-      navigate(quickStart ? '/solo/table' : '/solo/waiting');
     },
     [showToast],
   );
@@ -207,21 +198,6 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const joinBot = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    const players = engine.snapshot().players;
-    const name = BOT_NAMES.find(n => !players.some(p => p.name === n));
-    if (!apply({ type: 'JOIN_ROOM', isBot: true, name: name ?? '电脑' })) return;
-    const preferredSeat = configRef.current.startSeat;
-    const state = engine.snapshot();
-    if (preferredSeat <= 1 || state.startPlayerId) return;
-    const target = state.players.find(p => p.seat === preferredSeat);
-    if (target) {
-      apply({ type: 'SET_START_PLAYER', playerId: ME, startPlayerId: target.id });
-    }
-  }, [apply]);
-
   const backHome = useCallback(() => {
     engineRef.current = null;
     setDealing(false);
@@ -250,41 +226,10 @@ export function App() {
     const winnerSeat = view?.winnerPlayerId
       ? view.players.find(p => p.id === view.winnerPlayerId)?.seat ?? 1
       : config.startSeat;
-    createRoom(config.count, config.name, config.seed, winnerSeat);
+    const { name, count, seed } = config;
+    const bots = view?.players.filter(player => player.isBot).map(player => player.name) ?? [];
+    createRoom({ count, name, bots: bots.length === count - 1 ? bots : soloBots(count, name), startSeat: winnerSeat }, seed, 'wait');
   }, [createRoom, view]);
-
-  const returnToRoom = useCallback(() => {
-    const config = configRef.current;
-    const engine = engineRef.current;
-    const snapshot = engine?.snapshot();
-    const winnerSeat = snapshot?.winnerPlayerId
-      ? snapshot.players.find(p => p.id === snapshot.winnerPlayerId)?.seat ?? 1
-      : config.startSeat;
-    let next: GameEngine;
-    try {
-      next = GameEngine.createRoom({
-        targetPlayerCount: config.count,
-        hostName: config.name,
-        // 续开新局沿用本局已确定的种子，保留可复现性。
-        seed: config.seed ?? createSecureSeed(),
-      });
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '无法创建对局');
-      return;
-    }
-    for (let seat = 2; seat <= config.count; seat += 1) {
-      next.apply({ type: 'JOIN_ROOM', isBot: true, name: '', playerId: `p${seat}` }, newActionId());
-    }
-    if (winnerSeat > 1) {
-      next.apply({ type: 'SET_START_PLAYER', playerId: ME, startPlayerId: `p${winnerSeat}` }, newActionId());
-    }
-    engineRef.current = next;
-    configRef.current = { ...config, startSeat: winnerSeat };
-    setStuck(false);
-    setBotError('');
-    setView(getGameView(next, ME));
-    navigate('/solo/waiting');
-  }, [showToast]);
 
   const savedGame: SavedGameSummary | null = savedSnapshot
     ? {
@@ -337,7 +282,8 @@ export function App() {
       {route.name === 'home' ? (
         <HomeScreen
           savedGame={savedGame}
-          onCreate={(count, name, seed) => createRoom(count, name, seed, 1, true)}
+          onCreate={(count, name, seed) => createRoom({ count, name, bots: soloBots(count, name), startSeat: 1 }, seed, 'play')}
+          onConfigure={(count, name) => createRoom({ count, name, bots: soloBots(count, name), startSeat: 1 }, undefined, 'wait')}
           onContinue={continueSaved}
           onForgetSave={forgetSave}
           onJoinCode={code => navigate(`/room/${code}`)}
@@ -366,9 +312,8 @@ export function App() {
         route.stage === 'waiting' ? (
           <RoomScreen
             view={view}
-            onJoinBot={joinBot}
-            onToggleReady={() => apply({ type: 'SET_READY', playerId: ME, ready: !view.myReady })}
-            onStart={() => apply({ type: 'START_GAME', playerId: ME })}
+            onConfigure={setup => createRoom(setup, configRef.current.seed, 'edit')}
+            onStart={setup => createRoom(setup, configRef.current.seed, 'play')}
             onBack={backHome}
           />
         ) : route.stage === 'table' ? (
@@ -388,7 +333,7 @@ export function App() {
           <ResultScreen
             view={view}
             onRestart={restart}
-            onReturnRoom={returnToRoom}
+            onReturnRoom={restart}
             onHome={backHome}
           />
         )

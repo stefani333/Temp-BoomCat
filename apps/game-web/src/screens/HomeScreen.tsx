@@ -10,6 +10,7 @@ import {
   Segmented,
 } from '../design/ui';
 import { loadNickname, saveNickname } from '../multiplayer/api';
+import { SOLO_COUNTS } from '../soloSetup';
 import { ROOM_CODE_PATTERN } from '../router';
 
 import { GameIcon } from '../game-ui/icons';
@@ -26,6 +27,7 @@ export interface SavedGameSummary {
 interface HomeScreenProps {
   savedGame: SavedGameSummary | null;
   onCreate: (count: 2 | 3 | 4 | 5, name: string, seed: number | undefined) => void;
+  onConfigure?: (count: 2 | 3 | 4 | 5, name: string) => void;
   onContinue: () => void;
   onForgetSave: () => void;
   onJoinCode: (code: string) => void;
@@ -33,13 +35,6 @@ interface HomeScreenProps {
   onRulesPage: () => void;
   onDemo: () => void;
 }
-
-const COUNTS: Array<{ value: 2 | 3 | 4 | 5; label: string }> = [
-  { value: 2, label: '2 人' },
-  { value: 3, label: '3 人' },
-  { value: 4, label: '4 人' },
-  { value: 5, label: '5 人' },
-];
 
 const SHOWCASE = ['defuse', 'bomb', 'nope', 'iceCream'] as const;
 
@@ -56,6 +51,7 @@ function formatSavedAt(iso: string): string {
 export function HomeScreen({
   savedGame,
   onCreate,
+  onConfigure,
   onContinue,
   onForgetSave,
   onJoinCode,
@@ -118,7 +114,12 @@ export function HomeScreen({
             ))}
           </div>
           <h2>单机模式</h2>
-          <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
+          {onConfigure && (
+            <button className="solo-config" onClick={() => onConfigure(count, name || '我')} aria-label="单机配置">
+              <GameIcon name="settings" size={18} />
+            </button>
+          )}
+          <Segmented options={SOLO_COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
           <button className="lobby-play honey" onClick={() => onCreate(count, name || '我', undefined)}>
             <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
               <path d="M4 6Q4 1 9 4L26 14Q29 16 26 18L9 28Q4 31 4 26Z" fill="#fff9df" stroke="#994817" strokeWidth="3"/>

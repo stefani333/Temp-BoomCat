@@ -28,6 +28,27 @@ it('默认四人，修改昵称不触发开局，开始时使用所选人数和�
   expect(onCreate).toHaveBeenCalledWith(5, '奶糖', undefined);
 });
 
+it('单机配置入口携带主菜单人数与昵称进入等待页，不直接开局', () => {
+  const onCreate = vi.fn();
+  const onConfigure = vi.fn();
+  render(<HomeScreen
+    savedGame={null}
+    onCreate={onCreate}
+    onConfigure={onConfigure}
+    onContinue={vi.fn()}
+    onForgetSave={vi.fn()}
+    onJoinCode={vi.fn()}
+    onMultiplayer={vi.fn()}
+    onRulesPage={vi.fn()}
+    onDemo={vi.fn()}
+  />);
+
+  fireEvent.click(screen.getByText('3 人'));
+  fireEvent.click(screen.getByLabelText('单机配置'));
+  expect(onConfigure).toHaveBeenCalledWith(3, '我');
+  expect(onCreate).not.toHaveBeenCalled();
+});
+
 it('加入房间在弹窗内过滤号码，仅允许六位有效字符提交', () => {
   const { onJoinCode } = openHome();
   expect(screen.queryByRole('textbox')).toBeNull();
