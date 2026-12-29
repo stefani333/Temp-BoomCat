@@ -1,7 +1,12 @@
+import { BombStage, TouchPile } from './BombStage';
+import './bombStage.css';
+
+import './choiceStage.css';
+import './touchStage.css';
 import { InsertionPreview } from '../table/InsertionPreview';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
-import { Avatar, Banner, Button, GameCard, Modal, Pill, spriteStyle } from '../design/ui';
+import { Avatar, Banner, Button, Modal, Pill, spriteStyle } from '../design/ui';
 import { TableGuide } from '../table/TableGuide';
 import { TransferLog, useTransferLog } from '../table/TransferLog';
 import { spriteIndexOf } from '../table/canvas/atlas';
@@ -200,7 +205,7 @@ export function TableScreen({
   const myVote = vote?.entries.find(entry => entry.playerId === me)?.choice ?? 'pending';
   const voteRemaining = vote ? Math.max(0, vote.deadlineAt - (now + (meta?.serverOffset ?? 0))) : 0;
 
-  // 休想响应不阻塞牌桌：只在手牌里有休想时弹出顶部倒计时条，其余情况直接代玩家放弃。
+  // 休想响应不阻塞牌桌：只在手牌里有休想时显示倒计时卡，其余情况直接代玩家放弃。
   const counterKey = myAlive && pending?.awaiting === 'counter' && pending.counterResponderId === me
     ? `${view.gameId}:${pending.id}:${pending.counterDepth}`
     : '';
@@ -549,18 +554,25 @@ export function TableScreen({
             </div>
           ) : null}
           {pending && showNopePrompt ? (
-            <div className="bc-promptbar bc-promptbar--nope" role="group" aria-label="是否使用休想">
-              <span className="bc-promptbar__text">
+            <div className="touch-nope" role="group" aria-label="是否使用休想">
+              <span className="touch-nope__play">
                 {pending.sourceName} 打出{pending.playedCardLabels.join('、') || '卡牌'}
-                {pending.counterDepth > 0 ? ` · 第 ${pending.counterDepth + 1} 层反制` : ''}
+                {pending.counterDepth > 0 ? <strong>第 {pending.counterDepth + 1} 层反制</strong> : null}
               </span>
-              <span className="bc-promptbar__count" aria-hidden="true">{nopeSeconds}</span>
-              <Button size="sm" variant="primary" disabled={!hasNope || actionBusy} onClick={() => respondCounter(true)}>
+              <span className="touch-nope__clock" role="timer" aria-label="剩余时间"
+                style={{ '--time-left': `${100 * nopeLeft / NOPE_WINDOW_MS}%` } as React.CSSProperties}>
+                <b>{nopeSeconds}秒</b>
+              </span>
+              <button type="button" className="touch-nope__use" disabled={!hasNope || actionBusy} onClick={() => respondCounter(true)}>
+                <span aria-hidden="true">
+                  <span style={spriteStyle(spriteIndexOf('nope') ?? 0)} />
+                  休想
+                </span>
                 使用休想
-              </Button>
-              <Button size="sm" variant="muted" disabled={actionBusy} onClick={() => respondCounter(false)}>
+              </button>
+              <button type="button" className="touch-nope__pass" disabled={actionBusy} onClick={() => respondCounter(false)}>
                 放弃
-              </Button>
+              </button>
             </div>
           ) : null}
         </div>
@@ -636,7 +648,7 @@ export function TableScreen({
               playError ? <span className="stage-tip__warn">{playError}</span> : selectedCards[0]?.cat
                 ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
                 : CARD_OVERVIEW.find(card => card.type === selectedCards[0]?.type)?.effect
-            ) : myAlive ? <>点牌选择<br/>再点同名累加<br/>Shift 点击或长按加选其他猫</> : '观战中'}
+            ) : myAlive ? <>点牌选择<br/>再点同名累加<br/>长按或开启「连选」加选</> : '观战中'}
           </div>
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>
@@ -646,7 +658,7 @@ export function TableScreen({
           </div>
 
           {myAlive ? (
-            <p className="hint bc-hand__hint">点牌选择，再点同名累加；长按或「连选」可加选其他牌；也可以直接点抽牌堆。</p>
+            <p className="hint bc-hand__hint">点同名牌累加，长按或开启「连选」加选其他牌。</p>
           ) : (
             <div className="bc-empty">
               <strong>已淘汰，保留观战视角</strong>
@@ -666,7 +678,7 @@ export function TableScreen({
               <span className={playError ? 'hint hint--warn' : 'hint hint--ok'}>{selectionStatus}</span>
               <button
                 type="button"
-                className="bc-pickmode"
+                className="bc-pickmode touch-pick"
                 aria-pressed={additiveSelection}
                 title="开启后点击其他牌会累加到当前选择，用于五张不同猫咪"
                 onClick={() => setAdditiveSelection(value => !value)}
@@ -740,26 +752,28 @@ export function TableScreen({
       )}
       {/* 操作浮层链：选目标直接点牌桌对手（提示条与隐藏目标按钮在舞台上），只剩指定名称与取回弃牌 */}
       {playStep?.phase === 'name' ? (
-        <Modal title="指定卡牌名称" onClose={() => setPlayStep(null)} sheet>
-          <p className="modal__desc">目标：{playerName(view, playStep.targetPlayerId)}</p>
-          <p className="hint">目标没有该卡牌时组合失败，三张猫咪退回你的手牌；炸弹猫不可指定。</p>
-          <div className="name-grid">
-            {CARD_NAME_OPTIONS.map(option => (
-              <Button
-                key={option.key}
-                size="tiny"
-                variant="ghost"
-                disabled={actionBusy || option.key === 'bomb'}
-                onClick={() => commit({ targetPlayerId: playStep.targetPlayerId, namedCardName: option.key })}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-          <div className="modal__actions">
-            <Button variant="muted" onClick={() => setPlayStep(null)}>
-              取消
-            </Button>
+        <Modal title="指定卡牌名称" onClose={() => setPlayStep(null)} stage="choice-stage">
+          <div className="choice-panel">
+            <header>
+              <h2>想偷哪张？</h2>
+              <button className="choice-close" aria-label="取消" onClick={() => setPlayStep(null)} />
+              <p>从 {playerName(view, playStep.targetPlayerId)} 手里点名拿一张</p>
+              <p>猜错了，三只猫就空手回来。</p>
+            </header>
+            <div className="name-grid choice-rail">
+              {CARD_NAME_OPTIONS.filter(option => option.key !== 'bomb').map(option => (
+                <button
+                  key={option.key}
+                  className="choice-face"
+                  disabled={actionBusy}
+                  onClick={() => commit({ targetPlayerId: playStep.targetPlayerId, namedCardName: option.key })}
+                >
+                  <span className="choice-art" aria-hidden="true" style={spriteStyle(spriteIndexOf(option.key.replace(/^cat:/, '')) ?? 0)} />
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <strong>左右滑动查看，点牌指定</strong>
           </div>
         </Modal>
       ) : null}
@@ -786,29 +800,37 @@ export function TableScreen({
       ) : null}
 
       {myAlive && pending?.awaiting === 'favorGive' && pending.targetPlayerId === me ? (
-        <Modal title="选择交给对方的手牌" sheet>
-          <p className="modal__desc">{pending.sourceName} 对你使用恩惠，请选择一张手牌交出。</p>
-          <div className="favor-picker">
-            {view.myHand.map(card => (
-              <GameCard key={card.id} card={card} compact disabled={actionBusy} onClick={() => onFavorGive(card.id)} />
-            ))}
+        <Modal title="选择交给对方的手牌" stage="choice-stage">
+          <div className="choice-panel">
+            <header>
+              <h2>交出哪一张？</h2>
+              <p>{pending.sourceName} 向你讨了一张牌</p>
+            </header>
+            <div className="favor-picker choice-rail">
+              {view.myHand.map(card => (
+                <button className="choice-face" key={card.id} disabled={actionBusy} onClick={() => onFavorGive(card.id)}>
+                  <span className="choice-art" aria-hidden="true" style={spriteStyle(spriteIndexOf(card.cat ?? card.type) ?? 0)} />
+                  {cardDisplayName(card)}
+                </button>
+              ))}
+            </div>
+            <strong>{view.myHand.length ? '点牌交出' : '你没有手牌，无法交出。'}</strong>
           </div>
-          {view.myHand.length === 0 ? <p className="hint hint--warn">你没有手牌，无法交出。</p> : null}
         </Modal>
       ) : null}
 
       {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'bombDecision' && pending.sourcePlayerId === me ? (
-        <Modal title="你抽到了炸弹猫">
-          <p className="modal__desc bomb-choice">
-            使用一张拆除（消火）可避免淘汰，并秘密把炸弹猫放回抽牌堆。拆除处理不受休想影响。
-          </p>
-          <p className="hint">
-            {myDefuseCount > 0 ? `手牌中有 ${myDefuseCount} 张拆除。` : '手牌中没有拆除，将被淘汰。'}
+        <BombStage key={pending.id} title="你抽到了炸弹猫">
+          {myDefuseCount > 0 && <p className="fuse-copy">
+            剪断引线，再悄悄藏回牌堆。
+          </p>}
+          <p className="fuse-count">
+            {myDefuseCount > 0 ? `拆除卡 × ${myDefuseCount}` : '没有拆除卡了！'}
           </p>
           {confirmAbandon ? (
             <>
-              <p className="hint hint--warn">确认放弃拆除将立即被淘汰，全部手牌与炸弹移出本局，操作不可撤销。</p>
-              <div className="modal__actions">
+              <p className="fuse-warning">确认放弃拆除将立即被淘汰，全部手牌与炸弹移出本局，操作不可撤销。</p>
+              <div className="fuse-actions">
                 <Button variant="danger" onClick={() => onResolveBomb(false)} disabled={actionBusy}>
                   确认淘汰
                 </Button>
@@ -818,8 +840,13 @@ export function TableScreen({
               </div>
             </>
           ) : (
-            <div className="modal__actions">
+            <div className="fuse-actions">
               <Button variant="primary" disabled={myDefuseCount === 0 || actionBusy} onClick={() => onResolveBomb(true)}>
+                <svg aria-hidden="true" width="40" height="30" viewBox="0 0 48 32" fill="none" stroke="currentColor" strokeWidth="3.5">
+                  <path stroke="#b32920" d="M31 0v32" />
+                  <circle cx="8" cy="7" r="5" /><circle cx="8" cy="25" r="5" />
+                  <path d="M12 10L44 27M12 22L44 5" />
+                </svg>
                 使用拆除
               </Button>
               <Button variant="danger" onClick={() => setConfirmAbandon(true)} disabled={actionBusy}>
@@ -827,32 +854,30 @@ export function TableScreen({
               </Button>
             </div>
           )}
-        </Modal>
+        </BombStage>
       ) : null}
 
       {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'bombInsert' && pending.sourcePlayerId === me ? (
-        <Modal title="放回炸弹猫">
-          <div className="bomb-placement">
+        <BombStage key={pending.id} title="放回炸弹猫" deck={
+          <TouchPile count={view.drawPileCount} disabled={actionBusy} select={setInsertValue}>
             <InsertionPreview count={view.drawPileCount} index={insertValid ? insertPosition - 1 : 0} />
-            <div className="bomb-controls">
+          </TouchPile>
+        }>
+            <div className="fuse-controls">
               <span>从牌顶数</span>
               <strong>第 {insertValid ? insertPosition : '—'} 张</strong>
-              <p>{!insertValid ? '请选择位置' : insertPosition === 1 ? '下一次抽牌就会抽到'
-                : '炸弹前面有 ' + (insertPosition - 1) + ' 张牌'}</p>
-              <div className="bomb-grid">
-                {[1, 2, 3, view.drawPileCount + 1].map((pos,i) => (
-                  <button key={i} disabled={actionBusy || pos > view.drawPileCount + 1}
-                    aria-pressed={insertPosition === pos && (i < 3 || pos > 3)}
-                    onClick={() => setInsertValue(String(pos))}>
-                    {['牌堆顶部','第 2 张','第 3 张','牌堆底部'][i]}
+              <p>{!insertValid ? '请选择位置' : insertPosition === 1 ? '嘘，下一抽就会炸！'
+                : '再抽走 ' + (insertPosition - 1) + ' 张，炸弹就露头了'}</p>
+              <div className="fuse-grid">
+                <button disabled={actionBusy} onClick={() => setInsertValue('1')}>牌堆顶部</button>
+                {[-1, 1].map(delta => (
+                  <button key={delta} aria-label={delta < 0 ? '往上一张' : '往下一张'}
+                    disabled={actionBusy || insertPosition + delta < 1 || insertPosition + delta > view.drawPileCount + 1}
+                    onClick={() => setInsertValue(String(insertPosition + delta))}>
+                    {delta > 0 ? '+1' : '−1'}
                   </button>
                 ))}
-                {[-5,-1,1,5].map(delta => (
-                  <button key={delta} disabled={actionBusy || (delta < 0 ? insertPosition <= 1 : insertPosition >= view.drawPileCount + 1)}
-                    onClick={() => setInsertValue(String(Math.max(1, Math.min(view.drawPileCount + 1, insertPosition + delta))))}>
-                    {delta > 0 ? '+' : ''}{delta}
-                  </button>
-                ))}
+                <button disabled={actionBusy} onClick={() => setInsertValue(String(view.drawPileCount + 1))}>牌堆底部</button>
               </div>
               <input type="range" aria-label="放回位置" min={1} max={view.drawPileCount + 1}
                 disabled={actionBusy} value={insertPosition} onChange={event => setInsertValue(event.target.value)} />
@@ -860,8 +885,7 @@ export function TableScreen({
                 确认放入第 {insertPosition} 张
               </Button>
             </div>
-          </div>
-        </Modal>
+        </BombStage>
       ) : null}
 
       {!myAlive && view.phase === 'playing' && !eliminatedDismissed ? (
@@ -879,21 +903,23 @@ export function TableScreen({
       ) : null}
 
       {myAlive && revealing !== view.stateVersion && pending?.awaiting === 'seeFutureAck' && pending.sourcePlayerId === me ? (
-        <Modal title="预见未来：抽牌堆顶部三张">
-          <p className="modal__desc">只有你可以看到这三张牌，确认后按原顺序放回牌堆顶部。</p>
-          <ol className="future-list">
-            {(pending.seenCards ?? []).map(card => (
-              <li key={card.id}>
-                <span className="guide-sprite" style={spriteStyle(spriteIndexOf(card.cat ?? card.type) ?? 0)} />
-                {cardDisplayName(card)}
-              </li>
-            ))}
-            {(pending.seenCards ?? []).length === 0 ? <li>抽牌堆为空</li> : null}
-          </ol>
-          <div className="modal__actions">
-            <Button variant="primary" onClick={onAckFuture} disabled={actionBusy}>
-              知道了
-            </Button>
+        <Modal title="预见未来：抽牌堆顶部三张" stage="choice-stage">
+          <div className="choice-panel choice-preview">
+            <header>
+              <h2>预见未来</h2>
+              <p>只有你看得到，从左到右依次抽取</p>
+            </header>
+            <ol className="choice-rail">
+              {(pending.seenCards ?? []).map((card, index) => (
+                <li className="choice-face" key={card.id}>
+                  <b>{index === 0 ? '1 · 牌顶' : index + 1}</b>
+                  <span className="choice-art" aria-hidden="true" style={spriteStyle(spriteIndexOf(card.cat ?? card.type) ?? 0)} />
+                  <span>{cardDisplayName(card)}</span>
+                </li>
+              ))}
+              {(pending.seenCards ?? []).length === 0 ? <li>抽牌堆为空</li> : null}
+            </ol>
+            <button className="choice-ack" onClick={() => onAckFuture()} disabled={actionBusy}>知道了</button>
           </div>
         </Modal>
       ) : null}

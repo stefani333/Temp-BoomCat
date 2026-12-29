@@ -142,7 +142,7 @@ async function handleModal() {
   } else if (title.includes('是否使用休想')) {
     await clickText('放弃');
   } else if (title.includes('选择交给')) {
-    await clickSelector('.favor-picker .card');
+    await clickSelector('.favor-picker button');
   } else if (title.includes('你抽到了炸弹猫')) {
     const hasConfirm = snap.modalButtons.includes('确认淘汰');
     if (hasConfirm) {

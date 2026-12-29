@@ -1,0 +1,157 @@
+.table-page .touch-nope {
+  position: absolute;
+  z-index: 8;
+  bottom: max(14px, 4%);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 390px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 46px;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 9px 12px 13px 90px;
+  border: 3px solid #170e20;
+  border-radius: 20px;
+  background: linear-gradient(#472538, #241728);
+  box-shadow: inset 0 2px #ffbd7859, 0 5px #130d19, 0 10px 18px #10071680;
+  color: #fff3d4;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-shadow: 0 2px #160d1b;
+}
+
+.touch-nope__play {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.touch-nope__play strong {
+  margin-left: 6px;
+  color: #ffd66e;
+}
+
+.touch-nope__clock {
+  color: #ffda70;
+  text-align: center;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.touch-nope button,
+.table-page .bc-pickmode.touch-pick {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 3px solid #190f1d;
+  border-radius: 14px;
+  background: linear-gradient(#67415a, #432840);
+  color: #fff3d4;
+  box-shadow: inset 0 2px #ffffff45, 0 4px #170e20;
+  font-size: 15px;
+  font-weight: 900;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.touch-nope .touch-nope__use,
+.table-page .touch-pick[aria-pressed='true'] {
+  background: linear-gradient(#fff09c, #ffbd34 80%, #e98a20);
+  color: #321825;
+}
+
+.touch-nope__use > span {
+  position: absolute;
+  bottom: 9px;
+  left: 10px;
+  width: 66px;
+  aspect-ratio: 2 / 3;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  background: repeating-conic-gradient(#ba213c 0 12deg, #e73e39 12deg 24deg);
+  color: #fff3d4;
+  text-shadow: 0 2px #170e20;
+  transform: rotate(-8deg);
+  border: 3px solid #fff2cc;
+  border-radius: 9px;
+  box-shadow: 0 0 0 3px #170e20, 0 5px 0 3px #170e20;
+}
+
+.touch-nope__use > span > span {
+  width: 90%;
+  margin: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+
+.touch-nope button:disabled {
+  opacity: .65;
+}
+
+.touch-nope button:enabled:active,
+.table-page .touch-pick:active {
+  opacity: .86;
+  box-shadow: inset 0 3px #170e2059;
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .table-page .touch-nope {
+    left: auto;
+    right: 21%;
+    transform: none;
+    bottom: 5%;
+    width: min(56%, 370px);
+  }
+
+  .table-page .bc-hand .bc-selection {
+    display: contents;
+    clip-path: none;
+    animation: none;
+  }
+
+  .table-page .bc-hand .bc-selection > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .table-page .bc-pickmode.touch-pick {
+    display: block;
+    position: absolute;
+    z-index: 4;
+    left: 3%;
+    bottom: 2%;
+    width: 16%;
+    padding: 0;
+  }
+
+  .table-page .bc-hand--selecting .stage-tip {
+    top: 61%;
+    line-height: 1.25;
+  }
+}
+
+/* 卡面定位在反制条上，按下时不能让按钮成为新的定位容器。 */
+.touch-nope .touch-nope__use:enabled:active { transform: none; }
+.touch-nope__clock {
+  background: conic-gradient(#ffce54 var(--time-left), #69233f 0);
+  border-radius: 50%;
+  padding: 3px;
+  width: 42px;
+  height: 42px;
+  justify-self: center;
+  font-size: 16px;
+}
+.touch-nope__clock b {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: inherit;
+  background: #311827;
+}

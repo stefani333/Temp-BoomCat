@@ -20,17 +20,20 @@ export function insertion(
     step = Math.min(3, 120 / Math.max(n, 1)),
     gap = 111 * (1 - seal);
   const y = 251 + (index - n / 2) * step;
-  box(C, 0, 0, 1060, 510, 0, '#040f20f5');
-  const glow = C.createRadialGradient(287, 245, 10, 287, 245, 330);
-  glow.addColorStop(0, '#16605fbb');
+  if (anim) {
+    box(C, 0, 0, 1060, 510, 0, '#040f20f5');
+    box(C, 68, 24, 334, 56, 24, '#06101d', '#426166', 2);
+    text(C, '秘密放回猫咪炸弹', 235, 52, 26, white);
+  } else {
+    C.clearRect(0, 0, 470, 510);
+  }
+  const glow = C.createRadialGradient(287, 245, 10, 287, 245, 245);
+  glow.addColorStop(0, '#35e8bd63');
   glow.addColorStop(1, '#10273c00');
   box(C, 0, 0, 1060, 510, 0, glow);
-  box(C, 68, 24, 334, 56, 24, '#06101d', '#426166', 2);
-  // Animated playback may receive a neutral placeholder instead of a private index.
-  text(C, anim ? '秘密放回猫咪炸弹' : '正在放回第 ' + (index + 1) + ' 张', 235, 52, 26, white);
   const squeeze = 1 - 0.04 * Math.sin(Math.PI * seg(p, 0.54, 0.88));
   const pulse = Math.sin(2 * Math.PI * seg(p, 0.48, 0.94)) ** 2;
-  text(C, '放回后共 ' + (n + 1) + ' 张', 277, 452, 21, white);
+  if (anim) text(C, '放回后共 ' + (n + 1) + ' 张', 277, 452, 21, white);
   function layer(i: number, cy: number, face: boolean) {
     withLocal(C, x, cy, 0, () => {
       C.scale(squeeze, 0.48);
