@@ -5,17 +5,6 @@ import { PALETTE, THEMES } from './visual/tokens';
 import { initGameTheme } from './game-ui/theme';
 import './styles.css';
 
-// 手机浏览器只允许在用户手势后锁定方向或进入全屏。首次触摸时同时尝试，
-// 已安装的 PWA 则由 manifest 在启动时直接使用横屏布局。
-const requestLandscapePlayMode = () => {
-  const root = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
-  const orientation = screen.orientation as ScreenOrientation & { lock?: (value: 'landscape') => Promise<void> };
-  void root.requestFullscreen?.().catch(() => undefined);
-  void orientation.lock?.('landscape').catch(() => undefined);
-  window.removeEventListener('pointerdown', requestLandscapePlayMode);
-};
-window.addEventListener('pointerdown', requestLandscapePlayMode, { once: true, passive: true });
-
 // 在根节点提供 V8 原色，让 portal 弹层和普通页面使用同一套变量。
 const midnight = THEMES[0]!;
 const colors = { ...PALETTE, night: midnight.bodyBackground, sky: midnight.sky, twilight: midnight.skyGradient[1] };

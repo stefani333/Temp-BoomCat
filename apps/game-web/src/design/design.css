@@ -3147,22 +3147,6 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
 /* ============ 23. 竖屏手机牌桌：全屏舞台 + 底部操作坞 ============ */
 
 @media (max-width: 719px) and (orientation: portrait) {
-  body:has(.table-page)::after {
-    content: '请横拿手机开始游戏';
-    position: fixed;
-    inset: 0;
-    z-index: 999;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background: radial-gradient(circle, #263d68 0, #080f22 72%);
-    color: #fff2cc;
-    font: 900 24px/1.4 var(--bc-font-display, sans-serif);
-    text-align: center;
-    text-shadow: 0 3px #1b1026;
-    pointer-events: none;
-  }
-
   .app:has(.table-page) {
     padding: 0;
     background: #080f22;
@@ -3288,12 +3272,22 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
   /* 舞台铺满剩余高度，去掉卡片外框 */
   .table-page .bc-table-stage {
     grid-area: stage;
+    width: 100%;
     height: auto;
     min-height: 0;
-    aspect-ratio: auto;
+    aspect-ratio: 1060 / 510;
+    align-self: start;
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    background: #080f22;
+  }
+
+  /* 微信内置浏览器保持竖屏时，把横向牌桌按视频比例居中显示。 */
+  .table-page .bc-table-stage .bc-canvas,
+  .table-page .bc-table-stage canvas {
+    width: 100%;
+    height: 100%;
   }
 
   .table-page .bc-side {
