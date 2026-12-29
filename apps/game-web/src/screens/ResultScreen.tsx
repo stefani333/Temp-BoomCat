@@ -45,7 +45,7 @@ export function ResultScreen({
             对局结束{roomCode ? ` · 房间 ${roomCode}` : ''}
             {multiplayer ? ' · 多人联机' : ' · 单机模式'}
           </p>
-          <h1 className="bc-title">{abandoned ? '对局中止' : '本局结算'}</h1>
+          <h1 className="bc-title">{abandoned ? '对局中止' : '本局战绩'}</h1>
         </div>
         <Pill>第 {view.turnNumber} 回合</Pill>
       </header>
@@ -57,7 +57,7 @@ export function ResultScreen({
         {disqualified && <p>胜者离线，本局不计胜利</p>}
         <p className="result-hero__meta">
           {abandoned
-            ? '本局按对局中止处理，不记录胜利；房间已解散或本局结束。'
+            ? '这局提前结束，不计胜负。'
             : `存活人数 ${alive} · 参与人数 ${view.players.length}`}
         </p>
       </section>
@@ -65,7 +65,7 @@ export function ResultScreen({
       <section className="panel">
         <h3>玩家结果</h3>
         {multiplayer && !abandoned && ranks.size < players.length && (
-          <p className="hint">部分名次暂不可用，未标名次的座位仅展示玩家状态。</p>
+          <p className="hint">有些玩家的名次还没确定。</p>
         )}
         <ul className={multiplayer ? "seat-list bc-results" : "seat-list"}>
           {players.map((player, index) => (
@@ -79,7 +79,7 @@ export function ResultScreen({
               <span className="seat__name">
                 {ranks.has(player.id) ? '第 ' + ranks.get(player.id) + ' 名 · ' : ''}{player.name}
                 {player.id === view.winnerPlayerId && !abandoned ? <Pill tone="host">获胜</Pill> : null}
-                {player.isBot ? <Pill tone="wait">模拟</Pill> : null}
+                {player.isBot ? <Pill tone="wait">电脑</Pill> : null}
                 {player.id === view.myPlayerId ? <Pill tone="me">我</Pill> : null}
               </span>
               <span className={player.alive ? 'seat__ready' : 'seat__wait'}>
@@ -91,21 +91,20 @@ export function ResultScreen({
       </section>
 
       <section className="panel">
-        <h3>关键事件</h3>
+        <h3>关键回合</h3>
         <ul className="key-events">
           {keyEvents.map(event => (
             <li key={event.seq}>{event.message}</li>
           ))}
-          {keyEvents.length === 0 ? <li>无关键事件记录</li> : null}
+          {keyEvents.length === 0 ? <li>这局还没有精彩瞬间</li> : null}
         </ul>
       </section>
 
       <section className="panel panel--muted">
-        <h3>完整对局日志</h3>
+        <h3>对局回顾</h3>
         <div className="event-log event-log--full">
-          {view.events.map(event => (
+          {view.events.filter(event => event.kind !== 'room' && event.kind !== 'game').map(event => (
             <p key={event.seq} className={`event event--${event.kind}`}>
-              <span>{String(event.seq).padStart(2, '0')}</span>
               {event.message}
             </p>
           ))}
@@ -114,7 +113,7 @@ export function ResultScreen({
 
       {multiplayer ? (
         <p className="bc-note" style={{ marginTop: 'var(--bc-space-3)' }}>
-          任何在座玩家都可以发起再来一局；发起后全员回到本房间等待，重新准备后由房主开局。
+          谁都可以点「再来一局」。大家回到房间重新准备，房主就能开局。
         </p>
       ) : null}
 

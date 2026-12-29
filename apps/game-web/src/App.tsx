@@ -85,10 +85,10 @@ export function App() {
       const seat = Math.min(Math.max(1, startSeat), count);
       let resolvedSeed: number;
       try {
-        // 单机权威种子：玩家填了就用填的，否则用浏览器安全随机源生成；不可用时报错，不降级。
+        // 单机权威种子：有指定值就沿用，否则用浏览器安全随机源生成；不可用时报错，不降级。
         resolvedSeed = seed ?? createSecureSeed();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : '无法生成对局种子');
+      } catch {
+        showToast('没能开局，请刷新后再试');
         return;
       }
       let engine: GameEngine;
@@ -126,9 +126,9 @@ export function App() {
       setBotError('');
       setView(nextView);
       return true;
-    } catch (err) {
+    } catch {
       // 恢复失败不改动本地存档，避免用户进度被静默删除。
-      showToast(`本地存档无法恢复：${err instanceof Error ? err.message : '未知原因'}`);
+      showToast('上局进度打不开了，请重新开局');
       return false;
     }
   }, [showToast]);
@@ -137,7 +137,7 @@ export function App() {
   useEffect(() => {
     if (route.name !== 'solo' || engineRef.current) return;
     if (restoreSaved()) return;
-    showToast('没有可恢复的本地对局，请从首页开始');
+    showToast('没找到上局进度，请开一局新游戏');
     navigate('/', { replace: true });
   }, [route.name, restoreSaved, showToast]);
 
@@ -180,7 +180,7 @@ export function App() {
       setDealing(false);
       const result = engine.apply(step.action, newActionId());
       if (!result.ok) {
-        setBotError(`模拟玩家操作失败：${result.error ?? '未知错误'}`);
+        setBotError('电脑没能出牌');
         setStuck(true);
         return;
       }
@@ -196,9 +196,11 @@ export function App() {
   }, [toast]);
 
   const joinBot = useCallback(() => {
-    if (!apply({ type: 'JOIN_ROOM', isBot: true, name: '' })) return;
     const engine = engineRef.current;
     if (!engine) return;
+    const players = engine.snapshot().players;
+    const name = ['小橘', '奶盖', '芝麻', '豆包', '布丁'].find(n => !players.some(p => p.name === n));
+    if (!apply({ type: 'JOIN_ROOM', isBot: true, name: name ?? '电脑' })) return;
     const preferredSeat = configRef.current.startSeat;
     const state = engine.snapshot();
     if (preferredSeat <= 1 || state.startPlayerId) return;
@@ -228,7 +230,7 @@ export function App() {
   const forgetSave = useCallback(() => {
     clearSnapshot();
     setSavedSnapshot(null);
-    showToast('本地存档已删除');
+    showToast('上局进度已删除');
   }, [showToast]);
 
   const restart = useCallback(() => {
@@ -294,7 +296,7 @@ export function App() {
       {botError ? (
         <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
           <div className="banner banner--error" role="alert">
-            <span>{botError}。对局已暂停，进度已保存到本地。</span>
+            <span>{botError}。对局已暂停，进度已保存。</span>
             <div className="banner__actions">
               <button
                 type="button"

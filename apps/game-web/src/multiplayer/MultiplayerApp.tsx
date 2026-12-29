@@ -145,7 +145,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
               resolve({ ok: false, code: 'TIMEOUT', message: '请求超时' });
               return;
             }
-            resolve(ack ?? { ok: false, code: 'EMPTY_ACK', message: '服务端未返回结果' });
+            resolve(ack ?? { ok: false, code: 'EMPTY_ACK', message: '还没收到答复，请稍等' });
           },
         );
       }),
@@ -201,7 +201,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     (ack: SocketAck, inline = false): boolean => {
       if (ack.ok) return true;
       if (ack.code === 'TIMEOUT') {
-        showToast('未收到服务端响应，正在同步房间状态');
+        showToast('网络有点慢，正在查看房间…');
         void recoverFromTimeout();
         return false;
       }
@@ -268,7 +268,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         });
         socket.on('connect_error', () => {
           setConnection(state => (state === 'ready' ? state : 'error'));
-          setError('无法连接联机服务，请确认服务端已启动');
+          setError('暂时连不上，请检查网络后重试');
         });
         socket.on('session.ready', () => {
           setConnected(true);
@@ -289,12 +289,12 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
           if (ack.code === 'SESSION_EXPIRED' || ack.code === 'SESSION_INVALID') {
             clearSession();
             setConnection('error');
-            setError('游客会话已失效，请重新进入联机模式');
+            setError('请重新进入联机大厅');
           }
         });
         socket.on('session.revoked', () => {
           setRoomBoth(null);
-          showToast('该游客已在其他页面连接，本页面已失去控制权');
+          showToast('你在另一个页面打开了游戏，请去那里继续玩');
         });
         socket.on('room.updated', (payload: { data?: { room?: RoomView } }) => {
           const next = payload?.data?.room;
@@ -336,7 +336,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       } catch (err) {
         if (disposed) return;
         setConnection('error');
-        setError(err instanceof MultiplayerApiError ? err.message : '联机模式初始化失败');
+        setError(err instanceof MultiplayerApiError ? err.message : '暂时进不了大厅，请再试一次');
       }
     };
 
@@ -531,7 +531,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       if (next?.vote || next?.status === 'voting') {
         setRoomBoth(next);
         if (roomRef.current?.status !== 'voting') return;
-        showToast('对局中退出已转为解散投票，投票结束前你仍留在房间');
+        showToast('已发起解散投票，请等大家投完票');
         return;
       }
       resetToLobby();
@@ -635,7 +635,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         <section className="panel">
           <h1 className="bc-title">联机不可用</h1>
           <p role="alert" className="hint" style={{ margin: '12px 0' }}>
-            {error || '无法连接联机服务'}
+            {error || '暂时连不上，请稍后再试'}
           </p>
           <div className="modal__actions">
             <Button variant="primary" onClick={retrySession}>
@@ -654,11 +654,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
     return (
       <div className="bc-page" style={{ maxWidth: 560 }}>
         <section className="panel">
-          <h1 className="bc-title">正在连接联机服务</h1>
-          <p className="hint" style={{ margin: '8px 0 16px' }}>
-            正在校验游客会话并恢复房间状态。
-          </p>
-          <Loading label="连接中" />
+          <Loading label="正在进入大厅" />
           <div className="bc-btn-row" style={{ marginTop: 12 }}>
             <Button variant="ghost" size="sm" onClick={backHome}>
               返回首页
@@ -690,7 +686,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
       {!connected && room && (room.status === 'finished' || (!view && (room.status === 'playing' || room.status === 'voting'))) ? (
         <div style={{ position: 'sticky', top: 0, zIndex: 50 }}>
           <Banner tone="error" role="alert">
-            与联机服务的连接已断开，正在自动重连。
+            掉线了，正在重新连接…
           </Banner>
         </div>
       ) : null}
@@ -842,11 +838,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
         ) : (
           <div className="bc-page" style={{ maxWidth: 560 }}>
             <section className="panel">
-              <h1 className="bc-title">正在同步对局</h1>
-              <p className="hint" style={{ margin: '8px 0 16px' }}>
-                已加入房间，正在获取权威游戏视图。
-              </p>
-              <Loading label="同步中" />
+              <Loading label="正在回到牌桌" />
             </section>
           </div>
         )

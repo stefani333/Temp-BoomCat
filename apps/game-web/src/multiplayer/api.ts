@@ -62,13 +62,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(path, init);
   } catch {
-    throw new MultiplayerApiError('NETWORK_ERROR', '无法连接联机服务，请确认服务端已启动');
+    throw new MultiplayerApiError('NETWORK_ERROR', '暂时连不上，请检查网络后重试');
   }
   const body = (await response.json().catch(() => null)) as Envelope<T> | null;
   if (!response.ok || !body?.ok) {
     throw new MultiplayerApiError(
       body?.error?.code ?? `HTTP_${response.status}`,
-      body?.error?.message ?? '联机服务请求失败'
+      body?.error?.message ?? '没能完成，请再试一次'
     );
   }
   return body.data as T;

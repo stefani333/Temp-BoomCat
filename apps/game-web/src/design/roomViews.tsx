@@ -92,7 +92,7 @@ export function LobbyView({
 
       {connecting ? (
         <div className="panel" style={{ marginBottom: 'var(--bc-space-4)' }}>
-          <Loading label="正在连接联机服务并校验游客会话" />
+          <Loading label="正在进入大厅" />
         </div>
       ) : null}
 
@@ -127,7 +127,7 @@ export function LobbyView({
             placeholder="留空则自动生成"
             onChange={event => onNickname(event.target.value)}
           />
-          <span className="hint">1 至 24 个字符；加入房间后不可修改。</span>
+          <span className="hint">最多 24 个字，进房后不能改名。</span>
         </label>
       </section>
 
@@ -138,17 +138,17 @@ export function LobbyView({
             <span className="bc-lobby__index">1</span>
             创建房间
           </h2>
-          <p className="bc-subtitle">设置目标人数，创建后不可修改。</p>
+          <p className="bc-subtitle">选好人数，开房后就不能改了。</p>
           <div className="field" style={{ marginBottom: 0 }}>
-            <span>目标人数</span>
+            <span>房间人数</span>
             <Segmented
               options={COUNT_OPTIONS}
               value={target}
               onChange={onTarget}
               disabled={busy || !connected}
-              ariaLabel="创建房间的目标人数"
+              ariaLabel="创建房间的房间人数"
             />
-            <span className="hint">达到目标人数且全员准备后才能开始游戏。</span>
+            <span className="hint">人齐后，大家都准备好就能开局。</span>
           </div>
           <Button
             variant="primary"
@@ -182,12 +182,7 @@ export function LobbyView({
       </div>
 
       <section className="panel" style={{ marginTop: 'var(--bc-space-4)' }}>
-        <h3>邀请与开局说明</h3>
-        <ul className="plain-list">
-          <li>创建成功后进入等待房间，把房间号或邀请链接发给好友即可加入。</li>
-          <li>房间人数 2 至 5 人；对局进行中禁止新玩家加入。</li>
-          <li>对局中主动离开会进入解散投票流程；等待状态离开直接释放座位。</li>
-        </ul>
+        <p>把房间号或邀请链接发给好友，一起开局。</p>
         <div className="bc-btn-row" style={{ marginTop: 12 }}>
           <Button size="sm" variant="ghost" onClick={() => setRulesOpen(true)}>
             查看房间规则
@@ -198,10 +193,10 @@ export function LobbyView({
       {rulesOpen ? (
         <Modal title="房间规则" onClose={() => setRulesOpen(false)} sheet>
           <ul className="plain-list">
-            <li>目标人数 2 至 5 人，创建后不可修改。</li>
-            <li>必须达到目标人数且所有在座玩家准备后，房主才能开始。</li>
-            <li>对局中禁止新玩家加入；对局结束回到等待状态后允许加入。</li>
-            <li>等待状态退出直接释放座位；对局中退出进入解散投票。</li>
+            <li>房间人数 2 至 5 人，创建后不可修改。</li>
+            <li>人齐并且都准备好，房主就能开局。</li>
+            <li>不能中途加入，等大家打完这局再来吧。</li>
+            <li>开局前可以直接离开，开局后离开会发起解散投票。</li>
             <li>申请解散需手动发起，除申请者外全员同意才通过，投票时限 2 分钟。</li>
           </ul>
           <div className="modal__actions">
@@ -276,7 +271,7 @@ export function WaitingRoomView({
   };
 
   const blockReason = !full
-    ? `还差 ${room.targetPlayerCount - room.members.length} 人，达到目标人数后才能开始。`
+    ? `还差 ${room.targetPlayerCount - room.members.length} 人，快邀请好友吧！`
     : notReady.length > 0
       ? `等待 ${notReady.map(member => member.nickname).join('、')} 准备。`
       : !isHost
@@ -305,14 +300,14 @@ export function WaitingRoomView({
       {demo ? <Banner tone="demo">{demoNote ?? '演示模式：本地模拟房间，不连接服务器。'}</Banner> : null}
 
       {!connected && !demo ? (
-        <Banner tone="error">与联机服务的连接已断开，正在自动重连；重连前操作不可用。</Banner>
+        <Banner tone="error">掉线了，正在尝试重新连接…</Banner>
       ) : null}
 
       {closed ? (
         <section className="panel" style={{ marginTop: 'var(--bc-space-3)' }}>
           <Banner tone="warn">
             {room.status === 'dissolved'
-              ? '本局已通过解散投票结束，房间进入归档状态。'
+              ? '大家同意解散，房间已关闭。'
               : '房间已到达保留期限并关闭。'}
           </Banner>
           <div className="result-actions">
@@ -327,7 +322,7 @@ export function WaitingRoomView({
             <div className="bc-progress">
               <div className="bc-progress__meta">
                 <span>
-                  目标 {room.targetPlayerCount} 人 · 当前 {room.members.length} 人
+                  {room.members.length} / {room.targetPlayerCount} 人
                 </span>
                 <span>{full ? '人数已满' : `还差 ${emptySeats} 人`}</span>
               </div>
@@ -351,7 +346,6 @@ export function WaitingRoomView({
           <section className="panel">
             <div className="bc-hand__head" style={{ marginBottom: 'var(--bc-space-3)' }}>
               <h3 style={{ margin: 0 }}>玩家座位</h3>
-              <span className="bc-note">座位顺序与加入顺序一致</span>
             </div>
             <div className="bc-seat-grid" aria-live="polite" aria-relevant="all">
               {room.members.map(member => {
@@ -438,11 +432,10 @@ export function WaitingRoomView({
           <section className="panel">
             {blockReason ? (
               <div className="bc-blocked" role="status">
-                <Pill tone="wait">待满足</Pill>
                 <span>{blockReason}</span>
               </div>
             ) : (
-              <Banner tone="default">条件已满足，等待房主开始游戏。</Banner>
+              <Banner tone="default">大家都准备好了，开局吧！</Banner>
             )}
 
             <div className="bc-room__actions" style={{ marginTop: 'var(--bc-space-3)' }}>
@@ -461,9 +454,9 @@ export function WaitingRoomView({
             </div>
 
             <ul className="plain-list" style={{ marginTop: 'var(--bc-space-3)' }}>
-              <li>房主也可以准备；必须达到目标人数且全员准备后才能开始。</li>
+              <li>人齐后，房主和好友都要点准备。</li>
               <li>对局开始后房间锁定，禁止新玩家加入。</li>
-              <li>等待状态离开直接释放座位，不触发解散投票。</li>
+              <li>开局前可以直接离开。</li>
             </ul>
           </section>
         </>
@@ -477,7 +470,7 @@ export function WaitingRoomView({
           description={
             closed
               ? '房间已结束，离开后可返回大厅创建或加入其他房间。'
-              : '当前处于等待状态，离开会直接释放座位，不会发起解散投票。'
+              : '还没开局，离开后其他人可以坐你的位置。'
           }
         >
           <div className="modal__actions">
@@ -502,7 +495,7 @@ export function WaitingRoomView({
           title="移出玩家"
           onClose={() => setRemoveTarget(null)}
           narrow
-          description={`将 ${removeTarget.nickname} 移出房间？被移出的玩家会立即退出，座位与人数同步释放；该玩家可以重新加入。`}
+          description={`将 ${removeTarget.nickname} 移出房间？对方仍然可以重新加入。`}
         >
           <div className="modal__actions">
             <Button

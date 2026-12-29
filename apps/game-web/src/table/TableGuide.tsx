@@ -89,7 +89,7 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
           )}
         </section>
         <footer>
-          <button onClick={gallery}>特效图鉴</button>
+          {import.meta.env.DEV && <button onClick={gallery}>特效图鉴</button>}
           <button className="done" onClick={close}>
             返回
           </button>

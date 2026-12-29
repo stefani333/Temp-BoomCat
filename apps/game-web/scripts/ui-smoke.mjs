@@ -1,6 +1,6 @@
 /**
  * 本地 UI 冒烟脚本：用系统 Chrome 的 CDP 接口驱动真实页面。
- * 覆盖：创建房间、加入模拟玩家、准备、指定起始玩家、开始游戏、出牌或抽牌、模拟玩家连续行动。
+ * 覆盖：创建房间、添加电脑、准备、指定起始玩家、开始游戏、出牌或抽牌、模拟玩家连续行动。
  * 用法：先启动 `pnpm dev`，再执行 `pnpm --filter @bombcat/game-web ui:smoke`。
  */
 import { spawn } from 'node:child_process';
@@ -266,13 +266,13 @@ try {
   if (!(await clickText('知道了'))) throw new Error('规则摘要浮层缺少关闭按钮');
   await sleep(300);
   log('创建房间');
-  if (!(await clickText('创建并进入房间'))) throw new Error('未找到创建房间按钮');
+  if (!(await clickText('开始单机'))) throw new Error('未找到创建房间按钮');
   await sleep(900);
 
   log('加入 2 个模拟玩家');
-  if (!(await clickText('加入模拟玩家'))) throw new Error('未找到加入模拟玩家按钮');
+  if (!(await clickText('添加电脑'))) throw new Error('未找到添加电脑按钮');
   await sleep(500);
-  if (!(await clickText('加入模拟玩家'))) throw new Error('未找到加入模拟玩家按钮');
+  if (!(await clickText('添加电脑'))) throw new Error('未找到添加电脑按钮');
   await sleep(500);
 
   const roomSelects = await evaluate(`document.querySelectorAll('select').length`);

@@ -86,20 +86,20 @@ function classify(cards: Card[]): Classification {
   if (cards.length === 0) return { error: '请先选择要打出的卡牌' };
   if (cards.length === 1) {
     const card = cards[0] as Card;
-    if (card.type === 'cat') return { error: '猫咪需组合：再点同名或开「连选」' };
-    if (card.type === 'bomb' || card.type === 'defuse' || card.type === 'nope') {
-      return { error: '该卡牌不能主动打出' };
-    }
+    if (card.type === 'cat') return { error: '再点同款，或长按凑齐五种' };
+    if (card.type === 'defuse') return { error: '抽到炸弹猫时用它保命' };
+    if (card.type === 'nope') return { error: '等「休想」出现时再用' };
+    if (card.type === 'bomb') return { error: '炸弹猫不能主动打出' };
     return { kind: 'single' };
   }
-  if (cards.some(c => c.type !== 'cat')) return { error: '组合只能由特殊猫咪组成' };
+  if (cards.some(c => c.type !== 'cat')) return { error: '只有猫咪能一起出' };
   if (cards.length === 2 || cards.length === 3) {
     const cat = cards[0]?.cat;
-    if (!cat || cards.some(c => c.cat !== cat)) return { error: '需要相同名称的特殊猫咪' };
+    if (!cat || cards.some(c => c.cat !== cat)) return { error: '选两三张同款，或集齐五种' };
     return { kind: cards.length === 2 ? 'comboTwo' : 'comboThree' };
   }
   if (cards.length === 5) {
-    if (new Set(cards.map(c => c.cat)).size !== 5) return { error: '五张组合需要名称各不相同' };
+    if (new Set(cards.map(c => c.cat)).size !== 5) return { error: '五张猫咪不能重复' };
     return { kind: 'comboFive' };
   }
   return { error: '组合需要 2、3 或 5 张猫咪' };
@@ -186,6 +186,7 @@ export function TableScreen({
   const me = view.myPlayerId;
   const myPlayer = view.players.find(p => p.id === me);
   const myAlive = Boolean(myPlayer?.alive && !meta?.spectator);
+  const recentPlays = view.events.filter(event => event.kind !== 'room' && event.kind !== 'game').slice(-40);
   const latestSeq = view.events.length > 0 ? view.events[view.events.length - 1]!.seq : 0;
   const opponents = useMemo(
     () => view.players.filter(p => p.id !== me).sort((a, b) => a.seat - b.seat),
@@ -377,7 +378,7 @@ export function TableScreen({
     setHandledCounter(counterKey);
     if (onCounter(useNope) === false) {
       setHandledCounter('');
-      notify(useNope ? '现在无法使用休想，请稍后再试' : '现在无法响应，请稍后再试');
+      notify(useNope ? '现在无法使用休想，请稍后再试' : '没赶上，请稍后再试');
     }
   };
 
@@ -430,8 +431,8 @@ export function TableScreen({
   const insertPosition = Number(insertValue);
   const insertValid =
     Number.isInteger(insertPosition) && insertPosition >= 1 && insertPosition <= view.drawPileCount + 1;
-  const stateHint = meta?.actionPending ? '正在等待服务端确认…' : canAct
-    ? '选择手牌出牌，或直接抽牌结束本回合。'
+  const stateHint = meta?.actionPending ? '请稍等…' : canAct
+    ? '轮到你了，出牌或抽牌吧！'
     : !myAlive
       ? '你已被淘汰，正在观战。'
       : `等待 ${view.currentPlayerName} 行动。`;
@@ -482,7 +483,7 @@ export function TableScreen({
             <Banner tone="demo">演示模式：以下牌桌状态为本地模拟数据，不连接服务器，也不会写入数据库。</Banner>
           ) : null}
           {meta?.reconnecting ? (
-            <Banner tone="error">与联机服务的连接已断开，正在自动重连。重连成功前操作不可用。</Banner>
+            <Banner tone="error">掉线了，正在重新连接…</Banner>
           ) : null}
           {offlineIds && offlineIds.length > 0 ? (
             <Banner tone="warn">
@@ -545,7 +546,7 @@ export function TableScreen({
             <div className="touch-nope" role="group" aria-label="是否使用休想">
               <span className="touch-nope__play">
                 {pending.sourceName} 打出{pending.playedCardLabels.join('、') || '卡牌'}
-                {pending.counterDepth > 0 ? <strong>第 {pending.counterDepth + 1} 层反制</strong> : null}
+                {pending.counterDepth > 0 ? <strong>{pending.counterDepth % 2 ? '已被拦下，要反击吗？' : '又生效了，要拦下吗？'}</strong> : null}
               </span>
               <span className="touch-nope__clock" role="timer" aria-label="剩余时间"
                 style={{ '--time-left': `${100 * nopeLeft / NOPE_WINDOW_MS}%` } as React.CSSProperties}>
@@ -598,15 +599,15 @@ export function TableScreen({
           </ul>
         </section>
 
-        <button className="table-icon stage-log" title="追踪记录" aria-label={`追踪记录，${records.length} 条`} onClick={() => setOverlay('tracker')}>
+        <button className="table-icon stage-log" title="谁拿了谁的牌" aria-label={`谁拿了谁的牌，${records.length} 条`} onClick={() => setOverlay('tracker')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2" /></svg>
         </button>
         <section className="bc-side" aria-label="对局进展">
           {pending ? (
             <div className="bc-pending">
-              <strong>待处理：{pendingLabelText(pending.kind)}</strong>
+              <strong>{pendingLabelText(pending.kind)}</strong>
               <span>{pendingStatusText(view)}</span>
-              {pending.counterDepth > 0 ? <span>反制层数 {pending.counterDepth}</span> : null}
+              {pending.counterDepth > 0 ? <span>已打出 {pending.counterDepth} 张休想</span> : null}
             </div>
           ) : (
             <p className="hint">{stateHint}</p>
@@ -621,13 +622,12 @@ export function TableScreen({
               logFollowRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
             }}
           >
-            {view.events.slice(-40).map(event => (
+            {recentPlays.map(event => (
               <p key={event.seq} className={`event event--${event.kind}`}>
-                <span>{String(event.seq).padStart(2, '0')}</span>
                 {event.message}
               </p>
             ))}
-            {view.events.length === 0 ? <p className="event">对局刚开始，等待第一条事件。</p> : null}
+            {recentPlays.length === 0 ? <p className="event">还没人出牌</p> : null}
           </div>
         </section>
 
@@ -636,23 +636,23 @@ export function TableScreen({
             <strong>{selectedCards.length ? cardDisplayName(selectedCards[0]!).replace(/（[^）]*）/g, '') + ' · 已选' + selectedCards.length : '手牌 · ' + view.myHand.length}</strong>
             {note ? <span className="stage-tip__warn">{note}</span> : selectedCards.length ? (
               playError ? <span className="stage-tip__warn">{playError}</span> : selectedCards[0]?.cat
-                ? <>同名 2 张 · 随机偷牌<br/>同名 3 张 · 指定索取<br/>异名 5 张 · 取回弃牌</>
+                ? <>两张相同，随机偷一张<br/>三张相同，点名要一张<br/>集齐五种，捡一张弃牌</>
                 : CARD_OVERVIEW.find(card => card.type === selectedCards[0]?.type)?.effect
-            ) : myAlive ? <>点牌选择<br/>再点同名累加<br/>长按或开启「连选」加选</> : '观战中'}
+            ) : !myAlive ? '观战中' : canAct ? '点一张牌看看效果' : null}
           </div>
           <div className="bc-hand__head">
             <h3>我的手牌（{view.myHand.length}）</h3>
             <span className={`bc-pill ${canAct ? 'bc-pill--ready' : 'bc-pill--wait'}`}>
-              {canAct ? '可行动' : !myAlive ? '观战' : '等待中'}
+              {canAct ? '轮到你了' : !myAlive ? '观战' : '等待中'}
             </span>
           </div>
 
           {myAlive ? (
-            <p className="hint bc-hand__hint">点同名牌累加，长按或开启「连选」加选其他牌。</p>
+            <p className="hint bc-hand__hint">再点同款可多选，长按可选不同的猫咪。</p>
           ) : (
             <div className="bc-empty">
               <strong>已淘汰，保留观战视角</strong>
-              <p>你能看到弃牌堆、手牌数量与公开事件；看不到其他玩家手牌与抽牌堆顺序。</p>
+              <p>点弃牌堆，看看大家出过哪些牌。</p>
             </div>
           )}
 
@@ -721,7 +721,7 @@ export function TableScreen({
           {view.drawPileCount === 0 && myAlive ? (
             <p className="hint hint--warn">抽牌堆为空，无法抽牌。</p>
           ) : null}
-          {vote ? <p className="hint hint--warn">当前正在进行解散投票，请等待投票结束后再操作退出。</p> : null}
+          {vote ? <p className="hint hint--warn">投票结束后才能离开。</p> : null}
         </section>
       </div>
 
@@ -732,8 +732,9 @@ export function TableScreen({
         </Modal>
       )}
       {overlay === 'log' && (
-        <Modal title="对局日志" onClose={() => setOverlay('none')} sheet>
-          {view.events.slice(-40).reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
+        <Modal title="出牌记录" onClose={() => setOverlay('none')} sheet>
+          {recentPlays.length === 0 && <p>还没人出牌</p>}
+          {[...recentPlays].reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
           <Button onClick={() => setOverlay('none')}>关闭</Button>
         </Modal>
       )}
@@ -904,8 +905,8 @@ export function TableScreen({
         <Modal title="游戏菜单" onClose={() => setOverlay('none')}>
           <div className="bc-menu ambience">
             <div className="ambience-fx">
-              <button onClick={() => visualSettings.update({ flash: !settings.flash })}>白闪 {settings.flash ? '开' : '关'}</button>
-              <button onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}>粒子 {settings.lowFx ? '精简' : '完整'}</button>
+              <button onClick={() => visualSettings.update({ flash: !settings.flash })}>闪光 {settings.flash ? '开' : '关'}</button>
+              <button onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}>特效 {settings.lowFx ? '精简' : '完整'}</button>
             </div>
             <div className="ambience-themes">
               {THEMES.map(theme => (
@@ -934,40 +935,36 @@ export function TableScreen({
                 音效 {settings.effectsMuted ? '关' : '开'}
               </button>
             </div>
-            <small>{settings.muted ? '全部静音已开启' : '切换牌桌会同步更换配乐，点击音量条可调节音乐大小。'}</small>
+            <small>{settings.muted ? '全部静音已开启' : '每张牌桌都有自己的配乐'}</small>
             <button className="ambience-done" onClick={() => setOverlay('none')}>完成</button>
             <div className="ambience-tools">
             <button aria-pressed={!!settings.muted} onClick={() => visualSettings.update({ muted: !settings.muted })}>
               全部静音：{settings.muted ? '开' : '关'}
             </button>
             <button type="button" className="bc-menu__item" onClick={() => setOverlay('log')}>
-              对局日志
-              <small>查看本局公开事件记录</small>
+              出牌记录
             </button>
             <button type="button" className="bc-menu__item" onClick={() => setOverlay('rules')}>
               游戏规则
-              <small>对局内速查，不离开牌桌</small>
             </button>
             <button type="button" className="bc-menu__item" onClick={() => setOverlay('info')}>
               房间信息
-              <small>房间号、人数与当前进度</small>
             </button>
-            {meta?.onCopyInvite ? (
+            {meta?.onCopyInvite && meta.inviteAllowed ? (
               <button
                 type="button"
                 className="bc-menu__item"
-                disabled={!meta.inviteAllowed || busy}
+                disabled={busy}
                 onClick={() => {
                   meta.onCopyInvite?.();
                   setOverlay('none');
                 }}
               >
                 复制邀请链接
-                <small>{meta.inviteAllowed ? '发给好友加入本房间' : '对局进行中禁止新玩家加入'}</small>
               </button>
             ) : null}
-            <button className="bc-menu__item" onClick={() => setOverlay('tracker')}>追踪记录 · {records.length}</button>
-            <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>
+            <button className="bc-menu__item" onClick={() => setOverlay('tracker')}>谁拿了谁的牌 · {records.length}</button>
+            {import.meta.env.DEV && <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>}
             {meta?.onRequestDissolve ? (
               <>
                 <p className="bc-menu__group-title">房间操作</p>
@@ -978,7 +975,7 @@ export function TableScreen({
                   onClick={() => setOverlay('dissolveConfirm')}
                 >
                   申请解散房间
-                  <small>{vote ? '已有投票进行中' : '发起后由全员投票决定，一票否决'}</small>
+                  <small>{vote ? '已有投票进行中' : '所有人都同意才会解散'}</small>
                 </button>
               </>
             ) : null}
@@ -992,7 +989,6 @@ export function TableScreen({
                   onClick={() => setOverlay('leaveConfirm')}
                 >
                   {meta.leaveLabel ?? '离开房间'}
-                  <small>查看退出说明并确认</small>
                 </button>
               </>
             ) : null}
@@ -1004,9 +1000,9 @@ export function TableScreen({
       {overlay === 'info' ? (
         <Modal title="房间信息" onClose={() => setOverlay('none')} sheet>
           <ul className="plain-list">
-            <li>房间号：{roomLabel}</li>
+            {meta?.roomCode ? <li>房间号：{roomLabel}</li> : <li>{meta?.demo ? '演示牌桌' : '单机模式'}</li>}
             <li>
-              座位：{myPlayer?.seat ?? '-'}{me === (meta?.ownerPlayerId ?? view.hostId) ? ' · 房主' : ''} / 目标人数 {view.targetPlayerCount}
+              我的座位：{myPlayer?.seat ?? '-'}{me === (meta?.ownerPlayerId ?? view.hostId) ? ' · 房主' : ''} · 共 {view.targetPlayerCount}
             </li>
             <li>当前回合：第 {view.turnNumber} 回合，剩余 {view.turnsRemaining} 回合</li>
             <li>
@@ -1035,7 +1031,7 @@ export function TableScreen({
           <ul className="plain-list">
             <li>投票期间所有主动退出请求暂缓执行。</li>
             <li>投票未通过时，你继续留在当前对局并正常参与游戏。</li>
-            <li>投票通过后本局终止，房间进入解散状态。</li>
+            <li>投票通过，这局就结束，房间也会解散。</li>
           </ul>
           <div className="modal__actions">
             <Button
@@ -1061,8 +1057,8 @@ export function TableScreen({
           narrow
           description={
             meta?.onRequestDissolve
-              ? '对局中离开会按规则进入解散投票流程，座位保留至投票结束；投票期间无法退出。若只是想征求大家意见，请使用「申请解散房间」。'
-              : '离开将结束当前本地对局，进度仍保存在本地，可从首页继续上局。'
+              ? '离开会发起解散投票。投票结束前你仍在牌桌上，如果有人反对，这局继续。'
+              : '进度会保留，回到首页点「继续上局」就能接着玩。'
           }
         >
           <div className="modal__actions">

@@ -73,14 +73,12 @@ export function HomeScreen({
   const [moreOpen, setMoreOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [name, setName] = useState('我');
-  const [seed, setSeed] = useState('');
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const startSolo = () => {
-    const seedValue = seed.trim() === '' ? undefined : Number(seed);
-    onCreate(count, name.trim() || '我', Number.isFinite(seedValue) ? seedValue : undefined);
+    onCreate(count, name.trim() || '我', undefined);
   };
 
   const join = () => {
@@ -109,15 +107,13 @@ export function HomeScreen({
               </div>
             </div>
             <p className="bc-hero__desc">
-              2 至 5 人回合制抽牌淘汰。轮流出牌互相拆台，抽到炸弹猫时用拆除保命，活到最后的猫获胜。
+              给对手添点麻烦，给自己留张拆除。活到最后的猫就赢了！
             </p>
             <div className="bc-hero__facts">
               <Pill>2 至 5 人</Pill>
               <Pill>无需注册</Pill>
-              <Pill>手机与桌面浏览器</Pill>
             </div>
             <div className="bc-hero__actions">
-              <span className="bc-note">游客身份 · 无需注册，昵称仅在本局展示</span>
               <Button variant="ghost" size="sm" onClick={() => setRulesOpen(true)}>
                 查看规则
               </Button>
@@ -156,11 +152,11 @@ export function HomeScreen({
                 <h2>单机模式</h2>
                 <Avatar name="猫" size="sm" />
               </div>
-              <p>与模拟玩家对局，无需等待其他人，随时开始。</p>
+              <p>和电脑过两招，随时开局。</p>
               <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
               <div className="bc-mode-card__actions">
                 <Button variant="accent" block onClick={startSolo}>
-                  创建并进入房间
+                  开始单机
                 </Button>
                 <button
                   type="button"
@@ -174,7 +170,7 @@ export function HomeScreen({
                   }}
                   onClick={() => setMoreOpen(true)}
                 >
-                  更多设置（昵称、随机种子）
+                  改昵称
                 </button>
               </div>
             </section>
@@ -186,7 +182,6 @@ export function HomeScreen({
               </div>
               <p>创建房间邀请好友，或输入房间号加入对局。</p>
               <div className="bc-hero__facts">
-                <Pill tone="ready">实时同步</Pill>
                 <Pill tone="wait">2 至 5 人</Pill>
               </div>
               <div className="bc-mode-card__actions">
@@ -219,21 +214,23 @@ export function HomeScreen({
         <button type="button" onClick={onRulesPage}>
           完整规则
         </button>
-        <button type="button" onClick={onDemo}>
-          自动演示一局
-        </button>
-        <button type="button" onClick={onDesign}>
-          设计规范（D-1）
-        </button>
-        <button type="button" onClick={onPrototype}>
-          交互原型（本地演示）
-        </button>
+        {import.meta.env.DEV && <>
+          <button type="button" onClick={onDemo}>
+            自动演示一局
+          </button>
+          <button type="button" onClick={onDesign}>
+            设计规范（D-1）
+          </button>
+          <button type="button" onClick={onPrototype}>
+            交互原型（本地演示）
+          </button>
+        </>}
         <span>BOMB CAT</span>
       </footer>
 
       {moreOpen ? (
         <Modal
-          title="单机设置"
+          title="取个昵称"
           onClose={() => setMoreOpen(false)}
           sheet
           actions={
@@ -256,16 +253,12 @@ export function HomeScreen({
           <Field label="昵称" hint="最多 12 个字符，仅在本局展示">
             <input value={name} maxLength={12} onChange={event => setName(event.target.value)} />
           </Field>
-          <Field label="随机种子" hint="留空则使用浏览器安全随机源；填写相同种子可复现对局">
-            <input value={seed} inputMode="numeric" placeholder="留空则随机" onChange={event => setSeed(event.target.value)} />
-          </Field>
           <p className="panel__note">当前人数：{count} 人。人数在创建后不可修改。</p>
         </Modal>
       ) : null}
 
       {rulesOpen ? (
         <Modal title="规则摘要" onClose={() => setRulesOpen(false)} sheet>
-          <p className="modal__desc">内容摘自规则文档，完整规则以文档为准。</p>
           <div className="bc-ds__stack">
             <section>
               <h4>目标与回合</h4>
@@ -286,7 +279,7 @@ export function HomeScreen({
             <section>
               <h4>房间与投票</h4>
               <ul className="bc-rule-list">
-                <li>达到目标人数且全员准备后，房主才能开始游戏。</li>
+                <li>人齐并且都准备好后，房主才能开始游戏。</li>
                 <li>申请解散需手动发起，除申请者外全员同意才通过。</li>
                 <li>投票时限 2 分钟，超时按同意处理。</li>
               </ul>
@@ -305,10 +298,10 @@ export function HomeScreen({
 
       {deleteOpen ? (
         <Modal
-          title="删除本地存档"
+          title="删除上局进度"
           onClose={() => setDeleteOpen(false)}
           narrow
-          description="删除后无法从首页继续上局。该操作只删除本地单机存档，不影响游客会话与其他浏览器数据。"
+          description="删除后就不能继续这局单机游戏了。"
         >
           <div className="modal__actions">
             <Button
@@ -338,7 +331,7 @@ export function ModeLayoutVariants() {
         <h2>单机模式</h2>
         <Avatar name="猫" size="sm" />
       </div>
-      <p>与模拟玩家对局，随时开始。</p>
+      <p>和电脑过两招，随时开局。</p>
       <Button variant="accent" block>
         开始单机
       </Button>

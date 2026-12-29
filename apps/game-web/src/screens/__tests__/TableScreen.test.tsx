@@ -116,12 +116,12 @@ describe('牌桌选牌与选目标', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /汉堡猫咪/ }));
     expect(play.disabled).toBe(true);
-    expect(screen.getAllByText(/猫咪需组合/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/再点同款/).length).toBeGreaterThan(0);
 
     // 追加一张不能主动打出的休想后，原因更新为组合只能由猫咪构成
     fireEvent.click(screen.getByRole('button', { name: /休想/ }));
     expect(play.disabled).toBe(true);
-    expect(screen.getAllByText(/组合只能由特殊猫咪组成/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/只有猫咪能一起出/).length).toBeGreaterThan(0);
   });
 
   it('打出恩惠后不弹目标列表，改为牌桌提示条并保留隐藏目标按钮', () => {

@@ -19,7 +19,7 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
     <div className="bc-page" style={{ maxWidth: 720 }}>
       <header className="topbar">
         <div>
-          <p className="topbar__eyebrow">单机模式 · 本地对局</p>
+          <p className="topbar__eyebrow">单机模式</p>
           <h1 className="bc-title">等待开局</h1>
         </div>
         <Button variant="ghost" size="sm" onClick={onBack}>
@@ -31,7 +31,7 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
         <div className="bc-progress">
           <div className="bc-progress__meta">
             <span>
-              目标 {view.targetPlayerCount} 人 · 当前 {view.players.length} 人
+              {view.players.length} / {view.targetPlayerCount} 人
             </span>
             <span>{full ? '人数已满' : `还差 ${emptySeats} 人`}</span>
           </div>
@@ -48,7 +48,7 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
               <span className="seat__name">
                 {player.name}
                 {player.isHost ? <Pill tone="host">房主</Pill> : null}
-                {player.isBot ? <Pill tone="wait">模拟</Pill> : null}
+                {player.isBot ? <Pill tone="wait">电脑</Pill> : null}
                 {player.id === view.myPlayerId ? <Pill tone="me">我</Pill> : null}
               </span>
               <span className={player.ready ? 'seat__ready' : 'seat__wait'}>
@@ -59,17 +59,14 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
           {Array.from({ length: emptySeats }).map((_, index) => (
             <li key={`empty-${index}`} className="seat seat--empty">
               <span className="seat__index">{view.players.length + index + 1}</span>
-              <span className="seat__name">空位 · 等待加入模拟玩家</span>
-              <Button size="tiny" variant="ghost" onClick={onJoinBot}>
-                加入模拟玩家
-              </Button>
+              <span className="seat__name">空位</span>
             </li>
           ))}
         </ul>
 
         <div className="bc-room__actions" style={{ marginTop: 'var(--bc-space-4)' }}>
           <Button variant="ghost" onClick={onJoinBot} disabled={full}>
-            加入模拟玩家
+            添加电脑
           </Button>
           <Button variant={view.myReady ? 'muted' : 'accent'} onClick={onToggleReady}>
             {view.myReady ? '取消准备' : '我准备'}
@@ -81,12 +78,11 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
 
         {view.startBlockReason ? (
           <div className="bc-blocked" style={{ marginTop: 'var(--bc-space-3)' }} role="status">
-            <Pill tone="wait">待满足</Pill>
-            <span>{view.startBlockReason}</span>
+            <span>{!full ? '点「添加电脑」补齐空位' : !view.myReady ? '点「我准备」就能开局' : view.startBlockReason}</span>
           </div>
         ) : (
           <p className="hint hint--ok" style={{ marginTop: 'var(--bc-space-3)' }}>
-            条件已满足，可以开始游戏。开始后房间锁定。
+            人齐了，开局吧！
           </p>
         )}
       </section>
@@ -96,9 +92,9 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
         <ul className="plain-list">
           <li>每位玩家初始 5 张手牌，其中 1 张拆除（消火）。</li>
           <li>炸弹猫数量：2 人 2 张、3 人 2 张、4 人 3 张、5 人 4 张。</li>
-          <li>2 人局拆除放回仅使用 2 张，3 至 5 人局全部放回。</li>
-          <li>起始玩家自动确定：新开一局由房主先手，后续对局由上一局胜者先手，不可手动指定。</li>
-          <li>单机对局进度保存在当前浏览器，可从首页「继续上局」恢复。</li>
+          <li>发完手牌后，双人局再放入两张拆除，其他人数则放入剩下的全部拆除。</li>
+          <li>第一局房主先出牌，之后由上局赢家先出。</li>
+          <li>进度会自动保存在这里，下次点「继续上局」就能接着玩。</li>
         </ul>
       </section>
     </div>

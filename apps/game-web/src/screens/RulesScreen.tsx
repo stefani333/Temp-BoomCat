@@ -1,5 +1,5 @@
 import { Button } from '../design/ui';
-import { CARD_OVERVIEW, CAT_OVERVIEW, RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
+import { CARD_OVERVIEW, CAT_OVERVIEW, RULE_SECTIONS } from '../content/rules';
 
 interface RulesScreenProps {
   onBack: () => void;
@@ -68,7 +68,6 @@ export function RulesScreen({ onBack, embedded }: RulesScreenProps) {
         </section>
       ))}
 
-      <p className="bc-note">{RULE_SOURCE}</p>
     </div>
   );
 }

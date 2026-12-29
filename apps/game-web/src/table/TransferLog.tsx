@@ -71,7 +71,7 @@ export function TransferLog({ records, close }: { records: RecordItem[]; close: 
   const gained = records.filter((row) => row.received);
   const rows = tab === 0 ? lost : gained;
   return (
-    <Modal title="追踪记录" onClose={close}>
+    <Modal title="谁拿了谁的牌" onClose={close}>
       <div className="table-tracker">
         <nav aria-label="记录分类">
           {['被拿走的 · ' + lost.length, '我拿到的 · ' + gained.length].map((label, i) => (
@@ -106,7 +106,7 @@ export function TransferLog({ records, close }: { records: RecordItem[]; close: 
               <small>{row.reason}</small>
             </article>
           ))}
-          <small>仅显示本次打开牌桌后确认的转交，最新记录在上方。</small>
+          <small>只记你这次进入牌桌后的收牌和失牌。</small>
         </section>
         <footer>
           {page > 0 && <button onClick={() => setPage(page - 1)}>上一页</button>}

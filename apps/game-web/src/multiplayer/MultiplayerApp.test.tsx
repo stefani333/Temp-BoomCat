@@ -80,7 +80,7 @@ describe('开局（room.start）ACK 异常恢复', () => {
     await advance(1);
     expect(socket.count('room.sync')).toBe(1);
     expect(socket.last('room.sync').timeoutMs).toBe(4000);
-    expect(screen.getByText('未收到服务端响应，正在同步房间状态')).toBeTruthy();
+    expect(screen.getByText('网络有点慢，正在查看房间…')).toBeTruthy();
 
     // 服务端的 room.sync 正常返回：携带已抽过一张牌的权威对局视图（手牌 6、第 2 回合）。
     const authoritative = makeGameView({ gameId: 'game-1', progressed: true });
@@ -214,7 +214,7 @@ describe('准备（room.ready）ACK 异常恢复回归', () => {
 
     await advance(8000);
     expect(socket.count('room.sync')).toBe(1);
-    expect(screen.getByText('未收到服务端响应，正在同步房间状态')).toBeTruthy();
+    expect(screen.getByText('网络有点慢，正在查看房间…')).toBeTruthy();
 
     // 权威状态确认准备已生效。
     await act(async () => {
