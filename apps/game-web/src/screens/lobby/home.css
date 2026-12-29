@@ -1,7 +1,7 @@
 .app:has(> .lobby) { padding-bottom: 0; }
 .lobby {
-  --ink: #603014;
-  --edge: #a55a2b;
+  --ink: var(--clay-cocoa);
+  --edge: var(--clay-rim);
   display: grid;
   grid-template: auto 1fr auto / minmax(292px, 28%) 1fr minmax(292px, 28%);
   align-items: center;
@@ -43,7 +43,7 @@
   gap: .4em;
   min-height: 44px;
   padding: 0 1em;
-  background: linear-gradient(#fffbed, #ffdda7);
+  background: var(--clay-cream);
   color: var(--ink);
   border: 2px solid var(--edge);
   border-radius: 100px;
@@ -55,7 +55,7 @@
 }
 .lobby button.honey, .lobby .segmented button.is-active {
   --depth: #ed8619;
-  background: linear-gradient(#ffe981, #ffc031 80%, #ffaf27);
+  background: var(--clay-honey);
   color: #58270d;
 }
 .lobby button:enabled:hover { filter: brightness(1.06); }
@@ -157,7 +157,7 @@
 .lobby-online { grid-column: 3; text-align: center; }
 .lobby-online .lobby-play {
   --depth: #578034;
-  background: linear-gradient(#d3ed83, #96c458);
+  background: var(--clay-sage);
   border-color: #47632a;
   color: #334718;
 }

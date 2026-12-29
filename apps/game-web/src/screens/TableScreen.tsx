@@ -14,7 +14,7 @@ import { spriteIndexOf } from '../table/canvas/atlas';
 import { CARD_OVERVIEW } from '../content/rules';
 import { TableCanvas } from '../table/TableCanvas';
 import { visualSettings } from '../visual/settings';
-import { THEMES } from '../visual/tokens';
+import { tableThemes } from '../table/canvas/materials';
 
 const EffectGallery = lazy(() => import('../table/EffectGallery'));
 
@@ -909,7 +909,7 @@ export function TableScreen({
               <button onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}>特效 {settings.lowFx ? '精简' : '完整'}</button>
             </div>
             <div className="ambience-themes">
-              {THEMES.map(theme => (
+              {tableThemes.map(theme => (
                 <button key={theme.id} aria-pressed={(settings.theme ?? 0) === theme.id}
                   style={{ background: `radial-gradient(ellipse 115% 65% at 50% 100%, ${theme.felt} 98%, ${theme.accent} 99%, transparent 100%), linear-gradient(${theme.skyGradient.join(',')})` }}
                   onClick={() => visualSettings.update({ theme: theme.id })}>

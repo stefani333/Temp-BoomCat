@@ -74,7 +74,7 @@ export function LobbyView({
   };
 
   return (
-    <div className="bc-page" style={{ maxWidth: 900 }}>
+    <div className="bc-page clay" style={{ maxWidth: 900 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">多人联机</p>
@@ -279,7 +279,7 @@ export function WaitingRoomView({
         : '';
 
   return (
-    <div className="bc-page" style={{ maxWidth: 880 }}>
+    <div className="bc-page clay" style={{ maxWidth: 880 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">房间号 {room.roomCode} · 第 {gameNo} 局</p>

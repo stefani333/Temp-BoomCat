@@ -16,7 +16,7 @@ export function RoomScreen({ view, onJoinBot, onToggleReady, onStart, onBack }: 
   const percent = Math.round((view.players.length / view.targetPlayerCount) * 100);
 
   return (
-    <div className="bc-page" style={{ maxWidth: 720 }}>
+    <div className="bc-page clay" style={{ maxWidth: 720 }}>
       <header className="topbar">
         <div>
           <p className="topbar__eyebrow">单机模式</p>

@@ -1415,7 +1415,7 @@ button.bc-note:hover { color: var(--bc-orange); }
   opacity: 0.9;
 }
 
-@media (max-width: 719px) and (orientation: portrait) {
+@media (orientation: portrait) {
   .bc-table-stage {
     height: auto;
     aspect-ratio: 620 / 900;
@@ -3162,7 +3162,7 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
 
 /* ============ 23. 竖屏手机牌桌：全屏舞台 + 底部操作坞 ============ */
 
-@media (max-width: 719px) and (orientation: portrait) {
+@media (orientation: portrait) {
   .app:has(.table-page) {
     padding: 0;
     background: #080f22;
@@ -3280,17 +3280,17 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
   .table-page .bc-table-stage {
     grid-area: stage;
     width: 100%;
-    height: auto;
+    height: 100%;
     min-height: 0;
-    aspect-ratio: 1060 / 510;
-    align-self: start;
+    aspect-ratio: auto;
+    align-self: stretch;
     border: 0;
     border-radius: 0;
     box-shadow: none;
     background: #080f22;
   }
 
-  /* 微信内置浏览器保持竖屏时，把横向牌桌按视频比例居中显示。 */
+  /* 让 Canvas 按舞台实际高度启用已有竖屏座位和手牌布局。 */
   .table-page .bc-table-stage .bc-canvas,
   .table-page .bc-table-stage canvas {
     width: 100%;
@@ -3503,7 +3503,7 @@ body:has(.table-page) .bc-backdrop:not(.bc-backdrop--stage) .modal .event {
   font-size: 13px;
 }
 
-@media (max-width: 719px) and (orientation: portrait) {
+@media (orientation: portrait) {
   /* 竖屏：提示条落在牌堆与手牌之间的空毡面上，不压对手头像也不挡手牌 */
   .bc-promptbar--target,
   .bc-promptbar--nope {

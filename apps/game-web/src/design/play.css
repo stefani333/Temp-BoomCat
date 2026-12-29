@@ -1,0 +1,51 @@
+/* 保持舞台宽高比与 Canvas 命中坐标一致，空白区延续木质桌沿。 */
+.app:has(.table-page) {
+  background: linear-gradient(#51261277, #54281299), var(--clay-room) center / cover;
+}
+.table-page .bc-game {
+  background: #633719;
+  box-shadow: 0 0 0 4px #f6ca81, 0 0 0 9px #8b4424, 0 12px 38px #361808aa;
+}
+.table-page .bc-game__head, .table-page .bc-hand {
+  background: linear-gradient(#7b4528, #492414);
+  color: #fff3d4;
+}
+.table-page .bc-hand .hint { color: #ffe7bc; }
+.table-page .bc-hand .hint--warn { color: #ffb79c; }
+.table-page .touch-nope, .table-page .bc-promptbar, .table-page .bc-pending {
+  background: linear-gradient(#83462a, #532613);
+  border-color: #ffc97b;
+  color: #fff5df;
+  box-shadow: 0 4px #552112, inset 0 2px #fffffe30;
+}
+.table-page .touch-nope__pass, .table-page .bc-pickmode.touch-pick:not([aria-pressed=true]) {
+  background: var(--clay-cream);
+  color: var(--clay-cocoa);
+  border-color: var(--clay-rim);
+}
+.clay .bc-progress__fill { background: var(--clay-sage); }
+.clay .bc-progress__bar { background: #915231; box-shadow: var(--bc-shadow-inset); }
+.clay :is(.seat, .bc-seat-card, .bc-invite) {
+  background: #fff9ec;
+  border-color: #d39c5c;
+  box-shadow: 0 2px 0 #c5814633;
+}
+.clay :is(.seat--empty, .bc-seat-card--empty) { background: #f6ddb1; border-style: dashed; }
+.clay .bc-seat-card--me { background: #fff1bb; border-color: #bb681b; }
+.clay .bc-seat-card:has(.bc-pill--ready) { background: #eaf3cf; border-color: #79974f; }
+.clay .bc-room__actions { row-gap: 12px; }
+.clay .bc-lobby__card--join { background: linear-gradient(145deg, #fffdec, #deecb8); }
+.clay .bc-lobby__index { background: var(--clay-honey); color: var(--clay-cocoa); }
+
+/* 宽平板扣除操作栏后可能低于竖屏判定阈值。按可用舞台高度约束画布宽度。 */
+@media (orientation: portrait) {
+  .table-page .bc-table-stage {
+    container-type: size;
+    background: linear-gradient(#77422d99, #452919aa), var(--clay-room) center / cover;
+  }
+  .table-page .bc-table-stage .bc-canvas {
+    width: min(100%, 68.9cqh);
+    margin-inline: auto;
+    box-shadow: 0 0 0 3px #e5b577, 0 0 20px #44211380;
+  }
+}

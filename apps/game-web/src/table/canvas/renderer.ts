@@ -1,3 +1,4 @@
+import { rooftopSky, sageFelt } from './materials';
 /**
  * 牌桌 Canvas 渲染器。
  *
@@ -332,8 +333,9 @@ export class TableRenderer {
     if (!this.layout.portrait) return paintScenery(ctx, this.theme.id, this.settings.lowFx);
     const { layout } = this;
     const gradient = ctx.createLinearGradient(0, 0, 0, layout.logicalHeight * 0.45);
-    this.theme.skyGradient.forEach((color, index) => {
-      gradient.addColorStop(index / (this.theme.skyGradient.length - 1), color);
+    const sky = this.theme.id === 0 ? rooftopSky : this.theme.skyGradient;
+    sky.forEach((color, index) => {
+      gradient.addColorStop(index / (sky.length - 1), color);
     });
     box(ctx, 0, 0, layout.logicalWidth, layout.logicalHeight, 0, gradient);
 
@@ -379,7 +381,7 @@ export class TableRenderer {
       }
       ctx.lineTo(layout.logicalWidth, layout.logicalHeight);
       ctx.closePath();
-      ctx.fillStyle = ['rgba(72,64,107,0.55)', 'rgba(41,44,84,0.65)', 'rgba(19,28,56,0.8)'][layer] ?? '#131c38';
+      ctx.fillStyle = this.theme.id === 0 ? ['#a25a43', '#794434', '#522d29'][layer]! : ['rgba(72,64,107,0.55)', 'rgba(41,44,84,0.65)', 'rgba(19,28,56,0.8)'][layer] ?? '#131c38';
       ctx.fill();
     }
   }
@@ -395,12 +397,15 @@ export class TableRenderer {
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     const felt = ctx.createRadialGradient(cx, cy - ry * 0.2, 40, cx, cy, rx);
-    felt.addColorStop(0, this.theme.felt);
-    felt.addColorStop(1, '#0b1424');
+    felt.addColorStop(0, this.theme.id === 0 ? sageFelt[0] : this.theme.felt);
+    felt.addColorStop(1, this.theme.id === 0 ? sageFelt[2] : '#0b1424');
     ctx.fillStyle = felt;
     ctx.fill();
-    ctx.strokeStyle = this.theme.accent;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#844520';
+    ctx.lineWidth = 18;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd992';
+    ctx.lineWidth = 5;
     ctx.stroke();
   }
 

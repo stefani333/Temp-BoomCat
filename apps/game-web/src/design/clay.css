@@ -1,0 +1,108 @@
+/* 大厅、牌桌与浮层共用材质。布局、触控尺寸和安全区仍由原组件负责。 */
+:root {
+  --clay-cocoa: #603014;
+  --clay-rim: #a55a2b;
+  --clay-cream: linear-gradient(#fffbed, #ffdda7);
+  --clay-honey: linear-gradient(#ffe981, #ffc031 80%, #ffaf27);
+  --clay-sage: linear-gradient(#d3ed83, #96c458);
+  --clay-face: linear-gradient(155deg, #fffbed, #ffe5b6);
+  --clay-lip: inset 0 3px #fff9, inset 0 -3px #dc852535, 0 3px #a95a28, 0 6px 9px #75371440;
+  --clay-lift: inset 0 4px #fff9, inset 0 -4px #ec99382b, 0 4px #bc6a34, 0 10px 18px #57250838;
+  --clay-room: url('../screens/lobby/sunroom.webp');
+  --clay-cat: url('../screens/lobby/golden.webp');
+}
+
+/* 只给使用纸面控件的容器映射语义色，保留卡面、图集与舞台特效颜色。 */
+.clay {
+  color-scheme: light;
+  --bc-paper: #ffefce;
+  --bc-paper-2: #ffe2ac;
+  --bc-paper-white: #fff9eb;
+  --bc-paper-sunk: #f7d7a3;
+  --bc-kraft-dark: #885022;
+  --bc-kraft: #bf753b;
+  --bc-ink: var(--clay-cocoa);
+  --bc-ink-2: #713d20;
+  --bc-ink-3: #805334;
+  --bc-ink-invert: #462510;
+  --bc-line: #e1b57b;
+  --bc-line-strong: #b66f39;
+  --bc-outline: var(--clay-rim);
+  --bc-orange: #ffc242;
+  --bc-orange-deep: #93420f;
+  --bc-orange-soft: #ffe7b3;
+  --bc-amber: #945414;
+  --bc-amber-soft: #ffedbe;
+  --bc-green: #87ae4d;
+  --bc-green-deep: #385323;
+  --bc-green-soft: #e4efc6;
+  --bc-blue: #315957;
+  --bc-blue-soft: #e0eee5;
+  --bc-red: #9d331c;
+  --bc-red-soft: #ffe0ce;
+  --bc-success: #395b23;
+  --bc-warning: #944410;
+  --bc-danger: #a2291a;
+  --bc-disabled: #e6d4ba;
+  --bc-focus: #743714;
+  --bc-shadow-inset: inset 0 3px 6px #90522226;
+  --bc-radius-lg: 24px;
+  color: var(--bc-ink);
+}
+.app:has(.clay.bc-page):not(:has(.table-page)) {
+  background: linear-gradient(#fba85624, #9b4c1e55), var(--clay-room) center / cover fixed;
+}
+.clay :is(.panel, .bc-lobby__card, .topbar) {
+  background: var(--clay-face);
+  border: 2px solid var(--clay-rim);
+  border-radius: var(--bc-radius-lg);
+  box-shadow: var(--clay-lift);
+}
+.clay .topbar { padding: 14px 18px; gap: 10px; }
+.clay .topbar > div:first-child { flex: 1; min-width: 0; }
+.clay .topbar::before {
+  content: '';
+  flex: none;
+  width: clamp(44px, 10vw, 80px);
+  aspect-ratio: 1;
+  background: var(--clay-cat) center / contain no-repeat;
+  filter: drop-shadow(0 3px 2px #682d1940);
+}
+.clay .topbar__eyebrow { color: var(--bc-orange-deep); }
+.clay .panel--muted { background: #fff1d9f5; }
+.clay .btn, .table-page :is(.bc-game__head,.bc-actions,.bc-game) :is(.table-icon,.bc-action) {
+  background: var(--clay-cream);
+  color: var(--clay-cocoa);
+  border: 2px solid var(--clay-rim);
+  box-shadow: var(--clay-lip);
+  font-weight: 800;
+  transition: filter .15s, transform .12s;
+}
+.clay .btn { border-radius: 22px; }
+.clay .btn--primary, .clay .segmented button.is-active,
+.table-page .bc-game .bc-actions .bc-action--play { background: var(--clay-honey); }
+.clay .btn--accent, .table-page .bc-game .bc-actions .bc-action--draw {
+  background: var(--clay-sage);
+  border-color: #54712d;
+  color: #304519;
+}
+.clay .btn--danger { background: linear-gradient(#ffdfb8,#ff9973); color: #722010; }
+.clay .btn:enabled:hover, .table-page .bc-game button:enabled:hover { filter: brightness(1.06); }
+.clay .btn:enabled:active, .table-page .bc-game :is(.bc-action,.table-icon):enabled:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 5px #64281655;
+}
+.clay .btn:disabled, .table-page .bc-game .bc-actions button:disabled {
+  background: #e4d1b4;
+  color: #735e4c;
+  border-color: #a78b69;
+  opacity: 1;
+  box-shadow: inset 0 2px 4px #67291122;
+}
+.clay .field input { background: #fffcf3; box-shadow: var(--bc-shadow-inset); }
+.clay .field input::placeholder { color: #946748; }
+.clay .segmented { background: #f4d299; box-shadow: var(--bc-shadow-inset); }
+@media (max-width: 500px) {
+  .clay .topbar { padding: 10px; gap: 6px; flex-wrap: wrap; }
+  .clay .topbar .bc-title { font-size: 21px; }
+}

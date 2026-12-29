@@ -1,3 +1,4 @@
+import { rooftopSky, sageFelt } from './materials';
 import { box, line, withLocal as local } from './primitives';
 
 // 从仓库 BombCat-V8.html 的 midnight 迁入，仅绘制离屏静态景物。
@@ -17,13 +18,13 @@ export function paintScenery(C: CanvasRenderingContext2D, style: number, lowFx: 
     }
     const dark=style===1,warm=style===2,ice=style===3;
     if(style===0){
-    box(C,0,0,1060,510,0,grad(C.createLinearGradient(0,0,0,225),'#0a1230','#31356a','#a15c80','#feac79'));
+    box(C,0,0,1060,510,0,grad(C.createLinearGradient(0,0,0,225),...rooftopSky));
     glow(435,47,132,'#ffc69470');
     for(let i=0;i<220;i++)disk(rand()*1060,rand()*145,rand()*.95,'#fff7dfae');
     disk(435,46,27,'#fff2bf');
     for(let i=0;i<23;i++)disk(420+rand()*30,31+rand()*30,rand()*4,'#efae712b');
     for(let layer=0;layer<3;layer++){
-      const color=['#48406b','#292c54','#131c38'][layer]!;
+      const color=['#a25a43','#794434','#522d29'][layer]!;
       for(let x=-15;x<1060;){
         const w=14+rand()*32,y=88+layer*35+rand()*52-31*Math.abs(x-530)/530;
         box(C,x,y,w,220,1,color);
@@ -108,10 +109,10 @@ export function paintScenery(C: CanvasRenderingContext2D, style: number, lowFx: 
     }
     const brass=dark||ice?grad(C.createLinearGradient(0,0,1060,0),'#545775','#ece3ff','#666b89','#eee8ff','#8b86b4'):grad(C.createLinearGradient(0,0,1060,0),'#956037','#ffdd93','#bd8048','#ffeaba','#ad6738','#ffd486','#85532f');
     oval(638,320,'#130f22','#100f20',8);
-    oval(635,317,dark?'#190f24':ice?'#163857':warm?'#8e3724':'#59283a',brass,3);
+    oval(635,317,dark?'#190f24':ice?'#163857':warm?'#8e3724':'#955127',brass,3);
     for(let i=0;i<15;i++)oval(634-i,315-i,null,i%3?'#28132040':'#ea976733',1);
     oval(619,300,'#111b29',brass,4);
-    oval(613,294,grad(C.createRadialGradient(530,216,30,530,275,540),...([['#246669','#124449','#08252f','#081a27'],['#4b2842','#271930','#130f20','#060811'],['#bd6040','#913a2d','#602629','#3e1722'],['#356fa1','#285577','#173651','#111f39']][style]!)),'#5a3830',2);
+    oval(613,294,grad(C.createRadialGradient(530,216,30,530,275,540),...([sageFelt,['#4b2842','#271930','#130f20','#060811'],['#bd6040','#913a2d','#602629','#3e1722'],['#356fa1','#285577','#173651','#111f39']][style]!)),'#5a3830',2);
     C.save();C.clip();
     for(let i=0;i<(lowFx ? 5000 : 55000);i++){
       C.fillStyle=i%2?'#fffbd913':'#04092020'; C.fillRect(rand()*1060,103+rand()*410,1,.65);
@@ -129,6 +130,6 @@ export function paintScenery(C: CanvasRenderingContext2D, style: number, lowFx: 
         disk(0,12,20,'#edd29829');
       });
     }
-    box(C,0,284,1060,226,0,grad(C.createLinearGradient(0,284,0,510),'#07142700',warm?'#421728bd':dark?'#100c1fdc':'#08182cce',warm?'#32121b':dark?'#05050d':'#080f22'));
+    box(C,0,284,1060,226,0,grad(C.createLinearGradient(0,284,0,510),'#07142700',warm?'#421728bd':dark?'#100c1fdc':ice?'#08182cce':'#432511b8',warm?'#32121b':dark?'#05050d':ice?'#080f22':'#382014'));
     for(let i=0;i<42;i++)disk(rand()*1060,308+rand()*201,rand()*1.1,'#efca8666');
   }
