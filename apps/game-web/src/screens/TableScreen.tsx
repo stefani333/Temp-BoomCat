@@ -1,4 +1,5 @@
 import { BombStage, TouchPile } from './BombStage';
+import { DiscardFan } from './DiscardFan';
 import './bombStage.css';
 
 import './choiceStage.css';
@@ -74,7 +75,7 @@ type PlayStep =
   | { phase: 'name'; targetPlayerId: string }
   | { phase: 'discard' };
 
-type Overlay = 'none' | 'menu' | 'info' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
+type Overlay = 'none' | 'menu' | 'info' | 'discard' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
 /** 选牌上限与手牌组合张数保持一致。 */
 const MAX_SELECTION = 5;
@@ -518,7 +519,7 @@ export function TableScreen({
             disabled={!canAct || Boolean(playStep)}
             isSpectator={!myAlive}
             onIntroDone={meta?.onIntroDone}
-            onDiscard={() => setOverlay('info')}
+            onDiscard={() => { if (!playStep) setOverlay('discard'); }}
             selectedIds={selectedIds}
             onSelectGroup={pickGroup}
             additiveSelection={additiveSelection}
@@ -778,25 +779,10 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {playStep?.phase === 'discard' ? (
-        <Modal title="从弃牌堆选择一张牌" onClose={() => setPlayStep(null)} sheet>
-          {view.discardPile.length === 0 ? (
-            <p className="hint hint--warn">弃牌堆为空，无法执行该组合。</p>
-          ) : (
-            <div className="discard-picker">
-              {[...view.discardPile].reverse().map(card => (
-                <Button key={card.id} size="tiny" variant="ghost" disabled={actionBusy} onClick={() => commit({ discardCardId: card.id })}>
-                  {cardDisplayName(card)}
-                </Button>
-              ))}
-            </div>
-          )}
-          <div className="modal__actions">
-            <Button variant="muted" onClick={() => setPlayStep(null)}>
-              取消
-            </Button>
-          </div>
-        </Modal>
+      {overlay === 'discard' || playStep?.phase === 'discard' ? (
+        <DiscardFan cards={view.discardPile} busy={actionBusy}
+          close={() => { setOverlay('none'); setPlayStep(null); }}
+          take={playStep?.phase === 'discard' ? discardCardId => commit({ discardCardId }) : undefined} />
       ) : null}
 
       {myAlive && pending?.awaiting === 'favorGive' && pending.targetPlayerId === me ? (
@@ -1038,20 +1024,6 @@ export function TableScreen({
               抽牌堆 {view.drawPileCount} 张 · 弃牌堆 {view.discardPile.length} 张
             </li>
           </ul>
-          <p className="modal__desc" style={{ marginTop: 12 }}>
-            弃牌堆明细：
-          </p>
-          <div className="discard-picker">
-            {[...view.discardPile]
-              .reverse()
-              .slice(0, 20)
-              .map(card => (
-                <span key={card.id} className="bc-pill">
-                  {cardDisplayName(card)}
-                </span>
-              ))}
-            {view.discardPile.length === 0 ? <span className="bc-pill">暂无弃牌</span> : null}
-          </div>
           <div className="modal__actions">
             <Button variant="muted" onClick={() => setOverlay('none')}>
               关闭

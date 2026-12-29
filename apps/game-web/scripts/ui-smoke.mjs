@@ -176,7 +176,7 @@ async function handleModal() {
   } else if (title.includes('指定卡牌名称')) {
     await clickSelector('.name-grid button');
   } else if (title.includes('弃牌堆选择')) {
-    await clickSelector('.discard-picker button');
+    await clickSelector('.discard-take');
   } else {
     log('未知浮层，尝试取消');
     await clickText('取消');
