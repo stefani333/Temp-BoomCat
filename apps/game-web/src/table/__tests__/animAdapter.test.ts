@@ -125,6 +125,11 @@ describe('AnimMeta 适配层', () => {
 
     const planOther = planAnimations(beforeOther, readonlyView(engine, other));
     const drawOther = planOther.events.find((event) => event.type === 'draw');
+    for (const plan of [planMine, planOther]) {
+      // 抽牌起音由 AudioScheduler 播放，换回合只显示动画。
+      expect(plan.events.find(event => event.type === 'turn')?.cues).toEqual([]);
+      expect(plan.events.flatMap(event => event.cues)).toEqual([]);
+    }
     expect(drawOther).toBeTruthy();
     expect(drawOther!.cards).toHaveLength(0);
     expect(JSON.stringify(planOther)).not.toContain(drawMine!.cards[0]?.cardId ?? '__missing__');

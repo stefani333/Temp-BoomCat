@@ -295,7 +295,7 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
       type: 'turn',
       effect: 'turn',
       duration: DUR.turn,
-      cues: [{ at: 0, sfx: 'turn' }],
+      cues: events.some(event => event.type === 'draw') ? [] : [{ at: 0, sfx: 'turn' }],
       sourcePlayerId: next.currentPlayerId,
       params: { mine: next.currentPlayerId === myId },
     });
