@@ -364,6 +364,31 @@ function flight(env: EffectEnv, to: Point, t: number, sprite: number | null, spa
 }
 
 function paintDeal(p: number, env: EffectEnv, meta: AnimMeta): void {
+  if (p >= 1) return;
+  const { ctx, layout } = env;
+  const pile = layout.drawPile;
+  const elapsed = p * meta.duration;
+  const remaining = meta.duration - elapsed;
+  const beat = (elapsed % 70) / 70;
+  if (elapsed < meta.count * 70) {
+    const pulse = EASE.outBack(seg(beat, 0, .45)) * (1 - seg(beat, .45, 1));
+    const stack = env.scene.piles.draw + meta.count - Math.max(0, Math.floor((elapsed - 320) / 70) + 1);
+    const zoom = 1 + .14 * Math.sin(Math.PI * Math.min(1, p / .9));
+    withLocal(ctx, pile.x, pile.y, -.045, () => {
+      ctx.scale(zoom, zoom);
+      drawCardBack(ctx, -.24 * (stack - 1), -.87 * (stack - 1), 90 + pulse * 5, 88 + pulse * 5);
+    });
+  }
+  if (!env.lowFx && remaining < 260) {
+    const u = 1 - remaining / 260;
+    const x = (layout.logicalWidth + 400) * u - 200;
+    const sheen = ctx.createLinearGradient(x, 0, x + 95, 35);
+    sheen.addColorStop(0, 'rgba(255,240,180,0)');
+    sheen.addColorStop(.5, 'rgba(255,240,180,.12)');
+    sheen.addColorStop(1, 'rgba(255,240,180,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, layout.logicalWidth, layout.logicalHeight);
+  }
   const players = env.scene.opponents.length + 1;
   for (let i = 0; i < meta.count; i++) {
     const t = (p * meta.duration - i * 70) / 320;
@@ -371,8 +396,22 @@ function paintDeal(p: number, env: EffectEnv, meta: AnimMeta): void {
     const seat = i % players;
     const own = seat === 0 ? env.dealSlots?.[Math.floor(i / players)] : undefined;
     const target = seat === 0 ? own?.point ?? env.handCenter : env.seatOf(env.scene.opponents[seat - 1]?.id ?? null);
-    flight(env, target, t, own?.sprite ?? null);
+    if (t < .42) {
+      const rng = createSeedRng(851 + i);
+      const u = t / .42;
+      for (let j = 0; j < (env.lowFx ? 1 : 3); j++) {
+        const dx = (j % 2 ? -1 : 1) * (28 + rng() * 58);
+        withLocal(ctx, pile.x + dx * u, pile.y - 32 - u * (32 + rng() * 40) + 24 * u * u, u * 3, () => {
+          ctx.globalAlpha = 1 - u;
+          box(ctx, -3, -3, 6, 6, 1, PALETTE.gold);
+        });
+      }
+    }
+    const lift = seat === 0 ? 6 * Math.sin(Math.PI * seg(t, .8, 1)) : 0;
+    flight(env, { x: target.x, y: target.y - lift }, t, own?.sprite ?? null);
   }
+  const intro = Math.min(820, meta.duration * .72);
+  if (env.scene.turn.number === 1 && remaining < intro) paintTurn(1 - remaining / intro, env, meta);
 }
 
 function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
@@ -389,6 +428,37 @@ function paintDraw(p: number, env: EffectEnv, meta: AnimMeta): void {
 
 function paintTurn(p: number, env: EffectEnv, meta: AnimMeta): void {
   const { ctx, layout } = env;
+  if (env.scene.turn.number === 1 && (meta.effect === 'deal' || meta.type === 'turn')) {
+    const { scene } = env;
+    const cx = layout.logicalWidth / 2;
+    const cy = layout.portrait ? 210 : 106;
+    const alpha = seg(p, 0, .14) * (1 - seg(p, .82, 1));
+    const avatar = scene.turn.mine ? avatarForSeat(scene.me.seat) : scene.opponents.find(op => op.current)?.avatarIndex;
+    drawHalo(ctx, { x: cx, y: cy, radius: 248, color: '#ffac36', alpha: .65 * alpha });
+    const rng = createSeedRng(723);
+    for (let i = 0; i < (env.lowFx ? 8 : 24); i++) {
+      const side = i % 2 ? -1 : 1;
+      const x = cx + side * (106 + rng() * (cx - 110)) + 14 * Math.sin(p * 7 + i);
+      withLocal(ctx, x, p * (cy + 150) - rng() * 100, i + p * 6, () => {
+        ctx.globalAlpha = alpha;
+        box(ctx, -3, -7, 6, 14, 1, i % 3 ? PALETTE.gold : '#ff6861');
+      });
+    }
+    withLocal(ctx, cx, cy, 0, () => {
+      ctx.globalAlpha = alpha;
+      const scale = .6 + .4 * EASE.outBack(seg(p, 0, .34));
+      ctx.scale(scale, scale);
+      box(ctx, -137, -42, 274, 84, 22, '#53243a', PALETTE.gold, 5);
+      if (avatar !== undefined) drawSprite(ctx, env.atlas, avatar, -87, 0, 72, 19, PALETTE.gold);
+      Array.from('开局先手').forEach((char, i) => {
+        const pop = EASE.outBack(seg(p, i * .055, .24 + i * .055));
+        text(ctx, char, -12 + i * 34, -14 + 18 * (1 - pop), 29, PALETTE.gold, 32, 5);
+      });
+      ctx.globalAlpha *= seg(p, .18, .34);
+      text(ctx, scene.turn.currentName, 39, 18, 21, PALETTE.white, 164);
+    });
+    return;
+  }
   const mine = meta.params.mine;
   const enter = EASE.outCubic(seg(p, 0, .25));
   const exit = EASE.inCubic(seg(p, .76, 1));
@@ -432,54 +502,75 @@ function paintInsert(p: number, env: EffectEnv, meta: AnimMeta): void {
 }
 
 function paintWin(p: number, env: EffectEnv, meta: AnimMeta): void {
-  const ease = EASE.outCubic(seg(p, 0, 0.5));
-  box(env.ctx, 0, 0, env.layout.logicalWidth, env.layout.logicalHeight, 0, `rgba(65,10,32,${(0.95 * ease).toFixed(3)})`);
-  const from = env.seatOf(meta.sourcePlayerId);
-  const cx = env.layout.logicalWidth / 2;
-  const cy = env.layout.portrait ? 330 : 205;
-  const x = from.x + (cx - from.x) * ease;
-  const y = from.y + (cy - from.y) * ease;
-  const d = 74 + 76 * ease;
-  const avatarId = env.scene.opponents.find((op) => op.id === meta.sourcePlayerId)?.avatarIndex ?? avatarForSeat(env.scene.me.seat);
-  const lights = createSeedRng(129);
-  for (let i = 0; i < (env.lowFx ? 6 : 22); i++) {
-    drawDot(env.ctx, { x: lights() * env.layout.logicalWidth,
-      y: lights() * env.layout.logicalHeight - (env.lowFx ? 0 : p * 44),
-      radius: 8 + 32 * lights(), alpha: .12 * ease, color: PALETTE.gold });
+  const { ctx, scene, layout, lowFx } = env;
+  const { logicalWidth: w, logicalHeight: h } = layout;
+  const cx = w / 2;
+  const alpha = EASE.outCubic(seg(p, 0, .2));
+  ctx.globalAlpha = alpha;
+  const bg = ctx.createRadialGradient(cx, h * .45, 0, cx, h * .45, Math.hypot(w, h) * .6);
+  bg.addColorStop(0, '#92232a');
+  bg.addColorStop(.55, '#6e1414');
+  bg.addColorStop(1, '#3a0b0b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  const rng = createSeedRng(129);
+  for (let i = 0; i < (lowFx ? 6 : 24); i++) {
+    const light = { x: rng() * w, y: rng() * h - p * 46, radius: 10 + rng() * 44,
+      alpha: (.08 + rng() * .08) * alpha, color: PALETTE.gold };
+    if (lowFx) drawDot(ctx, light);
+    else drawHalo(ctx, light);
   }
-  drawHalo(env.ctx, { x, y, radius: d * .9, color: PALETTE.goldGlow, alpha: .55 * ease });
-  withLocal(env.ctx, cx, cy + 144 + 60 * (1 - ease), 0, () => {
-    env.ctx.globalAlpha = ease;
-    box(env.ctx, -152, -74, 304, 136, 18, '#821939', PALETTE.gold, 4);
-    box(env.ctx, -164, -82, 328, 20, 10, PALETTE.gold);
+  for (const layer of [0, 1]) {
+    const step = lowFx ? 90 : 48;
+    ctx.fillStyle = layer ? '#ffac32' : '#ed4921';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = -step; x < w; x += step) {
+      const tip = h - 76 + 32 * layer + 14 * Math.sin(x + p * 9);
+      ctx.lineTo(x, h - 12);
+      ctx.quadraticCurveTo(x + step * .55, h - 28, x + step * .65, tip);
+      ctx.quadraticCurveTo(x + step * .96, tip + 21, x + step, h - 12);
+    }
+    ctx.lineTo(w, h);
+    ctx.fill();
+  }
+  const unit = Math.min(w / 470, h / 500, 1.2);
+  withLocal(ctx, cx, h * .48, 0, () => {
+    ctx.scale(unit, unit);
+    Array.from('WINNER').forEach((letter, i) => {
+      const pop = EASE.outBack(seg(p, i * .033, .19 + i * .033));
+      if (!pop) return;
+      withLocal(ctx, (i - 2.5) * 65, -161 + (i - 2.5) ** 2 * 2, (i - 2.5) * .046, () => {
+        ctx.scale(pop, pop);
+        text(ctx, letter, 0, 0, 96, PALETTE.white, 68, 12);
+      });
+    });
+    // 公开场景只提供冠军，不能用座次推断淘汰顺序。
+    const rise = EASE.outBack(seg(p, .1, .56));
+    ctx.translate(0, (1 - rise) * 320);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.fillStyle = '#ffc93c';
+    ctx.beginPath();
+    ctx.moveTo(-78, 50);
+    ctx.lineTo(78, 50);
+    ctx.lineTo(78, 222);
+    ctx.lineTo(0, 191);
+    ctx.lineTo(-78, 222);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    box(ctx, -64, 61, 128, 119, 8, '#ed8827', '#fff1ae', 3);
+    text(ctx, '1ST', 0, 139, 48, PALETTE.white, 104, 9);
+    const avatar = meta.sourcePlayerId === scene.me.id ? avatarForSeat(scene.me.seat)
+      : scene.opponents.find(op => op.id === meta.sourcePlayerId)?.avatarIndex;
+    if (avatar !== undefined) {
+      const size = 64 + 96 * EASE.outBack(seg(p, .23, .63));
+      drawSprite(ctx, env.atlas, avatar, 0, 64 - size / 2, size, 32, PALETTE.gold);
+    }
+    box(ctx, -149, 48, 298, 52, 13, '#542135', PALETTE.gold, 5);
+    text(ctx, scene.winnerName ? scene.winnerName + ' 获胜' : '对局结束', 0, 74, 26, PALETTE.white, 266);
   });
-  drawSprite(env.ctx, env.atlas, avatarId, x, y, d, d * .5, PALETTE.gold);
-  const word = 'WINNER';
-  for (let i = 0; i < word.length; i += 1) {
-    const lt = seg(p, 0.15 + i * 0.06, 0.34 + i * 0.06);
-    if (lt <= 0) continue;
-    const scale = EASE.outBack(lt);
-    withLocal(env.ctx, cx - 105 + i * 42, cy + 130, 0, () => {
-      env.ctx.scale(scale, scale);
-      text(env.ctx, word[i] ?? '', 0, 0, 46, PALETTE.gold, 60, 9);
-    });
-  }
-  const name = env.scene.winnerName;
-  env.ctx.globalAlpha = ease;
-  text(env.ctx, name ? `${name} 获胜` : '对局结束', cx, cy + 176, 22, PALETTE.white, 272, 5);
-  const rng = createSeedRng(808);
-  for (let i = 0; i < (env.lowFx ? 10 : 28); i += 1) {
-    const angle = rng() * Math.PI * 2;
-    const radius = 80 + rng() * 260 * ease;
-    drawStar(env.ctx, {
-      x: cx + Math.cos(angle) * radius,
-      y: cy + Math.sin(angle) * radius * .62,
-      radius: 3 + rng() * 4,
-      points: 4,
-      color: i % 2 ? PALETTE.goldSoft : PALETTE.gold,
-      alpha: .8 * (1 - ease * .55),
-    });
-  }
 }
 
 function paintClear(p: number, env: EffectEnv): void {
