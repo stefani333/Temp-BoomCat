@@ -101,7 +101,9 @@ export class AudioScheduler {
     this.scheduleTimer = options.scheduleTimer ?? ((fn, delayMs) => setTimeout(fn, delayMs));
     this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
     this.createAudio = options.createAudio ?? defaultCreateAudio;
-    this.sfxUrl = options.sfxUrl ?? ((name) => assetUrl(`visual/audio/clay/${name}.wav`));
+    this.sfxUrl = options.sfxUrl ?? ((name) => assetUrl(
+      name === 'draw' ? 'visual/audio/clay/draw.wav' : `visual/audio/sfx/${name}.mp3`
+    ));
     this.muted = options.muted ?? false;
     this.lowFx = options.lowFx ?? false;
   }

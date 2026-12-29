@@ -59,7 +59,7 @@ describe('V8 动画参数', () => {
     expect(CUES.shuffle).toEqual([{ at: 0.76, sfx: 'shuffle' }]);
     expect(CUES.favor).toEqual([{ at: 0.34, sfx: 'tap' }]);
     expect(CUES.seeFuture).toEqual([{ at: 0.46, sfx: 'tap' }]);
-    expect(CUES.draw).toEqual([{ at: 0.9, sfx: 'tap' }]);
+    expect(CUES.draw).toEqual([]);
     expect(CUES.give).toEqual([{ at: 0.84, sfx: 'tap' }]);
     for (const cat of ['burger', 'iceCream', 'fries', 'friedChicken', 'burrito'] as const) {
       expect(CUES[cat]).toEqual([{ at: 0.44, sfx: cat }]);

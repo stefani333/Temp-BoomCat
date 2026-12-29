@@ -118,7 +118,7 @@ export const CUES: Readonly<Partial<Record<EffectKind, readonly Cue[]>>> = {
   shuffle: [{ at: 0.76, sfx: 'shuffle' }],
   favor: [{ at: 0.34, sfx: 'tap' }],
   seeFuture: [{ at: 0.46, sfx: 'tap' }],
-  draw: [{ at: 0.9, sfx: 'tap' }],
+  draw: [], // 抽牌只播放起音，避免落牌时叠加尖锐的点击声。
   give: [{ at: 0.84, sfx: 'tap' }],
   burger: [{ at: 0.44, sfx: 'burger' }],
   iceCream: [{ at: 0.44, sfx: 'iceCream' }],

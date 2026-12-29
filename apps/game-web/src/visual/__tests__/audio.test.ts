@@ -54,6 +54,23 @@ function createHarness(overrides: Partial<AudioSchedulerOptions> = {}) {
 }
 
 describe('音频调度器', () => {
+  it('抽牌使用柔和音源，攻击和落牌保留原音源', () => {
+    const sources: string[] = [];
+    const harness = createHarness({
+      createAudio: src => ({ play: () => { sources.push(src); } }),
+    });
+    harness.scheduler.startAnimation({ ...makeMeta(0, []), effect: 'draw' });
+    harness.advance(0);
+    harness.scheduler.startAnimation({ ...makeMeta(1, [{ at: 0.4, sfx: 'tap' }]), effect: 'attack' });
+    harness.advance(0);
+    harness.advance(400);
+    expect(sources).toEqual([
+      expect.stringMatching(/clay\/draw\.wav$/),
+      expect.stringMatching(/sfx\/attack\.mp3$/),
+      expect.stringMatching(/sfx\/tap\.mp3$/),
+    ]);
+  });
+
   it('起音与进度音效分开调度，播放回调只有音效名和动画 ID', () => {
     const onPlay = vi.fn();
     const harness = createHarness({ onPlay });
