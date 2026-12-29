@@ -1,6 +1,10 @@
 /*
  * 多人联机大厅与等待房间：横屏双栏一屏布局，桌面与竖屏保持原有纵向页面。
  */
+.bc-page:is(.mp-lobby,.mp-waiting) :is(.btn--sm,.btn--tiny) { min-height: 44px; min-width: 44px; }
+.bc-page.mp-waiting .bc-room__actions .btn { min-height: 52px; }
+.mp-seat-avatar { position: relative; display: flex; flex: none; }
+.mp-seat-avatar .bc-online-dot { position: absolute; right: 0; bottom: 1px; }
 .mp-lobby__alerts:empty { display: none; }
 .mp-lobby__heading .mp-lobby__title-prefix { display: none; }
 .mp-lobby__top { align-items: center; gap: 10px; }
@@ -28,7 +32,7 @@
   cursor: pointer;
 }
 .mp-lobby__nick-trigger strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-lobby__nick-label { flex: none; font-size: 11px; opacity: .68; }
+.mp-lobby__nick-label { flex: none; font-size: 12px; opacity: .68; }
 .mp-lobby__note { margin: 0; font-size: var(--bc-fs-sm); color: var(--bc-ink-3); }
 
 .mp-waiting__top { align-items: center; gap: 10px; }
@@ -129,7 +133,6 @@
     gap: 4px;
     font-size: 12px;
   }
-  .bc-page.mp-lobby .mp-lobby__nick-label { font-size: 10px; }
   .bc-page.mp-lobby .topbar .btn {
     min-height: 44px;
     padding: 0 8px;
@@ -157,7 +160,7 @@
   .bc-page.mp-lobby .mp-lobby__alerts .panel {
     margin: 0 !important;
     padding: 4px 8px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .bc-page.mp-lobby .bc-lobby__grid { display: contents; }
   .bc-page.mp-lobby .bc-lobby__card {
@@ -190,7 +193,7 @@
   .bc-page.mp-lobby .mp-lobby__create .field,
   .bc-page.mp-lobby .mp-lobby__join .field { gap: 3px; margin: 0; min-height: 0; }
   .bc-page.mp-lobby .mp-lobby__create .field > span:first-child,
-  .bc-page.mp-lobby .mp-lobby__join .field > span:first-child { font-size: 11px; }
+  .bc-page.mp-lobby .mp-lobby__join .field > span:first-child { font-size: 12px; }
   .bc-page.mp-lobby .mp-lobby__create .segmented { padding: 2px; gap: 2px; }
   .bc-page.mp-lobby .mp-lobby__create .segmented button { min-height: 48px; font-size: 14px; }
   .bc-page.mp-lobby .mp-lobby__join .bc-code-input {
@@ -206,7 +209,7 @@
     margin-top: auto;
     font-size: 16px;
   }
-  .bc-page.mp-lobby .mp-lobby__create .hint--warn { margin: 0; font-size: 10px; }
+  .bc-page.mp-lobby .mp-lobby__create .hint--warn { margin: 0; font-size: 12px; }
 
   /* 仅可见区域实际缩小时切换，避免键盘未出现时因焦点变化跳动。 */
   @container (max-height: 250px) {
@@ -261,7 +264,7 @@
   }
   .bc-page.mp-waiting .topbar__eyebrow {
     margin: 0;
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: .04em;
     white-space: nowrap;
   }
@@ -279,7 +282,7 @@
     font-size: 12px;
     white-space: nowrap;
   }
-  .bc-page.mp-waiting > .banner { margin: 0; padding: 4px 8px; font-size: 11px; }
+  .bc-page.mp-waiting > .banner { margin: 0; padding: 4px 8px; font-size: 12px; }
   .bc-page.mp-waiting .mp-waiting__body {
     flex: 1;
     min-height: 0;
@@ -398,7 +401,7 @@
     padding: 4px 8px;
   }
   .bc-page.mp-waiting .mp-waiting__last h3 { display: none; }
-  .bc-page.mp-waiting .mp-waiting__last p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; font-size: 11px; line-height: 1.2; }
+  .bc-page.mp-waiting .mp-waiting__last p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; font-size: 12px; line-height: 1.2; }
   .bc-page.mp-waiting .mp-waiting__actions {
     grid-area: actions;
     display: flex;

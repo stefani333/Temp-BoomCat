@@ -31,3 +31,20 @@ it('等待中只显示一次房间号和缺员人数，满员且准备后仅房�
   fireEvent.click(screen.getByText('确认离开'));
   expect(props.onLeave).toHaveBeenCalledOnce();
 });
+
+it('中间玩家离开后原位留空，新成员补位时其他座号和卡片位置不变', () => {
+  const [host, guest] = makeMembers();
+  const third = { ...guest!, playerId: 'player-c', nickname: '丙', seat: 3 };
+  const props = { busy: false, connected: true, me: HOST_ID, onToggleReady: vi.fn(),
+    onStart: vi.fn(), onRemove: vi.fn(), onLeave: vi.fn() };
+  const renderSeats = (members: ReturnType<typeof makeMembers>) =>
+    <WaitingRoomView {...props} room={makeRoom({ targetPlayerCount: 5, members })} />;
+  const { rerender } = render(renderSeats([host!, third]));
+  const seats = () => document.querySelectorAll('.bc-seat-card');
+  expect(seats()).toHaveLength(5);
+  expect(seats()[1]?.textContent).toBe('座位 2等待加入');
+  expect(seats()[2]?.textContent).toContain('丙座位 3');
+  rerender(renderSeats([host!, third, guest!]));
+  expect(seats()[1]?.textContent).toContain('乙座位 2');
+  expect(seats()[2]?.textContent).toContain('丙座位 3');
+});

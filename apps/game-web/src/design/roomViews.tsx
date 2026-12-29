@@ -399,7 +399,15 @@ export function WaitingRoomView({
               aria-live="polite"
               aria-relevant="all"
             >
-              {room.members.map(member => {
+              {Array.from({ length: room.targetPlayerCount }, (_, index) => {
+                const seat = index + 1;
+                const member = room.members.find(player => player.seat === seat);
+                if (!member) return (
+                  <article key={`empty-${seat}`} className="bc-seat-card bc-seat-card--empty">
+                    <span>座位 {seat}</span>
+                    <strong>等待加入</strong>
+                  </article>
+                );
                 const removable = isHost && member.playerId !== me;
                 return (
                   <article
@@ -414,7 +422,10 @@ export function WaitingRoomView({
                       .join(' ')}
                   >
                     <div className="bc-seat-card__top">
-                      <CatAvatar index={member.seat - 1} />
+                      <span className="mp-seat-avatar">
+                        <CatAvatar index={member.seat - 1} />
+                        <OnlineDot online={member.online} />
+                      </span>
                       <div className="bc-seat-card__name">
                         <strong>{member.nickname}</strong>
                         <span>{[member.isHost && '房主', member.playerId === me && '我'].filter(Boolean).join(' · ') || `座位 ${member.seat}`}</span>
@@ -429,7 +440,6 @@ export function WaitingRoomView({
                       ) : (
                         <Pill tone="wait">未准备</Pill>
                       )}
-                      <OnlineDot online={member.online} />
                     </div>
                     {removable ? (
                       <Button
@@ -444,12 +454,6 @@ export function WaitingRoomView({
                   </article>
                 );
               })}
-              {Array.from({ length: emptySeats }).map((_, index) => (
-                <article key={`empty-${index}`} className="bc-seat-card bc-seat-card--empty">
-                  <span>座位 {room.members.length + index + 1}</span>
-                  <strong>等待加入</strong>
-                </article>
-              ))}
             </div>
 
           </section>
