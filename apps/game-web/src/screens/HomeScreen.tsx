@@ -31,8 +31,6 @@ interface HomeScreenProps {
   onMultiplayer: () => void;
   onRulesPage: () => void;
   onDemo: () => void;
-  onDesign: () => void;
-  onPrototype: () => void;
 }
 
 const COUNTS: Array<{ value: 2 | 3 | 4 | 5; label: string }> = [
@@ -63,8 +61,6 @@ export function HomeScreen({
   onMultiplayer,
   onRulesPage,
   onDemo,
-  onDesign,
-  onPrototype,
 }: HomeScreenProps) {
   const prefs = useSyncExternalStore(visualSettings.subscribe, visualSettings.get);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -121,19 +117,41 @@ export function HomeScreen({
             <button onClick={() => setMoreOpen(true)}>改昵称</button>
           </div>
           <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
+        </section>
+
+        <nav>
           <button className="lobby-play honey" onClick={startSolo}>
             <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
               <path d="M4 6Q4 1 9 4L26 14Q29 16 26 18L9 28Q4 31 4 26Z" fill="#fff9df" stroke="#994817" strokeWidth="3"/>
             </svg>
             开始单机
           </button>
-        </section>
+          <button onClick={() => setRulesOpen(true)}>
+            <GameIcon name="info" />查看规则
+          </button>
+          <button onClick={() => setSettingsOpen(true)}>
+            <GameIcon name="settings" />设置
+          </button>
+          <button className="lobby-tv" onClick={onDemo}>
+            <svg viewBox="0 0 86 74" width="82" aria-hidden="true">
+              <path d="M29 5L41 18 55 4M20 62v8m46-8v8" stroke="#65351f" strokeWidth="6" strokeLinecap="round" fill="none"/>
+              <rect x="3" y="16" width="80" height="50" rx="14" fill="#ffb33e" stroke="#753d21" strokeWidth="4"/>
+              <rect x="10" y="22" width="52" height="37" rx="10" fill="#427371" stroke="#fff3c3" strokeWidth="3"/>
+              <path d="M30 30v21l17-10Z" fill="#fff9da"/>
+              <circle cx="72" cy="32" r="5" fill="#fff3c3"/>
+              <path d="M68 45h8m-8 6h8" stroke="#834322" strokeWidth="3" strokeLinecap="round"/>
+            </svg>
+            新手指引
+          </button>
+        </nav>
 
         <section className="lobby-online">
-          <button className="lobby-play" onClick={onMultiplayer}>
+          <h2>多人模式</h2>
+          <p>创建房间，邀请好友一起玩</p>
+          <button className="lobby-play honey" onClick={onMultiplayer}>
             <GameIcon name="users" size={32} />多人联机
           </button>
-          <p>创建房间，邀请好友一起玩</p>
+        </section>
           <div className="lobby-join">
             <RoomCodeInput
               value={code}
@@ -146,25 +164,7 @@ export function HomeScreen({
             />
             <button className="honey" onClick={join} disabled={!code.length}>加入房间</button>
           </div>
-        </section>
-
-        <nav>
-          <button onClick={() => setRulesOpen(true)}>
-            <GameIcon name="info" />查看规则
-          </button>
-          <button onClick={onRulesPage}>完整规则</button>
-          <button onClick={() => setSettingsOpen(true)}>
-            <GameIcon name="settings" />设置
-          </button>
-        </nav>
       </main>
-      {import.meta.env.DEV && (
-        <footer className="bc-footer">
-          <button onClick={onDemo}>自动演示一局</button>
-          <button onClick={onDesign}>设计规范（D-1）</button>
-          <button onClick={onPrototype}>交互原型（本地演示）</button>
-        </footer>
-      )}
 
       {settingsOpen && (
         <Modal title="设置" onClose={() => setSettingsOpen(false)} sheet>

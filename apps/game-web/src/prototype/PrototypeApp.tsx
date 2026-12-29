@@ -377,8 +377,6 @@ export function PrototypeApp({ onExit }: { onExit: () => void }) {
           }}
           onRulesPage={() => navigate('/rules')}
           onDemo={() => navigate('/demo')}
-          onDesign={() => navigate('/design')}
-          onPrototype={() => resetTo('home')}
         />
       </>
     );

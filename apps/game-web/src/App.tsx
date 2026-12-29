@@ -332,8 +332,6 @@ export function App() {
           onMultiplayer={() => navigate('/multiplayer')}
           onRulesPage={() => navigate('/rules')}
           onDemo={() => navigate('/demo')}
-          onDesign={() => navigate('/design')}
-          onPrototype={() => navigate('/preview')}
         />
       ) : null}
 
