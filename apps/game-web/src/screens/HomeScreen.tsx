@@ -1,17 +1,20 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { CARD_SPRITE_INDEX } from '../table/canvas/atlas';
 import {
   Avatar,
-  BrandMark,
   Button,
   spriteStyle,
   Field,
   Modal,
-  Pill,
   RoomCodeInput,
   Segmented,
 } from '../design/ui';
 import { ROOM_CODE_PATTERN } from '../router';
+
+import { GameIcon } from '../game-ui/icons';
+import { visualSettings } from '../visual/settings';
+import golden from './lobby/golden.webp';
+import './lobby/home.css';
 
 export interface SavedGameSummary {
   playerCount: number;
@@ -51,12 +54,6 @@ function formatSavedAt(iso: string): string {
   return `${month}-${day} ${hour}:${minute}`;
 }
 
-/**
- * G-01 游戏首页。
- * PD-09（单机与多人入口层级）尚未确认，因此两个模式卡采用等权重并列布局，
- * 不通过颜色、尺寸或顺序暗示主次；对照方案见 /design 规范页，不进入产品页面。
- * PD-08（PWA 安装提示）同样未确认，本页不出现任何安装提示。
- */
 export function HomeScreen({
   savedGame,
   onCreate,
@@ -69,6 +66,8 @@ export function HomeScreen({
   onDesign,
   onPrototype,
 }: HomeScreenProps) {
+  const prefs = useSyncExternalStore(visualSettings.subscribe, visualSettings.get);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [count, setCount] = useState<2 | 3 | 4 | 5>(4);
   const [moreOpen, setMoreOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -92,108 +91,50 @@ export function HomeScreen({
   };
 
   return (
-    <div className="bc-page">
-      <div className="bc-home">
-        <div>
-          <section className="bc-hero">
-            <div className="bc-hero__brand">
-              <BrandMark size={56} />
-              <div>
-                <p className="bc-eyebrow">BOMB CAT · 原创卡牌桌游</p>
-                <h1 className="bc-hero__title">
-                  炸弹猫咪
-                  <span>别抽到炸弹</span>
-                </h1>
-              </div>
-            </div>
-            <p className="bc-hero__desc">
-              给对手添点麻烦，给自己留张拆除。活到最后的猫就赢了！
-            </p>
-            <div className="bc-hero__facts">
-              <Pill>2 至 5 人</Pill>
-              <Pill>无需注册</Pill>
-            </div>
-            <div className="bc-hero__actions">
-              <Button variant="ghost" size="sm" onClick={() => setRulesOpen(true)}>
-                查看规则
-              </Button>
-            </div>
-            <div className="bc-hero__cards" aria-hidden="true">
-              {SHOWCASE.map(type => (
-                <span key={type} className="bc-showcase" style={spriteStyle(CARD_SPRITE_INDEX[type])} />
-              ))}
-            </div>
-          </section>
-        </div>
-
-        <div className="bc-hero-side">
-          {savedGame ? (
-            <section className="bc-continue" aria-label="继续上局">
-              <div className="bc-continue__meta">
-                <strong>继续上局</strong>
-                <span>
-                  {savedGame.playerCount} 人 · 第 {savedGame.turnNumber} 回合 · {formatSavedAt(savedGame.savedAt)}
-                </span>
-              </div>
-              <div className="bc-btn-row">
-                <Button variant="primary" size="sm" onClick={onContinue}>
-                  继续上局
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setDeleteOpen(true)}>
-                  删除存档
-                </Button>
-              </div>
-            </section>
-          ) : null}
-
-          <div className="bc-mode-grid">
-            <section className="bc-mode-card bc-mode-card--solo">
-              <div className="bc-mode-card__head">
-                <h2>单机模式</h2>
-                <Avatar name="猫" size="sm" />
-              </div>
-              <p>和电脑过两招，随时开局。</p>
-              <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
-              <div className="bc-mode-card__actions">
-                <Button variant="accent" block onClick={startSolo}>
-                  开始单机
-                </Button>
-                <button
-                  type="button"
-                  className="bc-note"
-                  style={{
-                    background: 'none',
-                    border: 0,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    padding: '8px 2px 0',
-                  }}
-                  onClick={() => setMoreOpen(true)}
-                >
-                  改昵称
-                </button>
-              </div>
-            </section>
-
-            <section className="bc-mode-card bc-mode-card--multi">
-              <div className="bc-mode-card__head">
-                <h2>多人模式</h2>
-                <Avatar seat={2} name="队" size="sm" />
-              </div>
-              <p>创建房间邀请好友，或输入房间号加入对局。</p>
-              <div className="bc-hero__facts">
-                <Pill tone="wait">2 至 5 人</Pill>
-              </div>
-              <div className="bc-mode-card__actions">
-                <Button variant="primary" block onClick={onMultiplayer}>
-                  多人联机
-                </Button>
-              </div>
-            </section>
+    <>
+      <main className="lobby" data-quiet={prefs.lowFx}>
+        <h1><span>BOMB CAT</span>炸弹猫咪</h1>
+        <section className="lobby-save" aria-label="游客存档">
+          <div>
+            <strong>游客</strong>
+            {savedGame && <small>
+              {savedGame.playerCount} 人 · 第 {savedGame.turnNumber} 回合 · {formatSavedAt(savedGame.savedAt)}
+            </small>}
           </div>
+          {savedGame && <>
+            <button className="honey" onClick={onContinue}>继续上局</button>
+            <button onClick={() => setDeleteOpen(true)}>删除存档</button>
+          </>}
+        </section>
 
-          <section className="bc-quickjoin" aria-label="房间号快捷加入">
-            <h2>有房间号？直接加入</h2>
+        <div className="lobby-cat">
+          <img src={golden} fetchPriority="high" alt="戴星扣绿领巾、手握爪印卡牌的金渐层猫咪" />
+        </div>
+        <section className="lobby-solo">
+          <div className="lobby-cards" aria-hidden="true">
+            {SHOWCASE.map(type => (
+              <span key={type} className="bc-showcase" style={spriteStyle(CARD_SPRITE_INDEX[type])} />
+            ))}
+          </div>
+          <div className="lobby-line">
+            <h2>单机模式</h2>
+            <button onClick={() => setMoreOpen(true)}>改昵称</button>
+          </div>
+          <Segmented options={COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
+          <button className="lobby-play honey" onClick={startSolo}>
+            <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
+              <path d="M4 6Q4 1 9 4L26 14Q29 16 26 18L9 28Q4 31 4 26Z" fill="#fff9df" stroke="#994817" strokeWidth="3"/>
+            </svg>
+            开始单机
+          </button>
+        </section>
+
+        <section className="lobby-online">
+          <button className="lobby-play" onClick={onMultiplayer}>
+            <GameIcon name="users" size={32} />多人联机
+          </button>
+          <p>创建房间，邀请好友一起玩</p>
+          <div className="lobby-join">
             <RoomCodeInput
               value={code}
               onChange={value => {
@@ -203,30 +144,41 @@ export function HomeScreen({
               error={codeError}
               onEnter={join}
             />
-            <Button variant="primary" block onClick={join} disabled={code.length === 0}>
-              加入房间
-            </Button>
-          </section>
-        </div>
-      </div>
+            <button className="honey" onClick={join} disabled={!code.length}>加入房间</button>
+          </div>
+        </section>
 
-      <footer className="bc-footer">
-        <button type="button" onClick={onRulesPage}>
-          完整规则
-        </button>
-        {import.meta.env.DEV && <>
-          <button type="button" onClick={onDemo}>
-            自动演示一局
+        <nav>
+          <button onClick={() => setRulesOpen(true)}>
+            <GameIcon name="info" />查看规则
           </button>
-          <button type="button" onClick={onDesign}>
-            设计规范（D-1）
+          <button onClick={onRulesPage}>完整规则</button>
+          <button onClick={() => setSettingsOpen(true)}>
+            <GameIcon name="settings" />设置
           </button>
-          <button type="button" onClick={onPrototype}>
-            交互原型（本地演示）
-          </button>
-        </>}
-        <span>BOMB CAT</span>
-      </footer>
+        </nav>
+      </main>
+      {import.meta.env.DEV && (
+        <footer className="bc-footer">
+          <button onClick={onDemo}>自动演示一局</button>
+          <button onClick={onDesign}>设计规范（D-1）</button>
+          <button onClick={onPrototype}>交互原型（本地演示）</button>
+        </footer>
+      )}
+
+      {settingsOpen && (
+        <Modal title="设置" onClose={() => setSettingsOpen(false)} sheet>
+          <div className="bc-ds__stack">
+            <Button variant="muted" onClick={() => visualSettings.update({ lowFx: !prefs.lowFx })}>
+              减少动态效果 {prefs.lowFx ? '开' : '关'}
+            </Button>
+            <Button variant="muted" onClick={() => visualSettings.update({ muted: !prefs.muted })}>
+              全部静音 {prefs.muted ? '开' : '关'}
+            </Button>
+            <Button variant="primary" onClick={() => setSettingsOpen(false)}>完成</Button>
+          </div>
+        </Modal>
+      )}
 
       {moreOpen ? (
         <Modal
@@ -301,7 +253,7 @@ export function HomeScreen({
           title="删除上局进度"
           onClose={() => setDeleteOpen(false)}
           narrow
-          description="删除后就不能继续这局单机游戏了。"
+          description="只删除本地单机存档，不影响游客会话。删除后就不能继续这局单机游戏了。"
         >
           <div className="modal__actions">
             <Button
@@ -319,7 +271,7 @@ export function HomeScreen({
           </div>
         </Modal>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -352,7 +304,7 @@ export function ModeLayoutVariants() {
   return (
     <div className="bc-ds__compare">
       <div>
-        <p className="bc-ds__label">方案 A · 并列等权（当前实现，PD-09 待确认）</p>
+        <p className="bc-ds__label">方案 A · 并列等权（对照稿）</p>
         <div className="bc-mode-grid">
           {solo}
           {multi}
