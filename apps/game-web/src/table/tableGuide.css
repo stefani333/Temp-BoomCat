@@ -42,3 +42,53 @@
   :is(.table-guide,.table-tracker) article { gap: 8px; font-size: 14px; }
   .table-tracker article { flex-wrap: wrap; }
 }
+.bc-backdrop .modal.clay:has(.table-guide) {
+  width: min(900px, 96%);
+  padding: clamp(10px, 2dvh, 22px);
+}
+.modal.clay .table-guide { grid-template-columns: minmax(110px, 22%) 1fr; gap: 14px; }
+.table-guide nav { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.modal.clay .table-guide nav button {
+  min-height: 44px;
+  padding: 4px;
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+}
+.modal.clay .table-guide nav button[aria-pressed=true] {
+  background: var(--clay-honey);
+  border-color: var(--clay-rim);
+  box-shadow: var(--clay-lip);
+}
+.modal.clay .table-guide nav .guide-back {
+  margin-top: auto;
+  border-color: #b17b4e;
+  background: #fffaed;
+}
+.table-guide section {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe space-evenly;
+  overflow-y: auto;
+  max-height: min(62dvh, 570px);
+  padding-left: 14px;
+  border-left: 1px solid #d0a270;
+  font-size: clamp(14px, 2.2dvh, 18px);
+}
+.table-guide section article { flex: 1; gap: 14px; padding: 7px 0; }
+.table-guide section p { line-height: 1.5; }
+.table-guide section .guide-sprite { width: clamp(50px, 10dvh, 78px); }
+.table-guide details { padding: 0; }
+.table-guide summary { line-height: 44px; min-height: 44px; font-weight: bold; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .modal.clay:has(.table-guide) h3 { position: absolute; clip-path: inset(50%); }
+  .modal.clay .table-guide { height: min(75dvh, 380px); gap: 8px; }
+  .table-guide section { max-height: none; padding-left: 8px; }
+  .table-guide section article { padding: 4px 0; gap: 8px; }
+  .table-guide section p { margin: 1px 0; line-height: 1.35; }
+}
+@media (max-width: 540px) and (orientation: portrait) {
+  .modal.clay .table-guide { grid-template-columns: 1fr; }
+  .table-guide nav { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .table-guide section { border-left: 0; padding: 0; max-height: 48dvh; }
+}

@@ -11,6 +11,8 @@ import { InsertionPreview } from '../table/InsertionPreview';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 import { Avatar, Banner, Button, Modal, Pill, spriteStyle } from '../design/ui';
+import { SettingSwitch } from '../design/SettingSwitch';
+import '../table/gameMenu.css';
 import { TableGuide } from '../table/TableGuide';
 import { TransferLog, useTransferLog } from '../table/TransferLog';
 import { spriteIndexOf } from '../table/canvas/atlas';
@@ -923,94 +925,56 @@ export function TableScreen({
       {overlay === 'menu' ? (
         <Modal title="游戏菜单" onClose={() => setOverlay('none')}>
           <div className="bc-menu ambience">
-            <div className="ambience-fx">
-              <button onClick={() => visualSettings.update({ flash: !settings.flash })}>闪光 {settings.flash ? '开' : '关'}</button>
-              <button onClick={() => visualSettings.update({ lowFx: !settings.lowFx })}>特效 {settings.lowFx ? '精简' : '完整'}</button>
-            </div>
-            <div className="ambience-themes">
-              {tableThemes.map(theme => (
-                <button key={theme.id} aria-pressed={(settings.theme ?? 0) === theme.id}
-                  style={{ background: `radial-gradient(ellipse 115% 65% at 50% 100%, ${theme.felt} 98%, ${theme.accent} 99%, transparent 100%), linear-gradient(${theme.skyGradient.join(',')})` }}
-                  onClick={() => visualSettings.update({ theme: theme.id })}>
-                  <span className="bc-avatar" style={spriteStyle(theme.avatarIndex)} />
-                  <strong>{theme.title}</strong>
-                  <small>{theme.track}</small>
-                </button>
-              ))}
+            <div className="ambience-themes" role="group" aria-label="牌桌主题">
+              {tableThemes.map(theme => {
+                const selected = (settings.theme ?? 0) === theme.id;
+                return (
+                  <button key={theme.id} aria-pressed={selected} onClick={() => visualSettings.update({ theme: theme.id })}>
+                    <span className="bc-avatar" style={spriteStyle(theme.avatarIndex)} />
+                    <strong>{theme.title}</strong>
+                    <small>{selected ? '已选' : theme.track}</small>
+                  </button>
+                );
+              })}
             </div>
             <div className="ambience-audio">
-              <button aria-pressed={!!settings.music} onClick={() => visualSettings.update({ music: !settings.music })}>
-                背景音乐：{settings.music ? '开' : '关'}
-              </button>
-              <div className="ambience-level" role="group" aria-label="音乐音量">
-                {Array.from({ length: 11 }, (_, i) => (
-                  <button key={i} aria-label={`音乐音量 ${i * 10}%`} aria-pressed={i === volume}
-                    className={i > 0 && i <= volume ? 'lit' : ''}
-                    onClick={() => visualSettings.update({ musicVolume: i })}>{i === 0 ? '×' : ''}</button>
-                ))}
-                <output>{volume * 10}%</output>
-              </div>
-              <button aria-pressed={!settings.effectsMuted} onClick={() => visualSettings.update({ effectsMuted: !settings.effectsMuted })}>
-                音效 {settings.effectsMuted ? '关' : '开'}
-              </button>
+              <SettingSwitch label="背景音乐" checked={!!settings.music} onChange={music => visualSettings.update({ music })} />
+              <label className="ambience-level">
+                <input type="range" aria-label="音乐音量" min={0} max={10} step={1} value={volume}
+                  aria-valuetext={`${volume * 10}%`} disabled={!settings.music || settings.muted}
+                  onChange={e => visualSettings.update({ musicVolume: e.target.valueAsNumber })} />
+                <output>{settings.muted ? '静音' : settings.music ? `${volume * 10}%` : '关闭'}</output>
+              </label>
+              <SettingSwitch label="音效" checked={!settings.effectsMuted}
+                onChange={enabled => visualSettings.update({ effectsMuted: !enabled })} />
             </div>
-            <small>{settings.muted ? '全部静音已开启' : '每张牌桌都有自己的配乐'}</small>
-            <button className="ambience-done" onClick={() => setOverlay('none')}>完成</button>
+            <div className="ambience-prefs">
+              <SettingSwitch label="减少动态效果" checked={settings.lowFx} onChange={lowFx => visualSettings.update({ lowFx })} />
+              <SettingSwitch label="闪光效果" checked={settings.flash} onChange={flash => visualSettings.update({ flash })} />
+              <SettingSwitch label="全部静音" checked={!!settings.muted} onChange={muted => visualSettings.update({ muted })} />
+            </div>
             <div className="ambience-tools">
-            <button aria-pressed={!!settings.muted} onClick={() => visualSettings.update({ muted: !settings.muted })}>
-              全部静音：{settings.muted ? '开' : '关'}
-            </button>
-            <button type="button" className="bc-menu__item" onClick={() => setOverlay('log')}>
-              出牌记录
-            </button>
-            <button type="button" className="bc-menu__item" onClick={() => setOverlay('rules')}>
-              游戏规则
-            </button>
-            <button type="button" className="bc-menu__item" onClick={() => setOverlay('info')}>
-              房间信息
-            </button>
-            {meta?.onCopyInvite && meta.inviteAllowed ? (
-              <button
-                type="button"
-                className="bc-menu__item"
-                disabled={busy}
-                onClick={() => {
+              <button onClick={() => setOverlay('log')}>出牌记录</button>
+              <button onClick={() => setOverlay('rules')}>游戏规则</button>
+              <button onClick={() => setOverlay('info')}>房间信息</button>
+              <button onClick={() => setOverlay('tracker')}>谁拿了谁的牌 · {records.length}</button>
+            </div>
+            <div className="ambience-actions">
+              {meta?.onLeave && (
+                <Button variant="danger" disabled={busy} onClick={() => setOverlay('leaveConfirm')}>
+                  {meta.leaveLabel ?? '离开房间'}
+                </Button>
+              )}
+              {meta?.onCopyInvite && meta.inviteAllowed && (
+                <Button disabled={busy} onClick={() => {
                   meta.onCopyInvite?.();
                   setOverlay('none');
-                }}
-              >
-                复制邀请链接
-              </button>
-            ) : null}
-            <button className="bc-menu__item" onClick={() => setOverlay('tracker')}>谁拿了谁的牌 · {records.length}</button>
-            {import.meta.env.DEV && <button className="bc-menu__item" onClick={() => setOverlay('gallery')}>特效图鉴</button>}
-            {meta?.onRequestDissolve ? (
-              <>
-                <p className="bc-menu__group-title">房间操作</p>
-                <button
-                  type="button"
-                  className="bc-menu__item"
-                  disabled={Boolean(vote) || busy}
-                  onClick={() => setOverlay('dissolveConfirm')}
-                >
-                  申请解散房间
-                  <small>{vote ? '已有投票进行中' : '所有人都同意才会解散'}</small>
-                </button>
-              </>
-            ) : null}
-            {meta?.onLeave ? (
-              <>
-                <p className="bc-menu__group-title">退出</p>
-                <button
-                  type="button"
-                  className="bc-menu__item bc-menu__item--danger"
-                  disabled={busy}
-                  onClick={() => setOverlay('leaveConfirm')}
-                >
-                  {meta.leaveLabel ?? '离开房间'}
-                </button>
-              </>
-            ) : null}
+                }}>复制邀请链接</Button>
+              )}
+              {meta?.onRequestDissolve && (
+                <Button disabled={Boolean(vote) || busy} onClick={() => setOverlay('dissolveConfirm')}>申请解散房间</Button>
+              )}
+              <Button variant="primary" onClick={() => setOverlay('none')}>完成</Button>
             </div>
           </div>
         </Modal>

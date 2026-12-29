@@ -3018,44 +3018,6 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .table-page .bc-pending { left: 79%; bottom: 35%; width: 20%; }
 }
 
-/* 牌桌与音乐面板 */
-.bc-backdrop:has(.ambience) { backdrop-filter: none; background: #05051bbc; }
-.modal:has(.ambience) {
-  position: relative; width: min(1160px, 100%); padding: 24px clamp(18px, 3vw, 44px);
-  text-align: center; border-radius: 34px;
-}
-.modal:has(.ambience) h3 { font-size: clamp(20px, 3vw, 28px); margin-bottom: 20px; }
-.ambience { gap: 16px; font-weight: 700; }
-.ambience button {
-  padding: 8px 14px; border-radius: 14px; border: 1px solid #8fdac3; background: #18534f;
-  color: #fff9e9; font-weight: 700; cursor: pointer; min-height: 36px;
-}
-.ambience button:hover { border-color: #ffd86b; filter: brightness(1.12); }
-.ambience-fx { position: absolute; top: 5px; right: 28px; display: grid; gap: 3px; }
-.ambience-fx button { padding: 2px 20px; min-height: 30px; font-size: 14px; }
-.ambience-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.ambience-themes button { display: grid; justify-items: center; gap: 5px; padding: 12px 0; border: 2px solid transparent; }
-.ambience-themes .bc-avatar { width: 68px; height: 68px; border-radius: 50%; border: 2px solid #ffda76; }
-.ambience-themes strong { font-size: clamp(16px, 2vw, 22px); }
-.ambience-themes button[aria-pressed=true] { border-color: #ffd86b; color: #ffd86b; box-shadow: inset 0 0 0 2px #ffd86b; }
-.ambience-audio, .ambience-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
-.ambience-level { display: flex; align-items: center; gap: 4px; justify-content: center; flex: 1; }
-.ambience-level button { padding: 0; width: clamp(16px, 2.4vw, 24px); min-height: 28px; border: none; border-radius: 6px; background: #365570; }
-.ambience-level button:first-child { background: transparent; }
-.ambience-level button.lit { background: linear-gradient(#fff39a, #ffbd43); }
-.ambience-level output { min-width: 52px; }
-.ambience .ambience-done { width: 210px; justify-self: center; background: linear-gradient(#ffed94,#ffc54f); color: #182747; font-size: 20px; border-color: #ffda76; }
-.ambience-tools { border-top: 1px solid #395470; padding-top: 12px; }
-.ambience-tools button { font-size: 14px; padding: 5px 10px; background: #19334a; border-color: #45627a; }
-.ambience-tools small, .ambience-tools p { display: none; }
-@media (max-width: 680px) {
-  .ambience-fx { position: static; display: flex; justify-content: center; }
-  .ambience-themes { grid-template-columns: repeat(2, 1fr); }
-  .ambience-level { order: 3; flex-basis: 100%; }
-  .ambience-level button { width: min(5vw, 26px); min-height: 36px; }
-  .ambience { gap: 10px; }
-}
-
 .modal:has(.bomb-placement) { width: min(100%,1060px); background: #040f20; padding: 12px; }
 .modal:has(.bomb-placement) h3 { position: absolute; clip-path: inset(50%); }
 .bomb-placement { display: grid; grid-template-columns: 46fr 54fr; align-items: center; }

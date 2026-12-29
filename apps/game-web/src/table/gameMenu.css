@@ -1,0 +1,82 @@
+.bc-backdrop .modal.clay:has(.ambience) {
+  width: min(820px, 96%);
+  padding: clamp(10px, 2.5dvh, 24px);
+  border-radius: 24px;
+}
+.modal.clay:has(.ambience) h3 { text-align: center; margin: 0 0 12px; }
+.bc-menu.ambience {
+  font-size: clamp(14px, 2dvh, 18px);
+  gap: clamp(8px, 1.8dvh, 18px);
+}
+.ambience > div { display: grid; align-items: center; gap: 8px; }
+.ambience .ambience-themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ambience-themes button {
+  display: grid;
+  justify-items: center;
+  padding: 10px 0;
+  gap: 4px;
+  background: linear-gradient(#fff9e9, #efd2a8);
+  color: var(--clay-cocoa);
+  border: 2px solid #c89160;
+  border-radius: 16px;
+  box-shadow: 0 3px #ad6c37;
+  font-size: inherit;
+  cursor: pointer;
+}
+.ambience-themes .bc-avatar { width: 60px; height: 60px; border: 2px solid #fff8df; border-radius: 50%; }
+.ambience-themes small { font-size: 12px; }
+.ambience-themes button[aria-pressed=true] {
+  background: linear-gradient(#ffe898,#ffc157);
+  border-color: #904110;
+  box-shadow: inset 0 0 0 2px #fff1b9, 0 3px #a2501b;
+}
+.ambience-themes button[aria-pressed=true] small {
+  background: #754118;
+  color: #fff9d2;
+  padding-inline: 8px;
+  border-radius: 18px;
+}
+.ambience .ambience-audio { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4%; }
+.ambience-level { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ambience-level input { min-width: 0; width: 100%; margin: 0; height: 44px; accent-color: #9d501b; cursor: pointer; }
+.ambience-level input:disabled { cursor: default; }
+.ambience-level output { min-width: 42px; text-align: right; }
+.ambience-prefs { grid-template-columns: auto auto auto; justify-content: space-between; border-top: 1px solid #d6a15e; }
+.ambience-tools { grid-template-columns: 1fr 1fr 1fr 1.5fr; }
+.ambience-tools button {
+  min-height: 44px;
+  border: 1px solid #d3a771;
+  border-radius: 12px;
+  color: var(--clay-cocoa);
+  background: #fff7de;
+  font-weight: 800;
+  padding: 0 3px;
+  font-size: inherit;
+  cursor: pointer;
+}
+.ambience .ambience-actions { display: flex; gap: 12px; padding-top: 6px; }
+.ambience-actions .btn { min-height: 48px; padding-inline: 12px; font-size: inherit; }
+.ambience-actions .btn.btn--danger { margin-right: auto; background: #ffddd3; color: #982211; border-color: #a53920; }
+.ambience-actions .btn.btn--primary { width: 30%; margin-left: auto; font-size: 18px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .bc-backdrop .modal.clay:has(.ambience) { padding: 8px 12px 12px; }
+  .modal.clay:has(.ambience) h3 { position: absolute; clip-path: inset(50%); }
+  .bc-menu.ambience { gap: 4px; }
+  .ambience-themes button {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 5px 3px;
+    gap: 1px;
+    line-height: 1.2;
+    min-height: 52px;
+  }
+  .ambience-themes .bc-avatar { grid-row: span 2; width: clamp(30px, 7dvh, 44px); height: auto; aspect-ratio: 1; }
+  .ambience .ambience-actions { padding-top: 3px; }
+}
+@media (max-width: 550px) {
+  .ambience .ambience-themes, .ambience .ambience-tools { grid-template-columns: repeat(2,1fr); }
+  .ambience .ambience-audio, .ambience .ambience-prefs { grid-template-columns: 1fr 1fr; }
+  .ambience-level { grid-column: 1/-1; grid-row: 2; }
+  .ambience-prefs button:first-child { grid-column: span 2; }
+  .ambience .ambience-actions { flex-wrap: wrap; }
+}

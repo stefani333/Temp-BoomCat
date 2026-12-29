@@ -344,7 +344,7 @@ try {
     await host.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await host.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await sleep(500);
-    if (!await host.evaluate("document.body.innerText.includes('背景音乐：开')")) throw new Error('触摸未开启音乐');
+    if (!await host.evaluate("document.querySelector('[role=switch][aria-label=背景音乐]')?.getAttribute('aria-checked') === 'true'")) throw new Error('触摸未开启音乐');
     await host.waitFor(() => host.evaluate('window.__music?.paused === false'), 5000, '首次触摸播放');
     await host.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))");
     if (!await host.evaluate('window.__music.paused')) throw new Error('隐藏后仍播放');

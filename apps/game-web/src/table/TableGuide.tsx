@@ -7,8 +7,8 @@ const chapters = [
   [
     '回合与生存',
     [
-      [4, '轮到你时', '可以先出任意张合法的牌，也可以不出。', '抽一张牌结束当前回合。活到最后就赢了。'],
-      [3, '抽到猫咪炸弹', '有拆除牌就能解除危险，再秘密放回炸弹。', '没有拆除牌，或主动放弃拆除，都会出局。'],
+      [4, '轮到你时', '可以连续出牌，也可以直接抽牌。', '抽牌结束回合，30 秒超时自动抽牌。'],
+      [3, '抽到炸弹猫', '有拆除牌就能解除危险，再秘密放回炸弹。', '没有拆除或放弃拆除都会出局。'],
       [2, '放回位置', '第 1 张就是牌堆顶，下一次抽牌就会抽到。', '选第 3 张，前面就有两张牌。'],
     ],
   ],
@@ -16,7 +16,7 @@ const chapters = [
     '行动与反制',
     [
       [13, '跳过  /  攻击', '跳过可以免抽一次。攻击会结束你的行动，', '让下家连续进行两个回合。'],
-      [1, '预见未来  /  洗混', '预见未来可以查看牌堆顶的三张牌。', '洗混会打乱牌堆，炸弹也会换位置。'],
+      [1, '预见未来  /  洗混', '预见未来可以查看牌堆顶的三张牌。', '洗混会重新洗乱抽牌堆。'],
       [
         15,
         '休想  /  恩惠',
@@ -59,6 +59,9 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
           <button aria-pressed={chapter === 3} onClick={() => setChapter(3)}>
             完整规则
           </button>
+          <button className="guide-back" onClick={close}>
+            <span aria-hidden="true">←</span> 返回
+          </button>
         </nav>
         <section key={chapter}>
           {chapter === 3 ? (
@@ -74,6 +77,7 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
                 </details>
               ))}
               <small>{RULE_SOURCE}</small>
+              {import.meta.env.DEV && <button onClick={gallery}>特效图鉴</button>}
             </>
           ) : (
             chapters[chapter]?.[1].map(([id, title, a, b]) => (
@@ -88,12 +92,6 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
             ))
           )}
         </section>
-        <footer>
-          {import.meta.env.DEV && <button onClick={gallery}>特效图鉴</button>}
-          <button className="done" onClick={close}>
-            返回
-          </button>
-        </footer>
       </div>
     </Modal>
   );
