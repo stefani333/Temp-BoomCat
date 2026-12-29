@@ -74,6 +74,16 @@ function newServerEvents(prev: GameView, next: GameView): GameView['events'] {
   return next.events.filter(event => event.seq > lastSeq).sort((a, b) => a.seq - b.seq);
 }
 
+export function openingDeal(players: readonly { handCount: number }[]) {
+  const count = players.reduce((sum, player) => sum + player.handCount, 0);
+  const duration = 320 + 70 * (count - 1);
+  // 每轮首张飞向自己，短音的落牌声在起音约 100ms 后抵达。
+  const cues = Array.from({ length: Math.ceil(count / players.length) }, (_, round) => ({
+    at: (220 + round * players.length * 70) / duration, sfx: 'deal' as const,
+  }));
+  return { count, duration, cues };
+}
+
 export function planAnimations(prev: GameView | null, next: GameView): AnimationPlan {
   if (!prev || prev.gameId !== next.gameId || prev.roomId !== next.roomId || prev.myPlayerId !== next.myPlayerId) {
     return { mode: 'initial', fromVersion: null, toVersion: next.stateVersion, events: [] };
@@ -132,8 +142,7 @@ export function deriveAnimations(prev: GameView, next: GameView): AnimMeta[] {
     push({
       type: 'deal',
       effect: 'deal',
-      duration: DUR.play,
-      cues: cuesFor('deal'),
+      ...openingDeal(next.players),
       params: { mine: true },
     });
   }

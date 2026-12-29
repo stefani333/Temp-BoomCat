@@ -67,7 +67,7 @@ describe('音频调度器', () => {
     harness.advance(0);
     harness.advance(400);
     expect(sources).toEqual([
-      expect.stringMatching(/clay\/draw-soft\.wav$/),
+      expect.stringMatching(/clay\/deal-soft\.wav$/),
       expect.stringMatching(/clay\/draw-soft\.wav$/),
       expect.stringMatching(/sfx\/attack\.mp3$/),
       expect.stringMatching(/sfx\/tap\.mp3$/),

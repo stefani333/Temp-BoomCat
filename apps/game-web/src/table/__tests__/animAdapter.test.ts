@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AnimationQueue } from '../../visual/anim/lifecycle';
 import { buildScene } from '../canvas/scene';
 import { resultRanks } from '../settlement';
-import { planAnimations } from '../animAdapter';
+import { openingDeal, planAnimations } from '../animAdapter';
 
 const HOST = 'player-a';
 const IDS = [HOST, 'player-b', 'player-c', 'player-d', 'player-e'] as const;
@@ -404,4 +404,15 @@ it.each([1, 2])('两人终局跨 %i 个版本时，胜方先看对手淘汰再�
   expect(events.map(e => [e.type, e.sourcePlayerId])).toEqual([['eliminate', IDS[1]], ['win', HOST]]);
   expect(planAnimations(next, next).events).toEqual([]);
   expect(planAnimations(null, next).events).toEqual([]);
+});
+
+it('两至五人开局都按自己的五张牌播放五次短音', () => {
+  for (const seats of [2, 3, 4, 5]) {
+    const { duration, cues } = openingDeal(Array(seats).fill({ handCount: 5 }));
+    expect(cues).toHaveLength(5);
+    cues.forEach((cue, i) => {
+      expect(cue.sfx).toBe('deal');
+      expect(cue.at * duration + 100).toBeCloseTo(320 + i * seats * 70);
+    });
+  }
 });
