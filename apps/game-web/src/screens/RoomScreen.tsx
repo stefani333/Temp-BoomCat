@@ -1,3 +1,4 @@
+import { validateNickname } from '@bombcat/room-core';
 import { useState } from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { Button, Field, Modal, Segmented } from '../design/ui';
@@ -177,16 +178,16 @@ export function RoomScreen({ view, onConfigure, onStart, onBack, hasSavedGame }:
           <form className="lobby-editor" onSubmit={event => {
             event.preventDefault();
             const nickname = draft.trim();
-            if (!nickname) return;
+            if (validateNickname(nickname)) return;
             const replacement = soloBots(5, nickname).find(bot => !bots.includes(bot));
             update({ ...seats, name: nickname, bots: bots.map(bot => bot === nickname ? replacement ?? bot : bot) });
             setDraft(null);
           }}>
-            <Field label="昵称" hint="最多 12 个字符，仅在本局展示">
-              <input value={draft} maxLength={12} onChange={event => setDraft(event.target.value)} />
+            <Field label="昵称" hint="2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1">
+              <input value={draft} maxLength={16} onChange={event => setDraft(event.target.value)} />
             </Field>
             <Button onClick={() => setDraft(null)}>取消</Button>
-            <Button type="submit" variant="primary" disabled={!draft.trim()}>确认</Button>
+            <Button type="submit" variant="primary" disabled={!!validateNickname(draft.trim())}>确认</Button>
           </form>
         </Modal>
       )}

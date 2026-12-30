@@ -16,9 +16,10 @@
   },
   "dependencies": {
     "@bombcat/game-core": "workspace:*",
-    "socket.io-client": "^4.8.4",
+    "@bombcat/room-core": "workspace:*",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",

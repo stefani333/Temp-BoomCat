@@ -1,3 +1,4 @@
+import { validateNickname } from '@bombcat/room-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { io, type Socket } from 'socket.io-client';
@@ -440,8 +441,8 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
   const confirmInviteJoin = useCallback(async () => {
     if (!invitePrompt) return;
     const trimmed = nickname.trim();
-    if (Array.from(trimmed).length > 24) {
-      setJoinError('昵称长度必须为 1 至 24 个字符');
+    if (trimmed && validateNickname(trimmed)) {
+      setJoinError(validateNickname(trimmed)!.detail!);
       return;
     }
     setJoinError('');
@@ -721,7 +722,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
                   }
                 }}
                 value={nickname}
-                maxLength={24}
+                maxLength={16}
                 placeholder="留空则自动生成"
                 onChange={event => {
                   setNickname(event.target.value);
@@ -729,7 +730,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
                   if (joinError) setJoinError('');
                 }}
               />
-              <span className="hint">1 至 24 个字符；留空则自动生成。</span>
+              <span className="hint">2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1，留空自动生成。</span>
             </label>
             {joinError ? (
               <Banner tone="error" role="alert">

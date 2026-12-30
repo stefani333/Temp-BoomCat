@@ -3,7 +3,6 @@ import {
   cloneRoomState,
   findPlayer,
   isFiniteTime,
-  isNicknameLengthValid,
   isNonEmptyString,
   isRoomCodeValid,
   pickFreeSeat,
@@ -74,8 +73,11 @@ export function validateNickname(
   if (!isNonEmptyString(nickname)) {
     return { code: 'INVALID_NICKNAME', detail: '昵称不能为空' };
   }
-  if (!isNicknameLengthValid(nickname)) {
-    return { code: 'INVALID_NICKNAME', detail: '昵称长度必须为 1 至 24 个字符' };
+  const length = Array.from(nickname).reduce(
+    (sum, char) => sum + (/\p{Script=Han}/u.test(char) ? 2 : 1), 0,
+  );
+  if (!/^[\p{Script=Han}A-Za-z0-9_]+$/u.test(nickname) || length < 4 || length > 16) {
+    return { code: 'INVALID_NICKNAME', detail: '昵称需为2–8个汉字或4–16个英文、数字，可含下划线；混合时汉字计2，其余计1，总长度4–16' };
   }
   if (filter && !filter.isAllowed(nickname)) {
     return { code: 'NICKNAME_REJECTED', detail: '昵称未通过敏感词校验' };

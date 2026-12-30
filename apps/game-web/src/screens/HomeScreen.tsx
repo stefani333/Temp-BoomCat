@@ -1,3 +1,4 @@
+import { validateNickname } from '@bombcat/room-core';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CARD_SPRITE_INDEX } from '../table/canvas/atlas';
 import {
@@ -184,7 +185,7 @@ export function HomeScreen({
             event.preventDefault();
             if (dialog === 'join') {
               if (validCode) onJoinCode(code);
-            } else if (draft.trim()) {
+            } else if (!validateNickname(draft.trim())) {
               setName(draft.trim());
               try { saveNickname(draft); } catch { /* 禁用本地存储时仍可在本页使用昵称。 */ }
               close();
@@ -193,13 +194,13 @@ export function HomeScreen({
             {dialog === 'join' ? (
               <RoomCodeInput value={code} onChange={setCode} />
             ) : (
-              <Field label="昵称" hint="最多 12 个字符">
-                <input value={draft} maxLength={12} placeholder="请输入昵称"
+              <Field label="昵称" hint="2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1">
+                <input value={draft} maxLength={16} placeholder="请输入昵称"
                   onChange={event => setDraft(event.target.value)} />
               </Field>
             )}
             <Button variant="muted" onClick={close}>取消</Button>
-            <Button type="submit" variant="primary" disabled={dialog === 'join' ? !validCode : !draft.trim()}>
+            <Button type="submit" variant="primary" disabled={dialog === 'join' ? !validCode : !!validateNickname(draft.trim())}>
               {dialog === 'join' ? '加入房间' : '确认'}
             </Button>
           </form>

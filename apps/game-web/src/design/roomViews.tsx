@@ -1,3 +1,4 @@
+import { validateNickname } from '@bombcat/room-core';
 /*
  * G-05 联机大厅与 G-06 等待房间的展示层。
  * 只负责渲染与交互回调，所有房间状态来自服务端 RoomView，不做本地乐观修改。
@@ -229,15 +230,17 @@ export function LobbyView({
             className="lobby-editor"
             onSubmit={event => {
               event.preventDefault();
-              onNickname(draftNickname.trim().slice(0, 24));
+              if (draftNickname.trim() && validateNickname(draftNickname.trim())) return;
+              onNickname(draftNickname.trim());
               setNickOpen(false);
             }}
           >
-            <Field label="昵称" hint="仅本局展示，进房后不能改名；最多 24 个字">
+            <Field label="昵称" hint="2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1">
               <input
                 autoFocus
                 value={draftNickname}
-                maxLength={24}
+                aria-invalid={!!draftNickname.trim() && !!validateNickname(draftNickname.trim())}
+                maxLength={16}
                 placeholder="留空则自动生成"
                 onChange={event => setDraftNickname(event.target.value)}
               />
@@ -245,7 +248,7 @@ export function LobbyView({
             <Button variant="muted" onClick={() => setNickOpen(false)}>
               取消
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={!!draftNickname.trim() && !!validateNickname(draftNickname.trim())}>
               确认
             </Button>
           </form>

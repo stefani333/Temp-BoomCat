@@ -59,6 +59,9 @@ importers:
       '@bombcat/game-core':
         specifier: workspace:*
         version: link:../../packages/game-core
+      '@bombcat/room-core':
+        specifier: workspace:*
+        version: link:../../packages/room-core
       react:
         specifier: ^19.2.0
         version: 19.3.1

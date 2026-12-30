@@ -54,7 +54,7 @@ export function loadNickname(): string {
 }
 
 export function saveNickname(name: string): void {
-  localStorage.setItem(NICKNAME_KEY, name.trim().slice(0, 24));
+  localStorage.setItem(NICKNAME_KEY, name.trim());
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {

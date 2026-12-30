@@ -91,9 +91,15 @@ describe('创建房间', () => {
   });
 
   it('昵称长度边界与敏感词过滤接口生效', () => {
+    for (const hostNickname of ['猫咪', '猫' .repeat(8), 'abcd', 'a'.repeat(16), '猫_ab', '猫'.repeat(7) + 'a_']) {
+      expect(createRoom(baseInput({ hostNickname })).ok).toBe(true);
+    }
+    for (const hostNickname of ['猫', 'abc', '猫'.repeat(9), 'a'.repeat(17), '猫'.repeat(8) + 'a', '猫 咪', '猫咪!', '猫咪😀']) {
+      expectFail(createRoom(baseInput({ hostNickname })), 'INVALID_NICKNAME');
+    }
     expectFail(createRoom(baseInput({ hostNickname: '' })), 'INVALID_NICKNAME');
     expectFail(createRoom(baseInput({ hostNickname: 'x'.repeat(25) })), 'INVALID_NICKNAME');
-    expect(createRoom(baseInput({ hostNickname: 'x'.repeat(24) })).ok).toBe(true);
+    expect(createRoom(baseInput({ hostNickname: 'x'.repeat(16) })).ok).toBe(true);
     expectFail(
       createRoom(baseInput({ nicknameFilter: { isAllowed: () => false } })),
       'NICKNAME_REJECTED',

@@ -155,7 +155,7 @@ describe('昵称与房主移除', () => {
     });
     expect(tooLong.ok).toBe(false);
     expect(tooLong.code).toBe('INVALID_NICKNAME');
-    expect(tooLong.message).toContain('1 至 24');
+    expect(tooLong.message).toContain('总长度4–16');
 
     const autoNamed = await (await client()).emit('room.join', { roomCode });
     expect(autoNamed.ok).toBe(true);

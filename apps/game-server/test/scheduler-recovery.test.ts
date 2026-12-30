@@ -208,9 +208,9 @@ describe('普通回合计时', () => {
     const host = await env.identity.createGuest('甲');
     const guest = await env.identity.createGuest('乙');
     const { room } = await env.rooms.create({
-      guestId: host.guestId, nickname: '甲', targetPlayerCount: 2, connectionId: 'a',
+      guestId: host.guestId, nickname: '玩家甲', targetPlayerCount: 2, connectionId: 'a',
     });
-    await env.rooms.join({ guestId: guest.guestId, nickname: '乙', roomCode: room.roomCode, connectionId: 'b' });
+    await env.rooms.join({ guestId: guest.guestId, nickname: '玩家乙', roomCode: room.roomCode, connectionId: 'b' });
     const id = room.roomId;
     await env.rooms.setReady(host.guestId, id, true);
     await env.rooms.setReady(guest.guestId, id, true);

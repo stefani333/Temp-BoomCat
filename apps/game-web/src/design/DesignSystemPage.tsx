@@ -253,8 +253,8 @@ export function DesignSystemPage({ onBack }: { onBack: () => void }) {
           <h2>输入框与分段控件</h2>
           <div className="bc-ds__grid">
             <div>
-              <Field label="昵称" hint="1 至 24 个字符，仅本局展示">
-                <input value={name} maxLength={24} onChange={event => setName(event.target.value)} />
+              <Field label="昵称" hint="2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1">
+                <input value={name} maxLength={16} onChange={event => setName(event.target.value)} />
               </Field>
               <Field label="错误示例" error="房间不存在或已关闭">
                 <input value="ABC23" readOnly />
