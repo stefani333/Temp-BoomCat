@@ -259,6 +259,21 @@ async function compareResults(round) {
     // “我”徽标随视角变化，只比较名次和姓名文本，并单独核对个人座位。
     const names = await client.evaluate(`[...document.querySelectorAll('.bc-results .seat__name')].map(el =>
       [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(''))`);
+    if (landscape) {
+      for (const label of ['关键回合', '对局回顾', '玩家结果']) {
+        if (!await client.clickExact(label)) throw new Error('缺少结算详情入口：' + label);
+        await client.waitFor(() => client.evaluate(`(() => {
+          const current = document.querySelector('.bc-result-page [data-selected=true]');
+          const buttons = [...document.querySelectorAll('.result-actions button')];
+          return document.documentElement.scrollHeight <= innerHeight && current?.clientHeight > 0 &&
+            current.querySelector('h3')?.textContent === ${JSON.stringify(label)} &&
+            buttons.length === 4 && buttons.every(button => {
+              const r = button.getBoundingClientRect();
+              return r.height >= 48 && r.bottom <= innerHeight - 34 && r.left >= 48 && r.right <= innerWidth - 48;
+            });
+        })()`), 3000, `横屏结算内容和操作按钮可见：${label}`);
+      }
+    }
     const mine = await client.text('.bc-results .seat:has(.bc-pill--me) .seat__index');
     const winnerName = await client.text('.result-hero h1');
     if (mine !== '座位 ' + summary.seats.find(p => p[0] === viewer)?.[1] ||

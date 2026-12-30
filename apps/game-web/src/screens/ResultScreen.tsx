@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import type { GameView } from '@bombcat/game-core';
 import { resultRanks } from '../table/settlement';
-import { Avatar, Button, Pill } from '../design/ui';
+import { Avatar, Button, Pill, Segmented } from '../design/ui';
+
+const panels = ['玩家结果', '关键回合', '对局回顾'].map((label, value) => ({ label, value }));
 
 interface ResultScreenProps {
   view: GameView;
@@ -30,6 +33,7 @@ export function ResultScreen({
   onLobby,
   onHome,
 }: ResultScreenProps) {
+  const [panel, setPanel] = useState(0);
   const winner = view.players.find(p => p.id === view.winnerPlayerId);
   const ranks = multiplayer && !abandoned ? resultRanks(view) : new Map<string, number>();
   const unranked = view.players.length + 1;
@@ -50,7 +54,8 @@ export function ResultScreen({
         <Pill>第 {view.turnNumber} 回合</Pill>
       </header>
 
-      <section className="panel result-hero" role="status" aria-label="对局结算">
+      <section className="panel result-hero" role="status" aria-label="对局结算"
+        data-compact={disqualified || (winner?.name.length ?? 0) > 12}>
         {winner && !abandoned && <Avatar name={winner.name} seat={winner.seat} size="lg" />}
         <p className="result-hero__label">{abandoned ? '对局结果' : '获胜者'}</p>
         <h1>{abandoned ? '对局已中止' : winner?.name ?? '胜者信息暂不可用'}</h1>
@@ -62,7 +67,8 @@ export function ResultScreen({
         </p>
       </section>
 
-      <section className="panel">
+      <Segmented ariaLabel="结算详情" options={panels} value={panel} onChange={setPanel} />
+      <section className="panel" data-selected={panel === 0}>
         <h3>玩家结果</h3>
         {multiplayer && !abandoned && ranks.size < players.length && (
           <p className="hint">有些玩家的名次还没确定。</p>
@@ -80,7 +86,7 @@ export function ResultScreen({
                 {ranks.has(player.id) ? '第 ' + ranks.get(player.id) + ' 名 · ' : ''}{player.name}
                 {player.id === view.winnerPlayerId && !abandoned ? <Pill tone="host">获胜</Pill> : null}
                 {player.isBot ? <Pill tone="wait">电脑</Pill> : null}
-                {player.id === view.myPlayerId ? <Pill tone="me">我</Pill> : null}
+                {player.id === view.myPlayerId && (multiplayer || player.name !== '我') ? <Pill tone="me">我</Pill> : null}
               </span>
               <span className={player.alive ? 'seat__ready' : 'seat__wait'}>
                 {player.alive ? '存活' : '已淘汰'}
@@ -90,7 +96,7 @@ export function ResultScreen({
         </ul>
       </section>
 
-      <section className="panel">
+      <section className="panel" data-selected={panel === 1}>
         <h3>关键回合</h3>
         <ul className="key-events">
           {keyEvents.map(event => (
@@ -100,7 +106,7 @@ export function ResultScreen({
         </ul>
       </section>
 
-      <section className="panel panel--muted">
+      <section className="panel panel--muted" data-selected={panel === 2}>
         <h3>对局回顾</h3>
         <div className="event-log event-log--full">
           {view.events.filter(event => event.kind !== 'room' && event.kind !== 'game').map(event => (
