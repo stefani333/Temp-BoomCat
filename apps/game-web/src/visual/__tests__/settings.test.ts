@@ -21,28 +21,34 @@ describe('视觉本地设置', () => {
     }
   });
 
+  it('主动关闭音乐后刷新仍保留关闭偏好', () => {
+    const store = createVisualSettingsStore();
+    store.update({ music: false });
+    expect(loadVisualSettings().music).toBe(false);
+  });
+
   it('默认值：lowFx 关闭，flash 开启', () => {
-    expect(DEFAULT_VISUAL_SETTINGS).toEqual({ lowFx: false, flash: true });
-    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
+    expect(DEFAULT_VISUAL_SETTINGS).toEqual({ lowFx: false, flash: true , music: true});
+    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true , music: true});
   });
 
   it('保存后可以读回，只写本地键，不触碰单机存档键', () => {
     const saved = saveVisualSettings({ lowFx: true, flash: false });
     expect(saved).toBe(true);
-    expect(localStorage.getItem(VISUAL_SETTINGS_KEY)).toBe('{"lowFx":true,"flash":false}');
-    expect(loadVisualSettings()).toEqual({ lowFx: true, flash: false });
+    expect(localStorage.getItem(VISUAL_SETTINGS_KEY)).toBe('{"lowFx":true,"flash":false,"music":true}');
+    expect(loadVisualSettings()).toEqual({ lowFx: true, flash: false , music: true});
     expect(localStorage.getItem('bombcat:game-snapshot:v1')).toBeNull();
   });
 
   it('缺失、损坏、类型错误的设置回退默认值，不抛错', () => {
     localStorage.setItem(VISUAL_SETTINGS_KEY, '{不是 JSON');
-    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
+    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true , music: true});
     localStorage.setItem(VISUAL_SETTINGS_KEY, '{"lowFx":"yes","flash":0}');
-    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
+    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true , music: true});
     localStorage.setItem(VISUAL_SETTINGS_KEY, 'null');
-    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
-    expect(normalizeVisualSettings(undefined)).toEqual({ lowFx: false, flash: true });
-    expect(normalizeVisualSettings({ flash: false })).toEqual({ lowFx: false, flash: false });
+    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true , music: true});
+    expect(normalizeVisualSettings(undefined)).toEqual({ lowFx: false, flash: true , music: true});
+    expect(normalizeVisualSettings({ flash: false })).toEqual({ lowFx: false, flash: false , music: true});
   });
 
   it('localStorage 不可用时读取返回默认值、写入返回 false', () => {
@@ -52,7 +58,7 @@ describe('视觉本地设置', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('denied');
     });
-    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true });
+    expect(loadVisualSettings()).toEqual({ lowFx: false, flash: true , music: true});
     expect(saveVisualSettings({ lowFx: true, flash: true })).toBe(false);
     getItem.mockRestore();
     setItem.mockRestore();
@@ -63,10 +69,10 @@ describe('视觉本地设置', () => {
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
     const next = store.update({ lowFx: true });
-    expect(next).toEqual({ lowFx: true, flash: true });
-    expect(store.get()).toEqual({ lowFx: true, flash: true });
-    expect(listener).toHaveBeenCalledWith({ lowFx: true, flash: true });
-    expect(loadVisualSettings()).toEqual({ lowFx: true, flash: true });
+    expect(next).toEqual({ lowFx: true, flash: true , music: true});
+    expect(store.get()).toEqual({ lowFx: true, flash: true , music: true});
+    expect(listener).toHaveBeenCalledWith({ lowFx: true, flash: true , music: true});
+    expect(loadVisualSettings()).toEqual({ lowFx: true, flash: true , music: true});
     unsubscribe();
     store.update({ flash: false });
     expect(listener).toHaveBeenCalledTimes(1);

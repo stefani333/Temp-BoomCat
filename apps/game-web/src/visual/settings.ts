@@ -20,6 +20,7 @@ export interface VisualSettings {
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = Object.freeze({
   lowFx: false,
   flash: true,
+  music: true,
 });
 
 /** 独立于单机存档的键，避免续局存档结构与偏好互相影响。 */
@@ -46,7 +47,7 @@ export function normalizeVisualSettings(value: unknown): VisualSettings {
     ...(source.effectsMuted === true && { effectsMuted: true }),
     ...(typeof source.musicVolume === 'number' && Number.isInteger(source.musicVolume) &&
       source.musicVolume >= 0 && source.musicVolume <= 10 && { musicVolume: source.musicVolume }),
-    ...(source.music === true && { music: true }),
+    music: typeof source.music === 'boolean' ? source.music : DEFAULT_VISUAL_SETTINGS.music,
     ...(typeof source.theme === 'number' && [1, 2, 3].includes(source.theme) && { theme: source.theme }),
   };
 }
