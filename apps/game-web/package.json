@@ -9,6 +9,7 @@
     "preview": "vite preview --port 5200",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "ui:smoke:menu": "node scripts/ui-smoke-menu.mjs",
     "ui:smoke": "node scripts/ui-smoke.mjs",
     "ui:smoke:mp": "node scripts/ui-smoke-multiplayer.mjs",
     "ui:smoke:finish": "node scripts/ui-smoke-finish-lobby.mjs"

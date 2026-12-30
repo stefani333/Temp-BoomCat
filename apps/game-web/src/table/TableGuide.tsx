@@ -48,7 +48,7 @@ const chapters = [
 export function TableGuide({ close, gallery }: { close: () => void; gallery: () => void }) {
   const [chapter, setChapter] = useState(0);
   return (
-    <Modal title="游戏规则" onClose={close}>
+    <Modal title="游戏规则" onClose={close} dismissOnBackdrop>
       <div className="table-guide">
         <nav aria-label="规则章节">
           {chapters.map(([title], i) => (

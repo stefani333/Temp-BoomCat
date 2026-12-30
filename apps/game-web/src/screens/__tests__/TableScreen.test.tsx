@@ -36,6 +36,7 @@ describe('牌桌非阻塞响应', () => {
       <TableScreen {...props} view={viewWith({ myHand, currentPlayerId: GUEST_ID, isMyTurn: false, canAct: false })} />,
     );
     fireEvent.click(screen.getByRole('button', { name: '游戏菜单' }));
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
     rerender(<TableScreen {...props} view={viewWith({ myHand, turnNumber: 2, isMyTurn: true, canAct: true })} />);
     expect(screen.getByRole('button', { name: '完成' })).toBeTruthy();
     expect(screen.getByText(/你的回合 · [0-9]+秒/)).toBeTruthy();
@@ -191,5 +192,32 @@ describe('牌桌选牌与选目标', () => {
     expect(onPlay).toHaveBeenCalledTimes(1);
     expect(onPlay).toHaveBeenCalledWith(['favor-1'], { targetPlayerId: GUEST_ID });
     expect(screen.queryByRole('group', { name: '选择目标玩家' })).toBeNull();
+  });
+});
+
+describe('局内菜单分层', () => {
+  it('房间和两类记录独立可达，空状态明确', () => {
+    render(<TableScreen {...noopHandlers} onCounter={() => true} view={viewWith({ events: [] })} />);
+    fireEvent.click(screen.getByRole('button', { name: '游戏菜单' }));
+    expect(screen.queryByRole('switch')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '房间信息' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看出牌记录' }));
+    expect(screen.getByText(/还没有出牌记录/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '谁拿了谁的牌' }));
+    expect(screen.getByText('还没有牌被其他玩家拿走')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /我拿到的/ }));
+    expect(screen.getByText('还没有收到其他玩家的牌')).toBeTruthy();
+  });
+  it('退出必须确认，危险弹窗不能被遮罩或 Escape 关闭', () => {
+    const onLeave = vi.fn();
+    render(<TableScreen {...noopHandlers} onCounter={() => true} meta={{ onLeave }} view={viewWith({})} />);
+    fireEvent.click(screen.getByRole('button', { name: '游戏菜单' }));
+    fireEvent.click(screen.getByRole('button', { name: '退出对局' }));
+    expect(onLeave).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector('.bc-backdrop')!);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '确认离开' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '确认离开' }));
+    expect(onLeave).toHaveBeenCalledOnce();
   });
 });

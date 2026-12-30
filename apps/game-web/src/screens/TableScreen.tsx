@@ -11,7 +11,7 @@ import { InsertionPreview } from '../table/InsertionPreview';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_NAME_OPTIONS, cardDisplayName, type Card, type GameView } from '@bombcat/game-core';
 import { Avatar, Banner, Button, Modal, Pill, spriteStyle } from '../design/ui';
-import { SettingSwitch } from '../design/SettingSwitch';
+import { SettingsCenter } from '../table/SettingsCenter';
 import '../table/gameMenu.css';
 import { TableGuide } from '../table/TableGuide';
 import { TransferLog, useTransferLog } from '../table/TransferLog';
@@ -19,7 +19,6 @@ import { spriteIndexOf } from '../table/canvas/atlas';
 import { CARD_OVERVIEW } from '../content/rules';
 import { TableCanvas } from '../table/TableCanvas';
 import { visualSettings } from '../visual/settings';
-import { tableThemes } from '../table/canvas/materials';
 
 const EffectGallery = lazy(() => import('../table/EffectGallery'));
 
@@ -83,9 +82,9 @@ type PlayStep =
   | { phase: 'name'; targetPlayerId: string }
   | { phase: 'discard' };
 
-type Overlay = 'none' | 'menu' | 'info' | 'discard' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
+type Overlay = 'none' | 'settings' | 'menu' | 'info' | 'discard' | 'rules' | 'log' | 'tracker' | 'gallery' | 'dissolveConfirm' | 'leaveConfirm';
 
-const readingOverlays = new Set<Overlay>(['menu', 'rules', 'info', 'log', 'tracker', 'gallery']);
+const readingOverlays = new Set<Overlay>(['settings', 'menu', 'rules', 'info', 'log', 'tracker', 'gallery']);
 
 /** 选牌上限与手牌组合张数保持一致。 */
 const MAX_SELECTION = 5;
@@ -187,7 +186,6 @@ export function TableScreen({
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [now, setNow] = useState(() => Date.now());
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
-  const volume = settings.musicVolume ?? 4;
 
   const logRef = useRef<HTMLDivElement | null>(null);
   const logFollowRef = useRef(true);
@@ -521,6 +519,7 @@ export function TableScreen({
             </div>
           </div>
           <div className="bc-btn-row">
+            <button className="hud-room" onClick={() => setOverlay('info')}>{meta?.roomCode ? `房间 ${roomLabel}` : meta?.practice ? '练习模式' : meta?.demo ? '演示模式' : '单机模式'} · 第{view.turnNumber}回合 · 拆除 {myDefuseCount}</button>
             <button className="table-icon" title="游戏菜单" aria-label="游戏菜单" onClick={() => setOverlay('menu')} disabled={busy}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
@@ -791,21 +790,26 @@ export function TableScreen({
       </div>
 
       {overlay === 'gallery' && (
-        <Modal title="特效图鉴" onClose={() => setOverlay('none')} sheet>
+        <Modal title="特效图鉴" onClose={() => setOverlay('none')} dismissOnBackdrop sheet>
           <Suspense fallback={<p role="status">正在加载图鉴</p>}><EffectGallery /></Suspense>
-          <Button onClick={() => setOverlay('menu')}>返回游戏菜单</Button>
+          <Button onClick={() => setOverlay('menu')}>返回局内菜单</Button>
         </Modal>
       )}
-      {overlay === 'log' && (
-        <Modal title="出牌记录" onClose={() => setOverlay('none')} sheet>
-          {recentPlays.length === 0 && <p>还没人出牌</p>}
-          {[...recentPlays].reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
+      {(overlay === 'log' || overlay === 'tracker') && <Modal title="对局记录" onClose={() => setOverlay('none')} dismissOnBackdrop>
+        <div className="records-center">
+          <nav className="record-tabs" aria-label="对局记录分类">
+            <button aria-pressed={overlay === 'log'} onClick={() => setOverlay('log')}>出牌记录</button>
+            <button aria-pressed={overlay === 'tracker'} onClick={() => setOverlay('tracker')}>谁拿了谁的牌</button>
+          </nav>
+          <section className="records-scroll">
+            {overlay === 'tracker' ? <TransferLog records={records} close={() => setOverlay('none')} embedded /> : <>
+              {!recentPlays.length && <p className="records-empty">还没有出牌记录，开始行动后将在这里显示。</p>}
+              {[...recentPlays].reverse().map(event => <p className="event" key={event.seq}>{event.message}</p>)}
+            </>}
+          </section>
           <Button onClick={() => setOverlay('none')}>关闭</Button>
-        </Modal>
-      )}
-      {overlay === 'tracker' && (
-        <TransferLog records={records} close={() => setOverlay('none')} />
-      )}
+        </div>
+      </Modal>}
       {/* 操作浮层链：选目标直接点牌桌对手（提示条与隐藏目标按钮在舞台上），只剩指定名称与取回弃牌 */}
       {playStep?.phase === 'name' ? (
         <Modal title="指定卡牌名称" onClose={() => setPlayStep(null)} stage="choice-stage">
@@ -969,81 +973,44 @@ export function TableScreen({
         </Modal>
       ) : null}
 
-      {/* 游戏菜单 */}
-      {overlay === 'menu' ? (
-        <Modal title="游戏菜单" onClose={() => setOverlay('none')}>
-          <div className="bc-menu ambience">
-            <div className="ambience-themes" role="group" aria-label="牌桌主题">
-              {tableThemes.map(theme => {
-                const selected = (settings.theme ?? 0) === theme.id;
-                return (
-                  <button key={theme.id} aria-pressed={selected} onClick={() => visualSettings.update({ theme: theme.id })}>
-                    <span className="bc-avatar" style={spriteStyle(theme.avatarIndex)} />
-                    <strong>{theme.title}</strong>
-                    <small>{selected ? '已选' : theme.track}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="ambience-audio">
-              <SettingSwitch label="背景音乐" checked={!!settings.music} onChange={music => visualSettings.update({ music })} />
-              <label className="ambience-level">
-                <input type="range" aria-label="音乐音量" min={0} max={10} step={1} value={volume}
-                  aria-valuetext={`${volume * 10}%`} disabled={!settings.music || settings.muted}
-                  onChange={e => visualSettings.update({ musicVolume: e.target.valueAsNumber })} />
-                <output>{settings.muted ? '静音' : settings.music ? `${volume * 10}%` : '关闭'}</output>
-              </label>
-              <SettingSwitch label="音效" checked={!settings.effectsMuted}
-                onChange={enabled => visualSettings.update({ effectsMuted: !enabled })} />
-            </div>
-            <div className="ambience-prefs">
-              <SettingSwitch label="减少动态效果" checked={settings.lowFx} onChange={lowFx => visualSettings.update({ lowFx })} />
-              <SettingSwitch label="闪光效果" checked={settings.flash} onChange={flash => visualSettings.update({ flash })} />
-              <SettingSwitch label="全部静音" checked={!!settings.muted} onChange={muted => visualSettings.update({ muted })} />
-            </div>
-            <div className="ambience-tools">
-              <button onClick={() => setOverlay('log')}>出牌记录</button>
-              <button onClick={() => setOverlay('rules')}>游戏规则</button>
-              <button onClick={() => setOverlay('info')}>房间信息</button>
-              <button onClick={() => setOverlay('tracker')}>谁拿了谁的牌 · {records.length}</button>
-            </div>
-            <div className="ambience-actions">
-              {meta?.onLeave && (
-                <Button variant="danger" disabled={busy} onClick={() => setOverlay('leaveConfirm')}>
-                  {meta.leaveLabel ?? '离开房间'}
-                </Button>
-              )}
-              {meta?.onCopyInvite && meta.inviteAllowed && (
-                <Button disabled={busy} onClick={() => {
-                  meta.onCopyInvite?.();
-                  setOverlay('none');
-                }}>复制邀请链接</Button>
-              )}
-              {meta?.onRequestDissolve && (
-                <Button disabled={Boolean(vote) || busy} onClick={() => setOverlay('dissolveConfirm')}>申请解散房间</Button>
-              )}
-              <Button variant="primary" onClick={() => setOverlay('none')}>完成</Button>
-            </div>
-          </div>
-        </Modal>
-      ) : null}
+      {overlay === 'menu' && <Modal title="局内菜单" onClose={() => setOverlay('none')} dismissOnBackdrop>
+        <nav className="quick-menu" aria-label="局内入口">
+          <Button onClick={() => setOverlay('settings')}>设置</Button>
+          <Button onClick={() => setOverlay('rules')}>规则</Button>
+          <Button onClick={() => setOverlay('info')}>房间信息</Button>
+          <Button onClick={() => setOverlay('log')}>记录</Button>
+          {meta?.onLeave && <Button variant="danger" disabled={busy || !!vote} onClick={() => setOverlay('leaveConfirm')}>{meta.leaveLabel ?? '退出对局'}</Button>}
+          <Button variant="muted" onClick={() => setOverlay('none')}>返回</Button>
+        </nav>
+      </Modal>}
+      {overlay === 'settings' && <SettingsCenter close={() => setOverlay('none')} leave={meta?.onLeave && !busy && !vote ? () => setOverlay('leaveConfirm') : undefined} />}
 
       {overlay === 'info' ? (
-        <Modal title="房间信息" onClose={() => setOverlay('none')} sheet>
+        <Modal title={`房间信息 · ${meta?.roomCode ? '好友房' : meta?.practice ? '练习模式' : meta?.demo ? '演示模式' : '单机模式'} · ${view.targetPlayerCount}人`} onClose={() => setOverlay('none')} dismissOnBackdrop>
+          <div className="room-center">
           <ul className="plain-list">
             {meta?.roomCode ? <li>房间号：{roomLabel}</li> : <li>{meta?.demo ? '演示牌桌' : '单机模式'}</li>}
             <li>
               我的座位：{myPlayer?.seat ?? '-'}{me === (meta?.ownerPlayerId ?? view.hostId) ? ' · 房主' : ''} · 共 {view.targetPlayerCount}
             </li>
+            <li>状态：{view.phase === 'playing' ? '对局进行中' : view.phase === 'finished' ? '本局已结束' : '等待开局'}</li>
             <li>当前回合：第 {view.turnNumber} 回合，剩余 {view.turnsRemaining} 回合</li>
             <li>
               抽牌堆 {view.drawPileCount} 张 · 弃牌堆 {view.discardPile.length} 张
             </li>
           </ul>
+          <div className="room-tools">
+            {meta?.roomCode && <Button onClick={() => { void (navigator.clipboard?.writeText(roomLabel) ?? Promise.reject(new Error('clipboard unavailable'))).then(() => setNote('房间号已复制')).catch(() => setNote('复制失败，请手动复制房间号')); }}>复制房间号</Button>}
+            {meta?.onCopyInvite && <Button disabled={!meta.inviteAllowed || busy} onClick={meta.onCopyInvite}>邀请好友</Button>}
+            <Button onClick={() => setOverlay('log')}>查看出牌记录</Button>
+            <Button onClick={() => setOverlay('tracker')}>谁拿了谁的牌</Button>
+            {meta?.onRequestDissolve && <Button disabled={!!vote || busy} onClick={() => setOverlay('dissolveConfirm')}>申请解散房间</Button>}
+          </div>
           <div className="modal__actions">
             <Button variant="muted" onClick={() => setOverlay('none')}>
               关闭
             </Button>
+          </div>
           </div>
         </Modal>
       ) : null}
@@ -1055,7 +1022,6 @@ export function TableScreen({
       {overlay === 'dissolveConfirm' ? (
         <Modal
           title="申请解散房间"
-          onClose={() => setOverlay('none')}
           narrow
           description="发起后本局暂停，除你之外的所有其他玩家全部同意才解散（一票否决）；任意一名玩家拒绝则继续对局。投票时限 2 分钟，超时按同意处理。"
         >
@@ -1084,7 +1050,6 @@ export function TableScreen({
       {overlay === 'leaveConfirm' ? (
         <Modal
           title={meta?.leaveLabel ?? '离开房间'}
-          onClose={() => setOverlay('none')}
           narrow
           description={
             meta?.practice ? '本次练习不会保存，重新进入会从发牌开始。' : meta?.onRequestDissolve

@@ -64,14 +64,13 @@ export function useTransferLog(view: GameView) {
   return reset ? [] : records;
 }
 
-export function TransferLog({ records, close }: { records: RecordItem[]; close: () => void }) {
+export function TransferLog({ records, close, embedded }: { records: RecordItem[]; close: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState(0);
   const [page, setPage] = useState(0);
   const lost = records.filter((row) => !row.received);
   const gained = records.filter((row) => row.received);
   const rows = tab === 0 ? lost : gained;
-  return (
-    <Modal title="谁拿了谁的牌" onClose={close}>
+  const content = (
       <div className="table-tracker">
         <nav aria-label="记录分类">
           {['被拿走的 · ' + lost.length, '我拿到的 · ' + gained.length].map((label, i) => (
@@ -116,6 +115,6 @@ export function TransferLog({ records, close }: { records: RecordItem[]; close: 
           {(page + 1) * 3 < rows.length && <button onClick={() => setPage(page + 1)}>下一页</button>}
         </footer>
       </div>
-    </Modal>
   );
+  return embedded ? content : <Modal title="谁拿了谁的牌" onClose={close} dismissOnBackdrop>{content}</Modal>;
 }
