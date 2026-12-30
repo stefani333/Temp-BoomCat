@@ -14,9 +14,9 @@ import { loadNickname, saveNickname } from '../multiplayer/api';
 import { SOLO_COUNTS, type SoloCount } from '../soloSetup';
 import { ROOM_CODE_PATTERN } from '../router';
 
-import { SettingSwitch } from '../design/SettingSwitch';
 import { GameIcon } from '../game-ui/icons';
 import { visualSettings } from '../visual/settings';
+import { SettingsCenter } from '../table/SettingsCenter';
 import golden from './lobby/golden.webp';
 import './lobby/home.css';
 
@@ -254,14 +254,7 @@ export function HomeScreen({
       )}
 
       {settingsOpen && (
-        <Modal title="设置" onClose={closeSettings} dismissOnBackdrop>
-          <button className="home-dialog-close" aria-label="关闭设置" onClick={closeSettings}>×</button>
-          <div className="home-settings">
-            <SettingSwitch label="减少动态效果" checked={prefs.lowFx} onChange={lowFx => visualSettings.update({ lowFx })} />
-            <SettingSwitch label="全部静音" checked={!!prefs.muted} onChange={muted => visualSettings.update({ muted })} />
-            <Button variant="primary" onClick={closeSettings}>完成</Button>
-          </div>
-        </Modal>
+        <SettingsCenter close={closeSettings} home />
       )}
 
       {rulesOpen ? (

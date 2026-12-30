@@ -373,3 +373,8 @@ body .bc-backdrop:has(.home-settings, .home-rules-summary) {
 .home-rules-summary h4 { margin: 0 0 8px; }
 .modal:has(.home-rules-summary) .modal__actions { flex: none; margin: 0; padding-top: 4px; flex-wrap: nowrap; }
 .home-rules-summary, .home-settings { scrollbar-width: thin; scrollbar-color: #bc9168 #f7e8ce; }
+body .bc-backdrop:has(.settings-center--home) { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+body .bc-backdrop .modal.clay:has(.settings-center--home) { width: min(520px, calc(100vw - 32px)); max-width: 520px; padding: 12px 14px; }
+.settings-center--home { grid-template-columns: 132px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 48px; height: min(480px, calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+.settings-center--home .center-content { padding-left: 12px; }
+@container game (orientation: landscape) and (max-height: 460px) { .settings-center--home { height: calc(100dvh - 32px); } .settings-center--home .theme-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

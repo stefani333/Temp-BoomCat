@@ -6,13 +6,13 @@ import { visualSettings } from '../visual/settings';
 import { tableThemes } from './canvas/materials';
 import { version } from '../../package.json';
 
-export function SettingsCenter({ close }: { close: () => void }) {
+export function SettingsCenter({ close, home = false }: { close: () => void; home?: boolean }) {
   const [tab, setTab] = useState(0);
   const settings = useSyncExternalStore(visualSettings.subscribe, visualSettings.get, visualSettings.get);
   const volume = settings.musicVolume ?? 4;
   const theme = tableThemes.find(item => item.id === (settings.theme ?? 0))!;
   return <MenuDialog title="设置中心" close={close}>
-    <div className="settings-center">
+    <div className={`settings-center${home ? ' settings-center--home' : ''}`}>
       <nav className="center-tabs" aria-label="设置分类">
         {['通用与声音', '牌桌与卡牌', '隐私与其他'].map((label, i) => <button key={label} aria-pressed={tab === i} onClick={() => setTab(i)}>{label}</button>)}
       </nav>
@@ -39,6 +39,7 @@ export function SettingsCenter({ close }: { close: () => void }) {
         </>}
         {tab === 2 && <div className="privacy-content"><h4>本地偏好与隐私</h4><p>声音、牌桌与动态效果偏好仅保存在本机，不上报服务端，也不进入玩家资料。</p><p>单机存档可在首页「存档详情」中查看并确认删除。</p><p>版本 {version}</p></div>}
       </section>
+      {home && <footer><button className="btn btn--primary" onClick={close}>完成</button></footer>}
     </div>
   </MenuDialog>;
 }
