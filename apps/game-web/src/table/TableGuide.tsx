@@ -1,7 +1,7 @@
 import './tableGuide.css';
 import { useState } from 'react';
 import { Modal, spriteStyle } from '../design/ui';
-import { RULE_SECTIONS, RULE_SOURCE } from '../content/rules';
+import { RULE_SECTIONS } from '../content/rules';
 
 const chapters = [
   [
@@ -76,7 +76,6 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
                   </ul>
                 </details>
               ))}
-              <small>{RULE_SOURCE}</small>
               {import.meta.env.DEV && <button onClick={gallery}>特效图鉴</button>}
             </>
           ) : (

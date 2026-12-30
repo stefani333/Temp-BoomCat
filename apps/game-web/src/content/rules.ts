@@ -98,5 +98,3 @@ export const RULE_SECTIONS: RuleSection[] = [
     ],
   },
 ];
-
-export const RULE_SOURCE = '完整规则以仓库根目录《炸弹猫咪_规则.md》v1.4 为准。';
