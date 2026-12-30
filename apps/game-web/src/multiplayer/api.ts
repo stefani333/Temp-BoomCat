@@ -105,10 +105,10 @@ export async function apiWithSession<T>(
 export function roomCodeFromLocation(): string | null {
   const params = new URLSearchParams(window.location.search);
   const raw = (params.get('room') ?? '').trim().toUpperCase();
-  return /^[A-HJ-NP-Z2-9]{6}$/.test(raw) ? raw : null;
+  return /^[A-Z0-9]{6}$/.test(raw) ? raw : null;
 }
 
 export function joinCodeFromPath(): string | null {
-  const match = window.location.pathname.match(/\/room\/([A-HJ-NP-Z2-9]{6})\/?$/i);
+  const match = window.location.pathname.match(/\/room\/([A-Z0-9]{6})\/?$/i);
   return match?.[1] ? match[1].toUpperCase() : null;
 }

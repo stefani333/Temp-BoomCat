@@ -20,7 +20,7 @@ interface JoinRoomBody {
   nickname?: string;
 }
 
-const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
+const ROOM_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 
 /**
  * 多人联机 HTTP API。

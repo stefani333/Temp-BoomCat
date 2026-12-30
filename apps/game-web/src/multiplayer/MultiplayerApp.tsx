@@ -422,7 +422,7 @@ export function MultiplayerApp({ initialCode, onExit }: MultiplayerAppProps) {
 
   const joinRoom = useCallback(async () => {
     const code = codeInput.trim().toUpperCase();
-    if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
       showToast('请输入六位房间号');
       return;
     }

@@ -60,11 +60,11 @@ it('加入房间在弹窗内过滤号码，仅允许六位有效字符提交', (
   const form = within(screen.getByRole('dialog'));
   const input = form.getByPlaceholderText('请输入6位房间号');
   const join = form.getByRole('button', { name: '加入房间' });
-  fireEvent.change(input, { target: { value: 'ioa01bc2' } });
+  fireEvent.change(input, { target: { value: 'io01' } });
   expect((join as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.change(input, { target: { value: 'ioa01bc2-34d' } });
+  fireEvent.change(input, { target: { value: 'io01-ab234' } });
   fireEvent.click(join);
-  expect(onJoinCode).toHaveBeenCalledWith('ABC234');
+  expect(onJoinCode).toHaveBeenCalledWith('IO01AB');
 });
 
 it('存档详情中的删除需要再确认，取消后仍可继续', () => {

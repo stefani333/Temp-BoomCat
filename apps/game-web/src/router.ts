@@ -8,7 +8,7 @@
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
-export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
+export const ROOM_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 
 export type SoloStage = 'waiting' | 'table' | 'result';
 
