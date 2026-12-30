@@ -284,12 +284,27 @@ body .bc-backdrop:has(.lobby-editor) {
 .lobby-editor input::placeholder { letter-spacing: normal; font-size: 16px; }
 .lobby-editor .hint { font-size: 12px; }
 .lobby-editor .btn { min-height: 48px; }
+.modal.clay:has(.nickname-editor-field) { width: min(540px, calc(100vw - 32px)) !important; max-width: 540px !important; }
+.nickname-editor-field { display: grid; gap: 6px; min-width: 0; margin: 0; }
+.nickname-input-wrap { position: relative; display: block; }
+.nickname-input-wrap input { box-sizing: border-box; padding-right: 48px; border-color: #a56b3f; outline: none; }
+.nickname-input-wrap input:focus { border-color: #d58a27; box-shadow: 0 0 0 3px #eab34d55; }
+.nickname-clear { position: absolute; right: 4px; top: 2px; width: 44px; height: 44px; border: 0; background: transparent; color: #805033; font-size: 24px; cursor: pointer; }
+.nickname-meta { display: flex; justify-content: space-between; gap: 8px; color: #8a664d; font-size: 12px; line-height: 1.35; }
+.nickname-meta > :last-child { flex: none; color: #a27b5f; }
+.nickname-editor-field .field__error { margin: 0; }
 @container (max-height: 245px) and (min-width: 440px) {
   .modal.clay:has(.lobby-editor) { padding: 6px 10px 10px; }
   .modal.clay:has(.lobby-editor) h3, .lobby-editor .field > span:first-child { display: none; }
   .lobby-editor { grid-template-columns: 1fr auto auto; align-items: start; gap: 8px; }
   .lobby-editor .field { grid-column: 1; gap: 2px; }
   .lobby-editor .btn { padding: 0 12px; }
+}
+@container game (orientation: landscape) and (max-height: 460px) {
+  .modal.clay:has(.nickname-editor-field) { padding: 10px 14px 12px; }
+  .modal.clay:has(.nickname-editor-field) h3 { min-height: 30px; }
+  .modal.clay:has(.nickname-editor-field) .lobby-editor { gap: 8px; }
+  .nickname-meta { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lobby button { transition: none; }

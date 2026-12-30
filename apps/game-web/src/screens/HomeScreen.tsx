@@ -1,5 +1,5 @@
 import { validateNickname } from '@bombcat/room-core';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CARD_SPRITE_INDEX } from '../table/canvas/atlas';
 import {
   Avatar,
@@ -92,8 +92,31 @@ export function HomeScreen({
   });
   const [draft, setDraft] = useState('');
   const [code, setCode] = useState('');
+  const nicknameInput = useRef<HTMLInputElement>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const validCode = ROOM_CODE_PATTERN.test(code);
   const close = () => setDialog(null);
+  const nicknameIssue = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return '昵称太短';
+    const length = Array.from(trimmed).reduce((sum, char) => sum + (/\p{Script=Han}/u.test(char) ? 2 : 1), 0);
+    if (length < 4) return '昵称太短';
+    if (length > 16) return '昵称过长';
+    if (!/^[\p{Script=Han}A-Za-z0-9_]+$/u.test(trimmed)) return '包含不支持字符';
+    return validateNickname(trimmed)?.detail ?? '';
+  };
+  useEffect(() => {
+    if (dialog !== 'nickname') return;
+    const input = nicknameInput.current;
+    input?.focus();
+    input?.select();
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => setKeyboardOpen(viewport.height < window.innerHeight * .78);
+    viewport.addEventListener('resize', update);
+    update();
+    return () => viewport.removeEventListener('resize', update);
+  }, [dialog]);
 
   const saveInfo = savedGame && (
     <small>{savedGame.playerCount} 人 · 第 {savedGame.turnNumber} 回合 · {formatSavedAt(savedGame.savedAt)}</small>
@@ -182,27 +205,34 @@ export function HomeScreen({
       </main>
 
       {(dialog === 'join' || dialog === 'nickname') && (
-        <Modal title={dialog === 'join' ? '加入房间' : '编辑昵称'} onClose={close}>
+        <Modal title={dialog === 'join' ? '加入房间' : '编辑昵称'} onClose={close} dismissOnBackdrop>
+          {dialog === 'nickname' && <button className="home-dialog-close" aria-label="关闭编辑昵称" onClick={close}>×</button>}
           <form className="lobby-editor" onSubmit={event => {
             event.preventDefault();
             if (dialog === 'join') {
               if (validCode) onJoinCode(code);
-            } else if (!validateNickname(draft.trim())) {
-              setName(draft.trim());
-              try { saveNickname(draft); } catch { /* 禁用本地存储时仍可在本页使用昵称。 */ }
+            } else if (!nicknameIssue(draft)) {
+              const trimmed = draft.trim();
+              setName(trimmed);
+              try { saveNickname(trimmed); } catch { /* 禁用本地存储时仍可在本页使用昵称。 */ }
               close();
             }
           }}>
             {dialog === 'join' ? (
               <RoomCodeInput value={code} onChange={setCode} />
             ) : (
-              <Field label="昵称" hint="2–8个汉字或4–16个英文、数字，可含下划线；汉字计2，其余计1">
-                <input value={draft} maxLength={16} placeholder="请输入昵称"
-                  onChange={event => setDraft(event.target.value)} />
-              </Field>
+              <label className="nickname-editor-field" data-keyboard-open={keyboardOpen}>
+                <span className="nickname-input-wrap">
+                  <input ref={nicknameInput} value={draft} maxLength={16} placeholder="请输入昵称" aria-label="昵称"
+                    aria-invalid={!!nicknameIssue(draft)} onChange={event => setDraft(event.target.value.replace(/^\s+/, ''))} />
+                  {draft && <button type="button" className="nickname-clear" aria-label="清除昵称" onClick={() => setDraft('')}>×</button>}
+                </span>
+                <span className="nickname-meta"><span>2–8个汉字，或4–16位英文/数字/下划线</span><span>{Array.from(draft.trim()).length}/16</span></span>
+                {nicknameIssue(draft) && <span className="field__error" role="alert">{nicknameIssue(draft)}</span>}
+              </label>
             )}
             <Button variant="muted" onClick={close}>取消</Button>
-            <Button type="submit" variant="primary" disabled={dialog === 'join' ? !validCode : !!validateNickname(draft.trim())}>
+            <Button type="submit" variant="primary" disabled={dialog === 'join' ? !validCode : !!nicknameIssue(draft)}>
               {dialog === 'join' ? '加入房间' : '确认'}
             </Button>
           </form>
