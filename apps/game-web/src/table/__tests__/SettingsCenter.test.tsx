@@ -28,3 +28,11 @@ it('主题即时切换，关闭支持遮罩与 Escape', () => {
   fireEvent.click(document.querySelector('.bc-backdrop')!);
   expect(close).toHaveBeenCalledTimes(2);
 });
+
+it('仅保留顶栏关闭，隐私页不再混放退出操作', () => {
+  render(<SettingsCenter close={() => {}} />);
+  expect(screen.getAllByRole('button', { name: /关闭/ })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '隐私与其他' }));
+  expect(screen.queryByRole('button', { name: '退出对局' })).toBeNull();
+});

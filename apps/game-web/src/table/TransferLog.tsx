@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cardDisplayName, type GameView } from '@bombcat/game-core';
-import { Modal, spriteStyle } from '../design/ui';
+import { spriteStyle } from '../design/ui';
+import { MenuDialog } from './MenuDialog';
 import { planAnimations } from './animAdapter';
 import { spriteIndexOf } from './canvas/atlas';
 
@@ -66,7 +67,6 @@ export function useTransferLog(view: GameView) {
 
 export function TransferLog({ records, close, embedded }: { records: RecordItem[]; close: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState(0);
-  const [page, setPage] = useState(0);
   const lost = records.filter((row) => !row.received);
   const gained = records.filter((row) => row.received);
   const rows = tab === 0 ? lost : gained;
@@ -79,7 +79,6 @@ export function TransferLog({ records, close, embedded }: { records: RecordItem[
               aria-pressed={tab === i}
               onClick={() => {
                 setTab(i);
-                setPage(0);
               }}
             >
               {label}
@@ -93,28 +92,23 @@ export function TransferLog({ records, close, embedded }: { records: RecordItem[
               {tab ? '还没有收到其他玩家的牌' : '还没有牌被其他玩家拿走'}
             </div>
           )}
-          {rows.slice(page * 3, page * 3 + 3).map((row) => (
+          {rows.map((row) => (
             <article key={row.version}>
-              <small>第 {row.turn} 回合</small>
+              <small className="turn-badge">第 {row.turn} 回合</small>
+              <span className="record-avatar" aria-hidden="true">{row.who.slice(0, 1)}</span>
               <div>
                 <strong>{row.who}</strong>
                 <p>{row.received ? '交给了你' : '拿走了你的'}</p>
               </div>
               <span className="guide-sprite" style={spriteStyle(row.sprite)} />
               <strong>{row.label} × 1</strong>
-              <small>{row.reason}</small>
+              <small className="source-badge">{row.reason}</small>
             </article>
           ))}
           <small>只记你这次进入牌桌后的收牌和失牌。</small>
         </section>
-        <footer>
-          {page > 0 && <button onClick={() => setPage(page - 1)}>上一页</button>}
-          <button className="done" onClick={close}>
-            返回
-          </button>
-          {(page + 1) * 3 < rows.length && <button onClick={() => setPage(page + 1)}>下一页</button>}
-        </footer>
+
       </div>
   );
-  return embedded ? content : <Modal title="谁拿了谁的牌" onClose={close} dismissOnBackdrop>{content}</Modal>;
+  return embedded ? content : <MenuDialog title="谁拿了谁的牌" close={close}>{content}</MenuDialog>;
 }

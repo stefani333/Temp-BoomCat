@@ -1,6 +1,7 @@
 import './tableGuide.css';
 import { useState } from 'react';
-import { Modal, spriteStyle } from '../design/ui';
+import { spriteStyle } from '../design/ui';
+import { MenuDialog } from './MenuDialog';
 import { RULE_SECTIONS } from '../content/rules';
 
 const chapters = [
@@ -48,7 +49,7 @@ const chapters = [
 export function TableGuide({ close, gallery }: { close: () => void; gallery: () => void }) {
   const [chapter, setChapter] = useState(0);
   return (
-    <Modal title="游戏规则" onClose={close} dismissOnBackdrop>
+    <MenuDialog title="游戏规则" close={close}>
       <div className="table-guide">
         <nav aria-label="规则章节">
           {chapters.map(([title], i) => (
@@ -59,9 +60,7 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
           <button aria-pressed={chapter === 3} onClick={() => setChapter(3)}>
             完整规则
           </button>
-          <button className="guide-back" onClick={close}>
-            <span aria-hidden="true">←</span> 返回
-          </button>
+
         </nav>
         <section key={chapter}>
           {chapter === 3 ? (
@@ -92,6 +91,6 @@ export function TableGuide({ close, gallery }: { close: () => void; gallery: () 
           )}
         </section>
       </div>
-    </Modal>
+    </MenuDialog>
   );
 }

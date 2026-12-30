@@ -153,8 +153,11 @@ try {
     })()`);
     log(label, result);
     assert(result.rect && result.rect.y >= 0 && result.rect.bottom <= height, '弹窗越界: '+label);
+    if (label.includes('快捷入口')) assert(result.rect.x < 60, '抽屉未靠左停靠');
     assert(!result.pageScroll, '页面纵向滚动: '+label);
     assert(!result.small.length, '触控高度不足: '+label);
+    const hudHidden = await evaluate(`!document.querySelector('.menu-shell') || [...document.querySelectorAll('.turn-reminder')].every(el => getComputedStyle(el).display === 'none')`);
+    assert(hudHidden, '回合提示露在菜单遮罩上方');
     const primary = await evaluate(`!document.querySelector('.settings-center footer .btn') || document.querySelector('.settings-center footer .btn').getBoundingClientRect().height >= 48`);
     assert(primary, '完成按钮高度不足');
   }
@@ -174,12 +177,12 @@ try {
     await clickText('设置'); await sleep(100); await check('声音');
     await clickText('牌桌与卡牌'); await sleep(100); await check('主题');
     await clickText('隐私与其他'); await sleep(100); await check('隐私');
-    await clickText('完成'); await clickSelector('[aria-label="游戏菜单"]'); await clickText('规则'); await sleep(100); await check('规则');
-    await clickText('完整规则'); await check('完整规则'); await clickText('返回');
+    await clickSelector('[aria-label="关闭设置中心"]'); await clickSelector('[aria-label="游戏菜单"]'); await clickText('规则'); await sleep(100); await check('规则');
+    await clickText('完整规则'); await check('完整规则'); await clickSelector('[aria-label="关闭游戏规则"]');
     await clickSelector('.hud-room'); await sleep(100); await check('房间');
     await clickText('查看出牌记录'); await sleep(100); await check('记录');
     await clickText('谁拿了谁的牌'); await sleep(100); await check('拿牌记录');
-    await clickText('关闭'); await clickSelector('[aria-label="游戏菜单"]'); await clickText('退出练习');
+    await clickSelector('[aria-label="关闭对局记录"]'); await clickSelector('[aria-label="游戏菜单"]'); await clickText('退出练习');
     assert(await evaluate(`document.querySelector('.modal')?.innerText.includes('本次练习不会保存')`), '退出确认缺失');
     await evaluate(`document.querySelector('.bc-backdrop').click()`);
     assert(await evaluate(`!!document.querySelector('.modal')`), '危险确认被遮罩关闭');

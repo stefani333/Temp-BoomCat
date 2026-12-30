@@ -38,10 +38,10 @@ describe('牌桌非阻塞响应', () => {
     fireEvent.click(screen.getByRole('button', { name: '游戏菜单' }));
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     rerender(<TableScreen {...props} view={viewWith({ myHand, turnNumber: 2, isMyTurn: true, canAct: true })} />);
-    expect(screen.getByRole('button', { name: '完成' })).toBeTruthy();
-    expect(screen.getByText(/你的回合 · [0-9]+秒/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '关闭设置中心' })).toBeTruthy();
+    expect(screen.getByRole('timer', { name: '回合剩余时间' })).toBeTruthy();
     rerender(<TableScreen {...props} view={viewWith({ myHand, pending: counterPending, canAct: false })} />);
-    expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '关闭设置中心' })).toBeNull();
     expect(screen.getByRole('group', { name: '是否使用休想' })).toBeTruthy();
   });
 
