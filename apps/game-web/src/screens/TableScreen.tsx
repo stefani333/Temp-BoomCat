@@ -39,6 +39,7 @@ export interface VoteSnapshot {
 export interface TableMeta {
   roomCode?: string;
   demo?: boolean;
+  practice?: boolean;
   reconnecting?: boolean;
   busy?: boolean;
   actionPending?: boolean;
@@ -455,6 +456,33 @@ export function TableScreen({
   const insertPosition = Number(insertValue);
   const insertValid =
     Number.isInteger(insertPosition) && insertPosition >= 1 && insertPosition <= view.drawPileCount + 1;
+  const practiceHint = () => {
+    if (!meta?.practice || view.phase !== 'playing' || playStep) return '';
+    if (pending) {
+      if (pending.sourcePlayerId === me) return pending.awaiting === 'counter' ? '等橘子回应。对手可以用「休想」拦下行动牌。' : '';
+      if (pending.awaiting === 'bombDecision') return '橘子抽中了炸弹猫！有拆除就能活下来。';
+      if (pending.awaiting === 'bombInsert') return '橘子正在秘密放回炸弹。刚才看到的顺序变了。';
+      return '';
+    }
+    if (!view.isMyTurn) return '轮到橘子了。留意它有没有抽到炸弹猫。';
+    if (selectedCards.length) {
+      if (playError) return playError;
+      switch (selectedCards[0]?.type) {
+        case 'seeFuture': return '点「出牌」偷看前三张。看完仍是你的回合。';
+        case 'skip': return '点「出牌」就能免抽一次，把风险留给橘子。';
+        case 'favor': return '点「出牌」再点橘子，由它选一张牌交给你。';
+        default: return selectionStatus;
+      }
+    }
+    const previews = view.myHand.filter(card => card.type === 'seeFuture').length;
+    if (view.turnNumber === 1 && previews === 2) return '活到最后就赢了。先点手里的「预见未来」，看看抽牌安全吗。';
+    if (view.turnNumber === 1 && previews === 1 && view.discardPile.length === 1)
+      return '点抽牌堆拿走第一张，结束回合。第二张就留给橘子了。';
+    if (previews && view.turnNumber > 1) return '炸弹可能回到了牌顶。再用「预见未来」看看。';
+    return myDefuseCount ? '点牌堆抽牌结束回合。抽到炸弹猫时，可以用拆除保命。'
+      : '你没有拆除了。手里有「跳过」就能免抽一次。';
+  };
+  const tip = practiceHint();
   const stateHint = meta?.actionPending ? '请稍等…' : canAct
     ? '轮到你了，出牌或抽牌吧！'
     : !myAlive
@@ -504,6 +532,7 @@ export function TableScreen({
         </header>
 
         <div className="bc-banners">
+          {tip && <div className="practice-tip" role="status">{tip}</div>}
           {meta?.demo ? (
             <Banner tone="demo">演示模式：以下牌桌状态为本地模拟数据，不连接服务器，也不会写入数据库。</Banner>
           ) : null}
@@ -876,7 +905,7 @@ export function TableScreen({
           </TouchPile>
         }>
             <div className="fuse-controls">
-              <span>从牌顶数</span>
+              <span>{meta?.practice ? '试试牌堆顶部，让橘子下一抽遇险' : '从牌顶数'}</span>
               <strong>第 {insertValid ? insertPosition : '—'} 张</strong>
               <p>{!insertValid ? '请选择位置' : insertPosition === 1 ? '嘘，下一抽就会炸！'
                 : '再抽走 ' + (insertPosition - 1) + ' 张，炸弹就露头了'}</p>
@@ -919,7 +948,11 @@ export function TableScreen({
           <div className="choice-panel choice-preview">
             <header>
               <h2>预见未来</h2>
-              <p>只有你看得到，从左到右依次抽取</p>
+              <p>{meta?.practice && pending.seenCards?.[0]?.type === 'bomb'
+                ? '下一张是炸弹猫。可以跳过，或抽牌后用拆除。'
+                : meta?.practice && pending.seenCards?.[1]?.type === 'bomb'
+                  ? '第二张是炸弹猫。你抽走第一张，下一抽就有危险。'
+                  : '只有你看得到，从左到右依次抽取'}</p>
             </header>
             <ol className="choice-rail">
               {(pending.seenCards ?? []).map((card, index) => (
@@ -1054,7 +1087,7 @@ export function TableScreen({
           onClose={() => setOverlay('none')}
           narrow
           description={
-            meta?.onRequestDissolve
+            meta?.practice ? '本次练习不会保存，重新进入会从发牌开始。' : meta?.onRequestDissolve
               ? '离开会发起解散投票。投票结束前你仍在牌桌上，如果有人反对，这局继续。'
               : '进度会保留，回到首页点「继续上局」就能接着玩。'
           }
