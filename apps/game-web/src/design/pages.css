@@ -49,7 +49,7 @@
 
 /* 仅横屏矮屏把长记录放入切换区，其他尺寸保留连续阅读。 */
 .bc-result-page > .segmented { display: none; }
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+@container game (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .app:has(> .bc-result-page) { padding: 0; }
   /* 只播放奖牌和名次的入场动画，整页位移会短暂压住底部安全区。 */
   .app .bc-page.clay.bc-result-page { animation: none; }
@@ -59,9 +59,9 @@
     grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 8px 10px;
-    height: 100dvh;
-    padding: max(6px, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right))
-      max(13px, env(safe-area-inset-bottom)) max(2vw, env(safe-area-inset-left));
+    height: 100cqh;
+    padding: max(6px, env(safe-area-inset-top)) max(2cqw, env(safe-area-inset-right))
+      max(13px, env(safe-area-inset-bottom)) max(2cqw, env(safe-area-inset-left));
   }
   .bc-result-page > :is(.topbar, .bc-note, .result-actions) { grid-column: 1/-1; margin: 0 !important; }
   .bc-result-page .topbar { align-items: center; padding: 3px 12px; }
@@ -81,7 +81,7 @@
   }
   .bc-result-page .result-hero .bc-avatar { width: 54px; height: 54px; flex: none; }
   .bc-result-page .result-hero p { margin: 0; font-size: 12px; }
-  .bc-result-page .result-hero h1 { font-size: clamp(21px, 6dvh, 30px); margin: 0; }
+  .bc-result-page .result-hero h1 { font-size: clamp(21px, 6cqh, 30px); margin: 0; }
   .bc-result-page .result-hero[data-compact=true] { gap: 3px; padding: 6px; line-height: 1.15; }
   .bc-result-page .result-hero[data-compact=true] h1 { font-size: 16px; }
   .bc-result-page .result-hero[data-compact=true] .bc-avatar { width: 34px; height: 34px; }

@@ -80,7 +80,7 @@ export class TableRenderer {
       if (!e.isPrimary || e.button !== 0) return;
       this.suppressDrop = false;
       this.drag = undefined;
-      const hit = this.hitTest(e.offsetX, e.offsetY);
+      const hit = this.hitPointer(e);
       if (hit?.kind === 'card' && this.scene.canInspect && !this.scene.targets.length) {
         this.drag = { id: e.pointerId, key: hit.id, start: { x: e.clientX, y: e.clientY }, dx: 0, dy: 0 };
       }
@@ -224,6 +224,12 @@ export class TableRenderer {
   }
 
   /** 屏幕坐标（相对 canvas 左上角）→ 命中区域。 */
+  // 画布按显示尺寸渲染，缩放后 offsetX/Y 仍是布局尺寸，统一用视口坐标。
+  hitPointer({ clientX, clientY }: Pick<MouseEvent, 'clientX' | 'clientY'>) {
+    const rect = this.canvas.getBoundingClientRect();
+    return this.hitTest(clientX - rect.left, clientY - rect.top);
+  }
+
   hitTest(offsetX: number, offsetY: number): HitRegion | null {
     const scale = stageScale(this.layout, this.cssWidth, this.cssHeight);
     const originX = (this.cssWidth - this.layout.logicalWidth * scale) / 2;

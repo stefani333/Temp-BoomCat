@@ -1,6 +1,6 @@
 .discard-scene {
   --ink: #462410;
-  --card: min(20vw, 13dvh, 140px);
+  --card: min(20cqw, 13cqh, 140px);
 
   display: grid;
   place-items: center;
@@ -15,7 +15,7 @@
 }
 .discard-focus {
   width: 100%;
-  max-height: 100dvh;
+  max-height: 100cqh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -39,7 +39,7 @@
   flex-wrap: wrap;
   width: 100%;
   padding: 20px 4% 16px;
-  gap: 16px 2.5vw;
+  gap: 16px 2.5cqw;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -78,8 +78,8 @@ button.discard-face { cursor: pointer; }
 }
 .discard-take { flex-shrink: 0; }
 .discard-take:disabled { filter: grayscale(.9); }
-@media (orientation: landscape) {
-  .discard-scene { --card: min(11vw, 28dvh, 150px); }
-  .discard-scene:has(.discard-take) { --card: min(11vw, 21dvh, 150px); }
-  .discard-spread { gap: 15px 1.8vw; }
+@container game (orientation: landscape) {
+  .discard-scene { --card: min(11cqw, 28cqh, 150px); }
+  .discard-scene:has(.discard-take) { --card: min(11cqw, 21cqh, 150px); }
+  .discard-spread { gap: 15px 1.8cqw; }
 }

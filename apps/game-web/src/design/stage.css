@@ -1,0 +1,35 @@
+/* 页面、弹层和牌桌都按同一个游戏区域排版。手机直接使用动态视口。 */
+body {
+  container: game / size;
+  height: 100dvh;
+}
+
+html[data-desktop-stage] {
+  overflow: hidden;
+  background: #582e1b;
+}
+html[data-desktop-stage]::before {
+  content: '';
+  position: fixed;
+  inset: -24px;
+  background: linear-gradient(#53270955,#391e12a8), var(--clay-room) center / cover;
+  filter: blur(16px);
+}
+html[data-desktop-stage] body {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: var(--stage-width);
+  height: var(--stage-height);
+  min-height: 0;
+  transform: translate(-50%, -50%) scale(var(--stage-scale));
+  box-shadow: 0 0 28px #34190a70;
+  --visible-height: var(--stage-height);
+  --visible-top: 0px;
+  --keyboard-inset: 0px;
+}
+html[data-desktop-stage] #root {
+  height: 100%;
+  overflow: auto;
+}
+html[data-desktop-stage] body:has(.bc-backdrop) #root { overflow: hidden; }

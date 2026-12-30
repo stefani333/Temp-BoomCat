@@ -304,10 +304,10 @@ export function TableCanvas({
 
   useLayoutEffect(() => cancelLongPress, [cancelLongPress]);
 
-  const hoverAt = useCallback((offsetX: number, offsetY: number) => {
+  const hoverAt = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
     const renderer = rendererRef.current;
     if (!renderer) return;
-    const hit = renderer.hitTest(offsetX, offsetY);
+    const hit = renderer.hitPointer(event);
     renderer.setHover(hit ? (hit.kind === 'seat' ? `seat:${hit.id}` : hit.id) : null);
   }, []);
 
@@ -331,7 +331,7 @@ export function TableCanvas({
     const additive = additiveRef.current >= Date.now() || event.shiftKey || event.ctrlKey || event.metaKey;
     additiveRef.current = 0;
     cancelLongPress();
-    const hit = renderer.hitTest(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+    const hit = renderer.hitPointer(event);
     if (!hit || (hit.kind !== 'card' && queueRef.current?.isAnimating)) return;
     if (hit.kind === 'seat') {
       onPickTarget?.(hit.id);
@@ -362,13 +362,13 @@ export function TableCanvas({
         onClick={handleClick}
         onContextMenu={event => event.preventDefault()}
         onPointerDown={event => {
-          hoverAt(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+          hoverAt(event);
           startLongPress(event);
         }}
         onPointerMove={event => {
           const press = longPressRef.current;
           if (press && (Math.abs(event.clientX - press.x) > 12 || Math.abs(event.clientY - press.y) > 12)) cancelLongPress();
-          if (event.pointerType === 'mouse') hoverAt(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+          if (event.pointerType === 'mouse') hoverAt(event);
         }}
         onPointerUp={event => {
           cancelLongPress();

@@ -1,12 +1,12 @@
 .bc-backdrop .modal.clay:has(.ambience) {
   width: min(820px, 96%);
-  padding: clamp(10px, 2.5dvh, 24px);
+  padding: clamp(10px, 2.5cqh, 24px);
   border-radius: 24px;
 }
 .modal.clay:has(.ambience) h3 { text-align: center; margin: 0 0 12px; }
 .bc-menu.ambience {
-  font-size: clamp(14px, 2dvh, 18px);
-  gap: clamp(8px, 1.8dvh, 18px);
+  font-size: clamp(14px, 2cqh, 18px);
+  gap: clamp(8px, 1.8cqh, 18px);
 }
 .ambience > div { display: grid; align-items: center; gap: 8px; }
 .ambience .ambience-themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -58,7 +58,7 @@
 .ambience-actions .btn { min-height: 48px; padding-inline: 12px; font-size: inherit; }
 .ambience-actions .btn.btn--danger { margin-right: auto; background: #ffddd3; color: #982211; border-color: #a53920; }
 .ambience-actions .btn.btn--primary { width: 30%; margin-left: auto; font-size: 18px; }
-@media (orientation: landscape) and (max-height: 540px) {
+@container game (orientation: landscape) and (max-height: 540px) {
   .bc-backdrop .modal.clay:has(.ambience) { padding: 8px 12px 12px; }
   .modal.clay:has(.ambience) h3 { position: absolute; clip-path: inset(50%); }
   .bc-menu.ambience { gap: 4px; }
@@ -70,10 +70,10 @@
     line-height: 1.2;
     min-height: 52px;
   }
-  .ambience-themes .bc-avatar { grid-row: span 2; width: clamp(30px, 7dvh, 44px); height: auto; aspect-ratio: 1; }
+  .ambience-themes .bc-avatar { grid-row: span 2; width: clamp(30px, 7cqh, 44px); height: auto; aspect-ratio: 1; }
   .ambience .ambience-actions { padding-top: 3px; }
 }
-@media (max-width: 550px) {
+@container game (max-width: 550px) {
   .ambience .ambience-themes, .ambience .ambience-tools { grid-template-columns: repeat(2,1fr); }
   .ambience .ambience-audio, .ambience .ambience-prefs { grid-template-columns: 1fr 1fr; }
   .ambience-level { grid-column: 1/-1; grid-row: 2; }

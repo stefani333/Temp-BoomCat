@@ -1,10 +1,10 @@
 .bc-backdrop:has(.table-guide, .table-tracker) { backdrop-filter: none; background: #05051bbc; }
 .modal:has(.table-guide, .table-tracker) {
-  width: min(860px,100%); padding: clamp(14px,3vw,32px);
+  width: min(860px,100%); padding: clamp(14px,3cqw,32px);
   border: 2px solid #ffd86b; border-radius: 32px; color: var(--bc-ink);
 }
 .modal:has(.table-guide, .table-tracker) h3 {
-  text-align: center; font-size: clamp(20px,3vw,28px); color: var(--bc-ink); margin-bottom: 18px;
+  text-align: center; font-size: clamp(20px,3cqw,28px); color: var(--bc-ink); margin-bottom: 18px;
 }
 .table-guide { display: grid; grid-template-columns: 25% 1fr; gap: 18px; }
 .table-guide nav { display: grid; align-content: center; gap: 10px; }
@@ -13,14 +13,14 @@
 .table-guide summary { cursor: pointer; color: var(--bc-orange-deep); }
 :is(.table-guide,.table-tracker) button {
   background: #244155; border: 1px solid #617a8b; color: #fff8eb; border-radius: 14px;
-  padding: 8px; min-height: 47px; font-weight: 700; font-size: clamp(15px,1.8vw,20px); cursor: pointer;
+  padding: 8px; min-height: 47px; font-weight: 700; font-size: clamp(15px,1.8cqw,20px); cursor: pointer;
 }
 :is(.table-guide,.table-tracker) button:is([aria-pressed=true],.done) {
   background: linear-gradient(#ffed94,#ffc54f); color: #10263b; border-color: #ffe9a3;
 }
 :is(.table-guide,.table-tracker) article { display: flex; align-items: center; gap: 18px; padding: 10px 0; }
 .table-guide article + article { border-top: 1px solid var(--bc-line); }
-:is(.table-guide,.table-tracker) strong { color: var(--bc-orange-deep); font-size: clamp(16px,1.8vw,20px); }
+:is(.table-guide,.table-tracker) strong { color: var(--bc-orange-deep); font-size: clamp(16px,1.8cqw,20px); }
 :is(.table-guide,.table-tracker) p { margin: 3px 0; line-height: 1.35; }
 .table-guide p + p,.table-tracker small { color: var(--bc-ink-2); }
 .guide-sprite { display: inline-block; flex: none; width: 64px; aspect-ratio: 1; border: 2px solid #ffd86b; border-radius: 24%; }
@@ -34,7 +34,7 @@
 .table-tracker footer { justify-content: center; }
 .tracker-empty { display: grid; gap: 20px; justify-items: center; padding: 40px 0; }
 .tracker-empty .guide-sprite { width: 92px; }
-@media (max-width: 660px) {
+@container game (max-width: 660px) {
   .table-guide { grid-template-columns: 1fr; gap: 12px; }
   .table-guide nav { grid-template-columns: 1fr 1fr; gap: 6px; }
   .table-guide section { padding-left: 0; border-left: none; }
@@ -44,7 +44,7 @@
 }
 .bc-backdrop .modal.clay:has(.table-guide) {
   width: min(900px, 96%);
-  padding: clamp(10px, 2dvh, 22px);
+  padding: clamp(10px, 2cqh, 22px);
 }
 .modal.clay .table-guide { grid-template-columns: minmax(110px, 22%) 1fr; gap: 14px; }
 .table-guide nav { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
@@ -70,25 +70,25 @@
   flex-direction: column;
   justify-content: safe space-evenly;
   overflow-y: auto;
-  max-height: min(62dvh, 570px);
+  max-height: min(62cqh, 570px);
   padding-left: 14px;
   border-left: 1px solid #d0a270;
-  font-size: clamp(14px, 2.2dvh, 18px);
+  font-size: clamp(14px, 2.2cqh, 18px);
 }
 .table-guide section article { flex: 1; gap: 14px; padding: 7px 0; }
 .table-guide section p { line-height: 1.5; }
-.table-guide section .guide-sprite { width: clamp(50px, 10dvh, 78px); }
+.table-guide section .guide-sprite { width: clamp(50px, 10cqh, 78px); }
 .table-guide details { padding: 0; }
 .table-guide summary { line-height: 44px; min-height: 44px; font-weight: bold; }
-@media (orientation: landscape) and (max-height: 540px) {
+@container game (orientation: landscape) and (max-height: 540px) {
   .modal.clay:has(.table-guide) h3 { position: absolute; clip-path: inset(50%); }
-  .modal.clay .table-guide { height: min(75dvh, 380px); gap: 8px; }
+  .modal.clay .table-guide { height: min(75cqh, 380px); gap: 8px; }
   .table-guide section { max-height: none; padding-left: 8px; }
   .table-guide section article { padding: 4px 0; gap: 8px; }
   .table-guide section p { margin: 1px 0; line-height: 1.35; }
 }
-@media (max-width: 540px) and (orientation: portrait) {
+@container game (max-width: 540px) and (orientation: portrait) {
   .modal.clay .table-guide { grid-template-columns: 1fr; }
   .table-guide nav { display: grid; grid-template-columns: repeat(2, 1fr); }
-  .table-guide section { border-left: 0; padding: 0; max-height: 48dvh; }
+  .table-guide section { border-left: 0; padding: 0; max-height: 48cqh; }
 }

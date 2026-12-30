@@ -3,7 +3,10 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PALETTE, THEMES } from './visual/tokens';
 import { initGameTheme } from './game-ui/theme';
+import { setupStage } from './design/stage';
 import './styles.css';
+
+setupStage();
 
 // 在根节点提供 V8 原色，让 portal 弹层和普通页面使用同一套变量。
 const midnight = THEMES[0]!;

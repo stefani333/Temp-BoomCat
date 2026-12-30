@@ -214,6 +214,32 @@ try {
   const roomCode = codeMatch[0];
   log('房间号', roomCode);
 
+  if (process.env.MOBILE_UI !== '1') {
+    // 桌面窄侧栏与超宽显示器必须保留和手机横屏相同的座位、邀请、操作分区。
+    for (const [width, height] of [[546,793], [1280,720], [1440,900], [1920,1080], [2560,1080]]) {
+      await host.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await host.waitFor(() => host.evaluate(`(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const stage = rect('.mp-waiting');
+        const seats = rect('.mp-waiting__seats');
+        const info = rect('.mp-waiting__info');
+        const actions = rect('.mp-waiting__actions');
+        return innerWidth === ${width} && innerHeight === ${height}
+          && stage.width / stage.height >= 1.77 && stage.width / stage.height <= 2.23
+          && Math.abs(stage.left * 2 + stage.width - innerWidth) < 1
+          && Math.abs(stage.top * 2 + stage.height - innerHeight) < 1
+          && seats.right <= info.left && info.bottom <= actions.top
+          && [...document.querySelectorAll('.mp-waiting button')].every(button => {
+            const r = button.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth &&
+              r.top >= 0 && r.bottom <= innerHeight;
+          });
+      })()`), 4000, '桌面横屏等待房间 ' + width + '×' + height);
+      log('桌面横屏房间通过', width, height);
+    }
+    await host.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   if (process.env.MOBILE_UI === '1') {
     await guest.clickText('多人联机');
     const input = '.bc-lobby__card--join input';

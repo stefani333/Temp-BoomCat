@@ -9,8 +9,7 @@
 /* ============ 1. 页面骨架 ============ */
 
 .app {
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 100cqh;
   display: flex;
   flex-direction: column;
   padding-bottom: calc(var(--bc-space-5) + var(--bc-safe-bottom));
@@ -783,7 +782,7 @@ button.bc-note:hover { color: var(--bc-orange); }
 /* ============ 9. 首页 ============ */
 
 .bc-home {
-  margin-block: clamp(0px, (100vh - 720px) / 3, 120px) var(--bc-space-4);
+  margin-block: clamp(0px, (100cqh - 720px) / 3, 120px) var(--bc-space-4);
   display: grid;
   gap: var(--bc-space-5);
 }
@@ -811,7 +810,7 @@ button.bc-note:hover { color: var(--bc-orange); }
 
 .bc-hero__title {
   font-family: var(--bc-font-display);
-  font-size: clamp(34px, 9vw, 58px);
+  font-size: clamp(34px, 9cqw, 58px);
   font-weight: var(--bc-fw-black);
   letter-spacing: 0.04em;
   line-height: 1.05;
@@ -820,7 +819,7 @@ button.bc-note:hover { color: var(--bc-orange); }
 .bc-hero__title span {
   display: block;
   margin-top: 6px;
-  font-size: clamp(15px, 3.6vw, 20px);
+  font-size: clamp(15px, 3.6cqw, 20px);
   font-weight: var(--bc-fw-bold);
   letter-spacing: 0.22em;
   color: var(--bc-orange-deep);
@@ -1387,7 +1386,7 @@ button.bc-note:hover { color: var(--bc-orange); }
   grid-area: stage;
   position: relative;
   width: 100%;
-  height: min(56vh, 520px);
+  height: min(56cqh, 520px);
   min-height: 300px;
   border-radius: var(--bc-radius-lg);
   border: 2px solid var(--bc-line);
@@ -1415,7 +1414,7 @@ button.bc-note:hover { color: var(--bc-orange); }
   opacity: 0.9;
 }
 
-@media (orientation: portrait) {
+@container game (orientation: portrait) {
   .bc-table-stage {
     height: auto;
     aspect-ratio: 620 / 900;
@@ -1929,7 +1928,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   width: min(480px, 100%);
-  max-height: min(84vh, 720px);
+  max-height: min(84cqh, 720px);
   overflow-y: auto;
   padding: var(--bc-space-5) var(--bc-space-4) var(--bc-space-4);
   background: var(--bc-paper-white);
@@ -2036,12 +2035,12 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 /* 底部抽屉：移动端浮层形态 */
 .bc-sheet { width: min(600px, 100%); }
 
-@media (max-width: 640px) {
+@container game (max-width: 640px) {
   .bc-sheet {
     align-self: end;
     justify-self: stretch;
     width: 100%;
-    max-height: 82vh;
+    max-height: 82cqh;
     border-radius: var(--bc-radius-lg) var(--bc-radius-lg) 0 0;
     border-bottom: 0;
     padding-bottom: calc(var(--bc-space-4) + var(--bc-safe-bottom));
@@ -2209,7 +2208,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   top: calc(var(--bc-space-2) + var(--bc-safe-top));
   z-index: 120;
   transform: translateX(-50%);
-  max-width: min(90vw, 420px);
+  max-width: min(90cqw, 420px);
   padding: 10px 16px;
   background: var(--bc-ink);
   color: var(--bc-paper-white);
@@ -2646,7 +2645,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 
 /* ============ 21. 响应式 ============ */
 
-@media (min-width: 720px) {
+@container game (min-width: 720px) {
   .bc-page,
   .shell {
     padding-left: var(--bc-space-5);
@@ -2694,7 +2693,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 }
 
-@media (min-width: 1024px) {
+@container game (min-width: 1024px) {
   .bc-game {
     grid-template-columns: minmax(0, 1.6fr) minmax(330px, 0.9fr);
     grid-template-areas:
@@ -2710,7 +2709,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
     position: sticky;
     top: calc(var(--bc-topbar-h) + var(--bc-space-3));
     border-radius: var(--bc-radius-lg);
-    max-height: calc(100vh - var(--bc-topbar-h) - 32px);
+    max-height: calc(100cqh - var(--bc-topbar-h) - 32px);
     overflow: auto;
   }
 
@@ -2738,7 +2737,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 }
 
-@media (max-width: 719px) {
+@container game (max-width: 719px) {
   .bc-game {
     padding-bottom: 0;
   }
@@ -2790,7 +2789,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 }
 
-@media (max-width: 339px) {
+@container game (max-width: 339px) {
   .card {
     width: 82px;
   }
@@ -2804,14 +2803,14 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 }
 
-@media (min-width: 1200px) {
+@container game (min-width: 1200px) {
   /* 桌面宽屏下模式卡并排：侧栏可用宽度足够，避免单卡过高 */
   .bc-mode-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 479px) {
+@container game (max-width: 479px) {
   /* 移动端首屏压缩：保证品牌、两个模式入口与规则入口尽量同屏出现 */
   .bc-hero__cards {
     display: none;
@@ -2872,17 +2871,17 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 .toast {
   top: calc(var(--visible-top, 0px) + var(--bc-space-2) + var(--bc-safe-top));
   left: calc((100% + var(--safe-left) - var(--safe-right)) / 2);
-  max-width: min(90vw, 420px, 100% - var(--safe-left) - var(--safe-right));
+  max-width: min(90cqw, 420px, 100% - var(--safe-left) - var(--safe-right));
 }
-@media (max-width: 640px) {
+@container game (max-width: 640px) {
   .bc-backdrop--sheet { padding-bottom: 0; }
 }
 @media (pointer: coarse) {
   input, select, textarea, .field input { font-size: max(16px, 1rem); }
   button, summary { touch-action: manipulation; min-height: 36px; }
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  .bc-table-stage { min-height: 240px; height: clamp(240px, 74dvh, 370px); }
+@container game (orientation: landscape) and (max-height: 500px) {
+  .bc-table-stage { min-height: 240px; height: clamp(240px, 74cqh, 370px); }
   .bc-hand { position: relative; bottom: auto; }
   .topbar { position: relative; }
   .bc-menu__item { flex-wrap: wrap; padding-block: 6px; }
@@ -2905,17 +2904,17 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 .effect-gallery .bc-btn-row { margin-block: 12px; gap: 6px; flex-wrap: wrap; }
 .effect-gallery .bc-menu__item { min-height: 36px; padding: 4px 10px; font-size: 14px; }
 .bc-menu .bc-menu__item[aria-pressed="true"] { border-color: #ffd86b; color: #ffd86b; }
-@media (min-aspect-ratio: 3/2) and (min-width: 860px) {
+@container game (min-aspect-ratio: 3/2) and (min-width: 860px) {
   .bc-backdrop:has(.future-list, .bomb-choice, .outcome-notice) {
     justify-items: end; background: #060a161f; backdrop-filter: none;
   }
   .bc-backdrop :is(.modal:has(.future-list, .bomb-choice, .outcome-notice)) {
-    width: min(32vw, 420px);
+    width: min(32cqw, 420px);
   }
 }
 
 /* 横屏控件与 1060 × 510 舞台共用一个等比容器。 */
-@media (orientation: landscape) and (min-width: 560px) {
+@container game (orientation: landscape) and (min-width: 560px) {
   .app:has(.table-page) {
     padding-block: var(--bc-safe-top) var(--bc-safe-bottom);
     background: #080f22;
@@ -2924,8 +2923,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .table-page.bc-page {
     flex: none;
     padding: 0;
-    max-width: calc((100vh - var(--bc-safe-top) - var(--bc-safe-bottom)) * 1060 / 510);
-    max-width: calc((100dvh - var(--bc-safe-top) - var(--bc-safe-bottom)) * 1060 / 510);
+    max-width: calc((100cqh - var(--bc-safe-top) - var(--bc-safe-bottom)) * 1060 / 510);
     container-type: inline-size;
   }
   .table-page .bc-game { position: relative; display: block; aspect-ratio: 1060 / 510; }
@@ -3023,21 +3021,21 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 .bomb-placement { display: grid; grid-template-columns: 46fr 54fr; align-items: center; }
 .bomb-placement canvas { width: 100%; }
 .bomb-controls {
-  display: grid; gap: clamp(6px,1.4vw,20px); text-align: center; color: #fff9e9;
-  border-radius: 26px; border: 2px solid #507687; background: #10263b; padding: clamp(10px,2vw,28px);
+  display: grid; gap: clamp(6px,1.4cqw,20px); text-align: center; color: #fff9e9;
+  border-radius: 26px; border: 2px solid #507687; background: #10263b; padding: clamp(10px,2cqw,28px);
 }
-.bomb-controls strong { font-size: clamp(24px,4vw,45px); color: #ffd86b; }
+.bomb-controls strong { font-size: clamp(24px,4cqw,45px); color: #ffd86b; }
 .bomb-controls input { width: 100%; accent-color: #ffd86b; }
 .bomb-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
 .bomb-grid button {
-  min-height: clamp(44px,6vw,68px); background: #264761; border: 1px solid #507687;
-  color: white; border-radius: 12px; font-size: clamp(12px,1.6vw,19px); font-weight: 700; cursor: pointer;
+  min-height: clamp(44px,6cqw,68px); background: #264761; border: 1px solid #507687;
+  color: white; border-radius: 12px; font-size: clamp(12px,1.6cqw,19px); font-weight: 700; cursor: pointer;
 }
 .bomb-grid button[aria-pressed=true], .bomb-controls .btn { background: #ffd86b; color: #10263b; }
 .bomb-grid button:disabled { opacity: .45; }
-@media (max-width: 620px) and (orientation: portrait) {
+@container game (max-width: 620px) and (orientation: portrait) {
   .bomb-placement { grid-template-columns: 1fr; }
-  .bomb-placement canvas { max-height: 35dvh; object-fit: contain; }
+  .bomb-placement canvas { max-height: 35cqh; object-fit: contain; }
 }
 
 /* ============ 22. 牌桌提示条与错误反馈 ============ */
@@ -3075,7 +3073,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   }
 }
 
-@media (orientation: landscape) and (min-width: 560px) {
+@container game (orientation: landscape) and (min-width: 560px) {
   .table-page .bc-note {
     position: absolute;
     z-index: 5;
@@ -3091,7 +3089,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
 
 /* ============ 23. 竖屏手机牌桌：全屏舞台 + 底部操作坞 ============ */
 
-@media (orientation: portrait) {
+@container game (orientation: portrait) {
   .app:has(.table-page) {
     padding: 0;
     background: #080f22;
@@ -3100,8 +3098,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   .table-page.bc-page {
     max-width: none;
     padding: 0;
-    height: 100vh;
-    height: 100dvh;
+    height: 100cqh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -3432,7 +3429,7 @@ summary:hover, .bc-footer button:hover { color: var(--bc-orange); }
   font-size: 13px;
 }
 
-@media (orientation: portrait) {
+@container game (orientation: portrait) {
   /* 竖屏：提示条落在牌堆与手牌之间的空毡面上，不压对手头像也不挡手牌 */
   .bc-promptbar--target,
   .bc-promptbar--nope {

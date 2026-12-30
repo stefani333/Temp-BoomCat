@@ -22,7 +22,7 @@
 }
 .fuse-layout, .fuse-art, .fuse-panel, .fuse-controls, .fuse-actions {
   display: grid;
-  gap: clamp(6px, 1.3dvh, 14px);
+  gap: clamp(6px, 1.3cqh, 14px);
   align-items: center;
   min-width: 0;
 }
@@ -31,7 +31,7 @@
 .fuse-art h2 {
   margin: 0;
   color: #fff2c7;
-  font-size: clamp(24px, 7.7vw, 42px);
+  font-size: clamp(24px, 7.7cqw, 42px);
   line-height: 1.35;
   font-weight: 1000;
   paint-order: stroke fill;
@@ -39,9 +39,9 @@
   text-shadow: 0 5px var(--ink);
   transform: rotate(-3deg);
 }
-.fuse-night h2 { font-size: clamp(24px, 6vw, 34px); }
+.fuse-night h2 { font-size: clamp(24px, 6cqw, 34px); }
 .fuse-bomb {
-  width: min(65vw, 34dvh, 300px);
+  width: min(65cqw, 34cqh, 300px);
   aspect-ratio: 1;
   position: relative;
   border: 5px solid var(--ink);
@@ -63,7 +63,7 @@
   transform: rotate(20deg);
   box-shadow: 0 4px var(--ink), 0 0 0 3px #84ffbd;
 }
-.fuse-panel { font-size: clamp(14px, 3.8vw, 17px); text-shadow: 0 2px var(--ink); }
+.fuse-panel { font-size: clamp(14px, 3.8cqw, 17px); text-shadow: 0 2px var(--ink); }
 .fuse-panel p { margin: 0; line-height: 1.5; }
 .fuse-copy, .fuse-warning {
   background: #481b10cf;
@@ -108,7 +108,7 @@
 .fuse-close::after { transform: rotate(-45deg); }
 .btn.fuse-resume { position: fixed; z-index: 90; bottom: 25%; left: 50%; translate: -50% 0; }
 .fuse-pile {
-  width: min(100%, 37dvh, 372px);
+  width: min(100%, 37cqh, 372px);
   position: relative;
   touch-action: none;
   cursor: ns-resize;
@@ -138,17 +138,17 @@
   color: #fff2d2;
   border-radius: 12px;
   padding: 0;
-  font-size: clamp(12px, 3.4vw, 15px);
+  font-size: clamp(12px, 3.4cqw, 15px);
 }
-@media (orientation: landscape) and (min-width: 520px), (min-width: 900px) {
+@container game ((orientation: landscape) and (min-width: 520px)) or (min-width: 900px) {
   .fuse-layout { width: min(100%, 940px); grid-template-columns: 42fr 58fr; }
   .fuse-scene { padding-right: calc(58px + env(safe-area-inset-right)); }
-  .fuse-art h2 { font-size: clamp(22px, 3.8vw, 40px); }
-  .fuse-bomb { width: min(27vw, 56dvh, 300px); }
-  .fuse-pile { width: min(100%, 72dvh, 380px); }
-  .fuse-grid button { font-size: clamp(12px, 1.9vw, 16px); }
+  .fuse-art h2 { font-size: clamp(22px, 3.8cqw, 40px); }
+  .fuse-bomb { width: min(27cqw, 56cqh, 300px); }
+  .fuse-pile { width: min(100%, 72cqh, 380px); }
+  .fuse-grid button { font-size: clamp(12px, 1.9cqw, 16px); }
 }
-@media (max-height: 420px) {
+@container game (max-height: 420px) {
   .fuse-scene { padding-block: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom)); }
   .fuse-panel { font-size: 14px; }
   .fuse-controls { gap: 5px; }
@@ -168,12 +168,12 @@
 .fuse-controls input { height: 44px; }
 .fuse-controls .fuse-grid button { min-height: 44px; }
 .fuse-controls .fuse-grid { grid-template-columns: 1.5fr 1fr 1fr 1.5fr; }
-@media (max-height: 600px) and (orientation: portrait) {
-  .fuse-pile { width: min(100%, 32dvh); }
+@container game (max-height: 600px) and (orientation: portrait) {
+  .fuse-pile { width: min(100%, 32cqh); }
   .fuse-layout { gap: 6px; }
 }
-@media (max-height: 420px) and (orientation: landscape) {
-  .fuse-pile { width: min(100%, 63dvh); }
+@container game (max-height: 420px) and (orientation: landscape) {
+  .fuse-pile { width: min(100%, 63cqh); }
 }
 
 /* 滑块保留原生触摸和键盘语义，轨道画成点燃的引线。 */

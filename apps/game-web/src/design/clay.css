@@ -63,7 +63,7 @@
 .clay .topbar::before {
   content: '';
   flex: none;
-  width: clamp(44px, 10vw, 80px);
+  width: clamp(44px, 10cqw, 80px);
   aspect-ratio: 1;
   background: var(--clay-cat) center / contain no-repeat;
   filter: drop-shadow(0 3px 2px #682d1940);
@@ -102,7 +102,7 @@
 .clay .field input { background: #fffcf3; box-shadow: var(--bc-shadow-inset); }
 .clay .field input::placeholder { color: #946748; }
 .clay .segmented { background: #f4d299; box-shadow: var(--bc-shadow-inset); }
-@media (max-width: 500px) {
+@container game (max-width: 500px) {
   .clay .topbar { padding: 10px; gap: 6px; flex-wrap: wrap; }
   .clay .topbar .bc-title { font-size: 21px; }
 }
