@@ -60,7 +60,10 @@ const BASE = import.meta.env.BASE_URL;
 
 /** 拼接资源地址；以 BASE_URL 为前缀，兼容子路径部署。 */
 export function assetUrl(path: string): string {
-  const base = BASE.endsWith('/') ? BASE : `${BASE}/`;
+  // Vitest runs in development mode and resolves assets from the package root;
+  // production builds retain the GitHub Pages sub-path configured by Vite.
+  const runtimeBase = import.meta.env.PROD ? BASE : '/';
+  const base = runtimeBase.endsWith('/') ? runtimeBase : `${runtimeBase}/`;
   return `${base}${path}`;
 }
 
