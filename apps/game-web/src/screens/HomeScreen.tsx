@@ -39,7 +39,7 @@ interface HomeScreenProps {
   onDemo: () => void;
 }
 
-const SHOWCASE = ['defuse', 'bomb', 'nope', 'iceCream'] as const;
+const SHOWCASE = ['defuse', 'bomb', 'nope'] as const;
 
 function formatSavedAt(iso: string): string {
   const date = new Date(iso);
@@ -131,12 +131,14 @@ export function HomeScreen({
           <img src={golden} fetchPriority="high" alt="戴星扣绿领巾、手握爪印卡牌的金渐层猫咪" />
         </div>
         <section className="lobby-solo">
+          <div className="lobby-solo-heading">
+          <h2>单机模式</h2>
           <div className="lobby-cards" aria-hidden="true">
             {SHOWCASE.map(type => (
               <span key={type} className="bc-showcase" style={spriteStyle(CARD_SPRITE_INDEX[type])} />
             ))}
           </div>
-          <h2>单机模式</h2>
+          </div>
           <Segmented options={SOLO_COUNTS} value={count} onChange={setCount} ariaLabel="单机模式人数" />
           <button className="lobby-play honey" onClick={() => onCreate(count, name || '我', undefined)}>
             <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
@@ -219,6 +221,7 @@ export function HomeScreen({
 
       {settingsOpen && (
         <Modal title="设置" onClose={closeSettings} dismissOnBackdrop>
+          <button className="home-dialog-close" aria-label="关闭设置" onClick={closeSettings}>×</button>
           <div className="home-settings">
             <SettingSwitch label="减少动态效果" checked={prefs.lowFx} onChange={lowFx => visualSettings.update({ lowFx })} />
             <SettingSwitch label="全部静音" checked={!!prefs.muted} onChange={muted => visualSettings.update({ muted })} />
@@ -228,8 +231,8 @@ export function HomeScreen({
       )}
 
       {rulesOpen ? (
-        <Modal title="规则摘要" onClose={() => setRulesOpen(false)} sheet>
-          <div className="bc-ds__stack">
+        <Modal title="规则摘要" onClose={() => setRulesOpen(false)}>
+          <div className="home-rules-summary" tabIndex={0} role="region" aria-label="规则摘要正文">
             <section>
               <h4>目标与回合</h4>
               <ul className="bc-rule-list">

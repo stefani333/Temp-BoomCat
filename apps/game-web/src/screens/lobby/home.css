@@ -300,3 +300,54 @@ body .bc-backdrop:has(.lobby-editor) {
 .home-settings { display: grid; gap: 8px; }
 .home-settings .setting-switch + .setting-switch { border-top: 1px solid #b0693545; }
 .home-settings .btn { min-height: 48px; }
+
+/* 同一网格行统一模式卡的外框，保留猫咪两侧的呼吸空间。 */
+.lobby { column-gap: clamp(12px, 2cqw, 28px); }
+.lobby-solo, .lobby-online { min-height: 0; box-sizing: border-box; }
+.lobby-solo { background: linear-gradient(150deg, #f5e7e5, #cbb5c5); color: #634659; }
+.lobby .segmented { background: #786073; }
+.lobby-solo-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lobby .lobby-cards { position: static; width: auto; gap: 3px; flex: none; }
+.lobby .lobby-cards .bc-showcase {
+  width: clamp(14px, 2.2cqw, 26px); margin: 0; transform: none;
+  border-width: 1px; border-radius: 3px; box-shadow: 0 2px 2px #57270830;
+}
+.lobby nav { gap: 5px; }
+.lobby nav button {
+  flex-direction: row; min-height: 44px; padding: 2px 5px; gap: 3px;
+  font-size: clamp(11px, 1.15cqw, 16px); border-width: 1px;
+  box-shadow: inset 0 2px #fff9, 0 2px #ad7349, 0 4px 6px #75371424;
+}
+.lobby nav svg { width: 18px; height: 18px; flex-shrink: 0; }
+.lobby nav .lobby-tv svg { width: 20px; }
+@container game (orientation: landscape) {
+  .lobby { grid-template-columns: minmax(0, 31fr) minmax(0, 30fr) minmax(0, 31fr); }
+  .lobby-solo, .lobby-online { height: clamp(176px, 48cqh, 440px); }
+  .lobby .segmented button { min-height: 44px; }
+  .lobby .lobby-join { min-height: 44px; margin: 0; }
+  .lobby-cat { right: 0; width: min(94%, 60cqh); }
+}
+body .bc-backdrop:has(.home-settings, .home-rules-summary) {
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.bc-backdrop > .modal.clay:has(.home-settings, .home-rules-summary) {
+  position: relative; width: min(580px, calc(100vw - 32px)) !important; max-width: 580px !important; height: auto; max-height: min(100%, 620px);
+  padding: 14px 18px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.modal.clay:has(.home-settings, .home-rules-summary) > h3 { margin: 0; min-height: 36px; display: flex; align-items: center; }
+.modal.clay:has(.home-settings) > h3 { padding-right: 44px; }
+.home-dialog-close {
+  position: absolute; right: 10px; top: 10px; width: 44px; height: 44px;
+  border: 1px solid #b48c65; border-radius: 50%; background: #fff4db;
+  color: #71472c; font-size: 26px; cursor: pointer;
+}
+.home-settings { gap: 4px; overflow-y: auto; }
+.home-settings .setting-switch { min-height: 48px; }
+.home-settings .btn { justify-self: center; min-width: 132px; margin-top: 6px; }
+.home-rules-summary { min-height: 0; overflow-y: auto; padding: 8px 10px; overscroll-behavior: contain; }
+.home-rules-summary section + section { margin-top: 16px; }
+.home-rules-summary h4 { margin: 0 0 8px; }
+.modal:has(.home-rules-summary) .modal__actions { flex: none; margin: 0; padding-top: 4px; flex-wrap: nowrap; }
+.home-rules-summary, .home-settings { scrollbar-width: thin; scrollbar-color: #bc9168 #f7e8ce; }

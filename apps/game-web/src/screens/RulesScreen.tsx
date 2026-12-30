@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import './rules.css';
 import { Button } from '../design/ui';
 import { CARD_OVERVIEW, CAT_OVERVIEW, RULE_SECTIONS } from '../content/rules';
 
@@ -8,6 +10,8 @@ interface RulesScreenProps {
 
 /** G-10 规则帮助：独立页形态。对局内帮助形态受 PD-10 约束，另行在牌桌以抽屉呈现。 */
 export function RulesScreen({ onBack, embedded }: RulesScreenProps) {
+  const [active, setActive] = useState('goal');
+  const selected = RULE_SECTIONS.find(section => section.id === active)!;
   return (
     <div className={embedded ? 'bc-rules' : 'bc-page clay bc-rules'}>
       <header className="topbar">
@@ -20,15 +24,22 @@ export function RulesScreen({ onBack, embedded }: RulesScreenProps) {
         </Button>
       </header>
 
+      <div className="bc-rules__layout">
       <nav className="bc-rules__toc" aria-label="规则章节">
         {RULE_SECTIONS.map(section => (
-          <a key={section.id} href={`#${section.id}`}>
+          <button key={section.id} aria-current={active === section.id ? 'true' : undefined}
+            onClick={() => setActive(section.id)} aria-controls="rules-content">
             {section.title}
-          </a>
+          </button>
         ))}
       </nav>
+      <div key={active} id="rules-content" className="bc-rules__content" role="region" aria-label={selected.title} tabIndex={0}>
+        <h2>{selected.title}</h2>
+        <ul className="bc-rule-list">
+          {selected.items.map(item => <li key={item}>{item}</li>)}
+        </ul>
+      {active === 'cards' && <section aria-labelledby="cards-title">
 
-      <section className="panel" aria-labelledby="cards-title">
         <h2 id="cards-title">卡牌一览</h2>
         <div style={{ overflowX: 'auto' }}>
           <table className="bc-card-table">
@@ -55,19 +66,10 @@ export function RulesScreen({ onBack, embedded }: RulesScreenProps) {
         <p className="panel__note" style={{ marginTop: 12 }}>
           五种特殊猫咪：{CAT_OVERVIEW.join('、')}，每种各 4 张。
         </p>
-      </section>
+      </section>}
 
-      {RULE_SECTIONS.map(section => (
-        <section className="panel" key={section.id} id={section.id}>
-          <h2>{section.title}</h2>
-          <ul className="bc-rule-list">
-            {section.items.map(item => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-
+      </div>
+      </div>
     </div>
   );
 }

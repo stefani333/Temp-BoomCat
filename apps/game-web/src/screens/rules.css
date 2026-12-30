@@ -1,0 +1,39 @@
+.app:has(> .bc-rules) { padding: 0; }
+.app > .bc-rules.bc-page {
+  height: 100cqh; min-height: 0; overflow: hidden; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.bc-rules > .topbar { flex: none; margin: 0; }
+.bc-rules__layout { display: grid; grid-template-columns: clamp(140px, 23%, 220px) minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
+.bc-rules .bc-rules__toc { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 5px; overflow-y: auto; padding: 2px; margin: 0; }
+.bc-rules__toc button {
+  flex: none; min-height: 44px; padding: 7px 12px; text-align: left; font: inherit;
+  font-size: 14px; line-height: 1.35; color: #795b43; background: #f6e6cb;
+  border: 1px solid #bc936d; border-radius: 14px; cursor: pointer;
+}
+.bc-rules__toc button[aria-current] { background: #f6ce83; color: #56351f; border: 2px solid #96643e; font-weight: 800; }
+.bc-rules__content {
+  min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 20px; background: #fff5df; color: #62432f;
+  border: 2px solid #a77950; border-radius: 18px;
+}
+.bc-rules__content, .bc-rules__toc { scrollbar-width: thin; scrollbar-color: #bc9168 #f7e8ce; }
+.bc-rules .bc-rules__content h2 { margin: 0 0 12px; }
+.bc-rules__content section { margin-top: 20px; }
+.bc-rules .bc-card-table { width: 100%; table-layout: fixed; }
+.bc-rules .bc-card-table :is(th, td) { overflow-wrap: anywhere; vertical-align: top; padding: 9px; }
+.bc-rules .bc-card-table th:first-child { width: 26%; }
+.bc-rules .bc-card-table th:nth-child(2) { width: 52px; }
+@container game (orientation: landscape) and (max-height: 540px) {
+  .bc-rules > .topbar { padding: 4px 12px; }
+  .bc-rules .topbar__eyebrow { display: none; }
+  .bc-rules .bc-title { font-size: 21px; margin: 0; }
+  .bc-rules__content { padding: 12px 16px; font-size: 14px; }
+}
+.app:has(> .bc-rules) { height: 100cqh; min-height: 0; overflow: hidden; }
+.app > .bc-rules.bc-page { flex: none; animation: none; }
+@container game (orientation: landscape) and (max-height: 540px) {
+  .clay.bc-rules > .topbar { padding: 4px 12px; }
+}
