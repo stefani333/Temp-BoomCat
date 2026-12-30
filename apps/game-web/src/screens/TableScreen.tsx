@@ -524,9 +524,6 @@ export function TableScreen({
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
             <FullscreenButton />
-            <button className="table-icon stage-rules" title="游戏规则" aria-label="游戏规则" onClick={() => setOverlay('rules')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8a5 5 0 1 1 8 4c-2 1-3 1-3 3M12 19v.3" /></svg>
-            </button>
           </div>
         </header>
 

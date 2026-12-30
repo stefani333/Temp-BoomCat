@@ -174,7 +174,7 @@ try {
     await clickText('设置'); await sleep(100); await check('声音');
     await clickText('牌桌与卡牌'); await sleep(100); await check('主题');
     await clickText('隐私与其他'); await sleep(100); await check('隐私');
-    await clickText('完成'); await clickSelector('[aria-label="游戏规则"]'); await sleep(100); await check('规则');
+    await clickText('完成'); await clickSelector('[aria-label="游戏菜单"]'); await clickText('规则'); await sleep(100); await check('规则');
     await clickText('完整规则'); await check('完整规则'); await clickText('返回');
     await clickSelector('.hud-room'); await sleep(100); await check('房间');
     await clickText('查看出牌记录'); await sleep(100); await check('记录');
