@@ -285,6 +285,13 @@ body .bc-backdrop:has(.lobby-editor) {
 .lobby-editor .hint { font-size: 12px; }
 .lobby-editor .btn { min-height: 48px; }
 .modal.clay:has(.nickname-editor-field) { width: min(540px, calc(100vw - 32px)) !important; max-width: 540px !important; }
+.modal.clay:has(.lobby-editor) { position: relative; width: min(520px, calc(100vw - 32px)) !important; max-width: 520px !important; padding: 14px 18px 16px; }
+.modal.clay:has(.lobby-editor) h3 { margin: 0 48px 10px 0; min-height: 32px; display: flex; align-items: center; }
+.modal.clay:has(.lobby-editor) .home-dialog-close { top: 10px; right: 10px; }
+.modal.clay:has(.lobby-editor) .lobby-editor { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal.clay:has(.lobby-editor) .lobby-editor > :first-child { grid-column: 1 / -1; }
+.modal.clay:has(.lobby-editor) .lobby-editor > .btn { min-height: 48px; width: 100%; }
+.modal.clay:has(.lobby-editor) .lobby-editor .nickname-editor-field { grid-column: 1 / -1; }
 .nickname-editor-field { display: grid; gap: 6px; min-width: 0; margin: 0; }
 .nickname-input-wrap { position: relative; display: block; }
 .nickname-input-wrap input { box-sizing: border-box; padding-right: 48px; border-color: #a56b3f; outline: none; }
@@ -301,7 +308,7 @@ body .bc-backdrop:has(.lobby-editor) {
   .lobby-editor .btn { padding: 0 12px; }
 }
 @container game (orientation: landscape) and (max-height: 460px) {
-  .modal.clay:has(.nickname-editor-field) { padding: 10px 14px 12px; }
+  .modal.clay:has(.lobby-editor) { padding: 10px 14px 12px; }
   .modal.clay:has(.nickname-editor-field) h3 { min-height: 30px; }
   .modal.clay:has(.nickname-editor-field) .lobby-editor { gap: 8px; }
   .nickname-meta { font-size: 11px; }

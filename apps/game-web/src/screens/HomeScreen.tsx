@@ -92,6 +92,7 @@ export function HomeScreen({
   });
   const [draft, setDraft] = useState('');
   const [code, setCode] = useState('');
+  const [nicknameTouched, setNicknameTouched] = useState(false);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const validCode = ROOM_CODE_PATTERN.test(code);
@@ -129,6 +130,7 @@ export function HomeScreen({
         <section className="lobby-save" aria-label="游客存档">
           <button className="lobby-profile" aria-label={`编辑昵称，${name || '游客'}`} onClick={() => {
             setDraft(name);
+            setNicknameTouched(false);
             setDialog('nickname');
           }}>
             <img src={golden} alt="" />
@@ -216,6 +218,8 @@ export function HomeScreen({
               setName(trimmed);
               try { saveNickname(trimmed); } catch { /* 禁用本地存储时仍可在本页使用昵称。 */ }
               close();
+            } else {
+              setNicknameTouched(true);
             }
           }}>
             {dialog === 'join' ? (
@@ -224,11 +228,11 @@ export function HomeScreen({
               <label className="nickname-editor-field" data-keyboard-open={keyboardOpen}>
                 <span className="nickname-input-wrap">
                   <input ref={nicknameInput} value={draft} maxLength={16} placeholder="请输入昵称" aria-label="昵称"
-                    aria-invalid={!!nicknameIssue(draft)} onChange={event => setDraft(event.target.value.replace(/^\s+/, ''))} />
+                    aria-invalid={nicknameTouched && !!nicknameIssue(draft)} onChange={event => { setNicknameTouched(true); setDraft(event.target.value.replace(/^\s+/, '')); }} />
                   {draft && <button type="button" className="nickname-clear" aria-label="清除昵称" onClick={() => setDraft('')}>×</button>}
                 </span>
                 <span className="nickname-meta"><span>2–8个汉字，或4–16位英文/数字/下划线</span><span>{Array.from(draft.trim()).length}/16</span></span>
-                {nicknameIssue(draft) && <span className="field__error" role="alert">{nicknameIssue(draft)}</span>}
+                {nicknameTouched && nicknameIssue(draft) && <span className="field__error" role="alert">{nicknameIssue(draft)}</span>}
               </label>
             )}
             <Button variant="muted" onClick={close}>取消</Button>
